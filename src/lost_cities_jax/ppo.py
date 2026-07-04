@@ -675,9 +675,11 @@ def evaluate_checkpoint_vs_static(
         duplicate=duplicate,
         shuffle_bank_seed=learner_cfg.evaluation.shuffle_bank_seed,
         batch_games=learner_cfg.evaluation.batch_games,
-        output=output,
+        output=None,
     )
     result["opponent"] = opponent_name
+    if output:
+        _write_json(Path(output), result)
     return result
 
 
@@ -700,6 +702,32 @@ def evaluate_static_mirror(
         batch_games=batch_games,
         output=output,
     )
+
+
+def evaluate_static_match(
+    learner_name: str,
+    opponent_name: str,
+    *,
+    games: int,
+    duplicate: bool = True,
+    shuffle_bank_seed: int = 20260704,
+    batch_games: int = 8192,
+    output: str | Path | None = None,
+) -> dict:
+    result = evaluate_policy_match(
+        policy_by_name(learner_name),
+        policy_by_name(opponent_name),
+        games=games,
+        duplicate=duplicate,
+        shuffle_bank_seed=shuffle_bank_seed,
+        batch_games=batch_games,
+        output=None,
+    )
+    result["learner"] = learner_name
+    result["opponent"] = opponent_name
+    if output:
+        _write_json(Path(output), result)
+    return result
 
 
 def evaluate_policy_match(
@@ -745,6 +773,8 @@ def evaluate_policy_match(
     ties = int(np.sum(diff_arr == 0))
     wilson_low, wilson_high = wilson_interval(wins, total_games)
     quantiles = np.quantile(diff_arr, [0.0, 0.05, 0.25, 0.5, 0.75, 0.95, 1.0])
+    diff_std = float(np.std(diff_arr, ddof=1)) if total_games > 1 else 0.0
+    diff_se = diff_std / math.sqrt(total_games) if total_games > 0 else 0.0
     hist_counts, hist_edges = np.histogram(
         diff_arr,
         bins=[-400, -300, -200, -100, -50, 0, 50, 100, 200, 300, 400, 600],
@@ -759,6 +789,9 @@ def evaluate_policy_match(
         "wilson_low": wilson_low,
         "wilson_high": wilson_high,
         "mean_score_diff": float(np.mean(diff_arr)),
+        "score_diff_std": diff_std,
+        "score_diff_ci95_low": float(np.mean(diff_arr) - 1.959963984540054 * diff_se),
+        "score_diff_ci95_high": float(np.mean(diff_arr) + 1.959963984540054 * diff_se),
         "score_diff_sum": float(np.sum(diff_arr)),
         "score_diff_quantiles": {
             "min": float(quantiles[0]),
@@ -1015,6 +1048,15 @@ def cli_main(argv: list[str] | None = None) -> None:
     static_mirror_parser.add_argument("--duplicate", action="store_true")
     static_mirror_parser.add_argument("--output")
 
+    static_match_parser = sub.add_parser("eval-static-match")
+    static_match_parser.add_argument("--learner", required=True)
+    static_match_parser.add_argument("--opponent", required=True)
+    static_match_parser.add_argument("--games", type=int, default=10_000)
+    static_match_parser.add_argument("--batch-games", type=int, default=8192)
+    static_match_parser.add_argument("--shuffle-bank-seed", type=int, default=20260704)
+    static_match_parser.add_argument("--duplicate", action="store_true")
+    static_match_parser.add_argument("--output")
+
     args = parser.parse_args(argv)
     cfg = (
         load_config(args.config, overrides=parse_overrides(args.set))
@@ -1079,6 +1121,17 @@ def cli_main(argv: list[str] | None = None) -> None:
     elif args.command == "eval-static-mirror":
         result = evaluate_static_mirror(
             args.policy,
+            games=args.games,
+            duplicate=args.duplicate,
+            shuffle_bank_seed=args.shuffle_bank_seed,
+            batch_games=args.batch_games,
+            output=args.output,
+        )
+        print(json.dumps(result, indent=2, sort_keys=True))
+    elif args.command == "eval-static-match":
+        result = evaluate_static_match(
+            args.learner,
+            args.opponent,
             games=args.games,
             duplicate=args.duplicate,
             shuffle_bank_seed=args.shuffle_bank_seed,
@@ -1166,6 +1219,7 @@ __all__ = [
     "evaluate_checkpoint_match",
     "evaluate_checkpoint_vs_static",
     "evaluate_policy_match",
+    "evaluate_static_match",
     "evaluate_static_mirror",
     "load_config",
     "random_rollout",

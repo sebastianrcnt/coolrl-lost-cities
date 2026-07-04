@@ -19,9 +19,12 @@ from lost_cities_jax.engine import (
 )
 from lost_cities_jax.obs import observation
 from lost_cities_jax.opponents import (
+    HeuristicExpertConfig,
     discard_only_action,
     heuristic_balanced_action,
     heuristic_cautious_action,
+    heuristic_expert_action,
+    make_heuristic_expert_policy,
     policy_by_name,
     random_legal_action,
 )
@@ -36,6 +39,7 @@ __all__ = [
     "MAX_STEPS",
     "N_ACTIONS",
     "OBS_DIM",
+    "HeuristicExpertConfig",
     "State",
     "batched_legal_mask",
     "batched_obs",
@@ -48,7 +52,9 @@ __all__ = [
     "discard_only_action",
     "heuristic_balanced_action",
     "heuristic_cautious_action",
+    "heuristic_expert_action",
     "legal_action_mask",
+    "make_heuristic_expert_policy",
     "observation",
     "policy_by_name",
     "random_legal_action",
