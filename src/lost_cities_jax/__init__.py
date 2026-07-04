@@ -18,6 +18,13 @@ from lost_cities_jax.engine import (
     step,
 )
 from lost_cities_jax.obs import observation
+from lost_cities_jax.opponents import (
+    discard_only_action,
+    heuristic_balanced_action,
+    heuristic_cautious_action,
+    policy_by_name,
+    random_legal_action,
+)
 from lost_cities_jax.types import (
     MAX_STEPS,
     N_ACTIONS,
@@ -38,8 +45,13 @@ __all__ = [
     "board_score",
     "current_hand_sorted",
     "decode_action",
+    "discard_only_action",
+    "heuristic_balanced_action",
+    "heuristic_cautious_action",
     "legal_action_mask",
     "observation",
+    "policy_by_name",
+    "random_legal_action",
     "reset",
     "reset_from_order",
     "score",
