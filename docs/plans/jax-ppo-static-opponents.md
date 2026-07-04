@@ -1,6 +1,6 @@
 # Plan: JAX PPO Static-Opponent Ladder
 
-**Status:** Ready to implement.
+**Status:** Static-opponent ladder passed on 2026-07-04.
 **Owner:** Codex implements; operator reviews training gates.
 **Scope:** A compact PPO training stack on top of `lost_cities_jax`, using GPU
 via optional CUDA JAX execution.
@@ -68,7 +68,6 @@ Prefer a small number of files while keeping testable boundaries:
 src/lost_cities_jax/
   ppo.py          # config, network, rollout, PPO update, train loop
   opponents.py    # pure-JAX static opponent policy functions
-  eval.py         # duplicate evaluation and Wilson intervals
   ppo_cli.py      # argparse CLI
 configs/jax_ppo/
   discard-only.yaml
@@ -168,7 +167,7 @@ ppo:
   max_grad_norm: 0.5
   learning_rate: 0.0003
   epochs: 4
-  minibatches: 8
+  minibatches: 128
 reward:
   terminal_scale: 50.0
   potential_shaping_initial: 1.0
@@ -222,6 +221,45 @@ Gates:
 | 3 | `heuristic_cautious` | mean score difference > 0 | Same as gate 2; static ladder still not cleared. |
 
 Only after all three gates pass should league self-play begin.
+
+## 2026-07-04 Gate Results
+
+All three static-opponent gates passed on an RTX 3090 using optional CUDA JAX:
+
+```bash
+uv run --with 'jax[cuda12]' lost-cities-jax-ppo train --config <config>
+uv run --with 'jax[cuda12]' lost-cities-jax-ppo eval --config <config> \
+  --checkpoint <run>/latest --games 10000 --duplicate --output <eval.json>
+```
+
+Training used `batch_games=8192`, `rollout_steps=400`, `total_updates=250`,
+`seed=20260704`, and artifact root
+`/mnt/2tbhdd/coolrl-lost-cities-artifacts/jax-ppo-static-opponents/`.
+The implementation commit used for the runs was `4c0c2e9`.
+
+| Gate | Opponent | Result | Win rate (Wilson 95%) | Mean score diff | Mean length | Positive expeditions/game |
+| --- | --- | --- | --- | ---: | ---: | ---: |
+| 1 | `discard_only` | PASS | 1.00000 [0.99981, 1.00000] | 204.56335 | 82.45495 | 3.2783 |
+| 2 | `heuristic_balanced` | PASS | 0.98655 [0.98486, 0.98806] | 116.83400 | 167.81450 | 3.9573 |
+| 3 | `heuristic_cautious` | PASS | 0.95955 [0.95673, 0.96219] | 142.89930 | 185.38690 | 4.0946 |
+
+Artifact directories:
+
+- Gate 1: `/mnt/2tbhdd/coolrl-lost-cities-artifacts/jax-ppo-static-opponents/2026-07-04_223401_jax-ppo-discard-only/`
+- Gate 2: `/mnt/2tbhdd/coolrl-lost-cities-artifacts/jax-ppo-static-opponents/2026-07-04_224749_jax-ppo-balanced/`
+- Gate 3: `/mnt/2tbhdd/coolrl-lost-cities-artifacts/jax-ppo-static-opponents/2026-07-04_230150_jax-ppo-cautious/`
+
+Final training rollout canaries:
+
+| Opponent | Final train return_mean | Final play_action_rate | Final max_steps_rate |
+| --- | ---: | ---: | ---: |
+| `discard_only` | 0.99281 | 0.59007 | 0.00000 |
+| `heuristic_balanced` | 0.93545 | 0.37737 | 0.00415 |
+| `heuristic_cautious` | 0.97101 | 0.37473 | 0.00391 |
+
+The balanced and cautious policies win decisively but produce longer games than
+the discard-only diagnostic. That is not a gate failure, but the next training
+phase should keep game length and forced-end rate as canaries.
 
 ## Artifact Policy
 
@@ -313,10 +351,10 @@ tmux new-session -s coolrl-jax-ppo-discard \
 Duplicate evaluation:
 
 ```bash
-flock -n .compute.lock uv run --with 'jax[cuda12]' lost-cities-jax-ppo eval \
+uv run --with 'jax[cuda12]' lost-cities-jax-ppo eval \
+  --config configs/jax_ppo/discard-only.yaml \
   --checkpoint /mnt/2tbhdd/coolrl-lost-cities-artifacts/jax-ppo-static-opponents/<run>/latest \
   --opponent discard_only \
-  --shuffle-bank-seed 20260704 \
   --games 10000 \
   --duplicate \
   --output /mnt/2tbhdd/coolrl-lost-cities-artifacts/jax-ppo-static-opponents/<run>/eval_duplicate.json
@@ -336,5 +374,5 @@ flock -n .compute.lock uv run --with 'jax[cuda12]' lost-cities-jax-ppo eval \
 
 ## Current Next Action
 
-Implement Phase 1: static opponents plus random-policy batched rollout with the
-full dashboard, then record the random baseline before adding PPO updates.
+The static-opponent ladder is complete. The next eligible phase is snapshot-pool
+league self-play design, using the three passed checkpoints as initial anchors.
