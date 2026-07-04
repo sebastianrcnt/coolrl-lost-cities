@@ -147,6 +147,16 @@ class EvalBatch(NamedTuple):
     games: jax.Array
 
 
+class MatchBatch(NamedTuple):
+    score_diff: jax.Array
+    game_length: jax.Array
+    play_action_sum: jax.Array
+    learner_action_sum: jax.Array
+    opened_colors: jax.Array
+    positive_expeditions: jax.Array
+    max_steps: jax.Array
+
+
 def load_config(path: str | Path | None = None, overrides: dict | None = None) -> JaxPPOConfig:
     data: dict = {}
     if path is not None:
@@ -179,7 +189,12 @@ def create_train_state(cfg: JaxPPOConfig, rng: jax.Array) -> TrainState:
     return TrainState.create(apply_fn=model.apply, params=params, tx=tx)
 
 
-def train(cfg: JaxPPOConfig, *, resume: str | None = None) -> Path:
+def train(
+    cfg: JaxPPOConfig,
+    *,
+    resume: str | None = None,
+    opponent_policy=None,
+) -> Path:
     run_dir = _create_run_dir(cfg)
     _write_json(run_dir / "config.json", asdict(cfg))
     metrics_path = run_dir / "metrics.jsonl"
@@ -192,7 +207,8 @@ def train(cfg: JaxPPOConfig, *, resume: str | None = None) -> Path:
     if resume:
         state = restore_checkpoint(Path(resume), state)
 
-    opponent_policy = policy_by_name(cfg.opponent.name)
+    if opponent_policy is None:
+        opponent_policy = policy_by_name(cfg.opponent.name)
     train_iteration = make_train_iteration(cfg, opponent_policy)
     start = time.perf_counter()
 
@@ -584,6 +600,246 @@ def make_eval_batch_fn(cfg: JaxPPOConfig, opponent_policy):
     return eval_batch
 
 
+def checkpoint_policy(cfg: JaxPPOConfig, checkpoint: str | Path):
+    state = create_train_state(cfg, jax.random.PRNGKey(0))
+    state = restore_checkpoint(Path(checkpoint), state)
+    return checkpoint_policy_from_params(cfg, state.params)
+
+
+def checkpoint_policy_from_params(cfg: JaxPPOConfig, params):
+    model = ActorCritic(cfg.network.hidden_size, cfg.network.num_layers)
+
+    def policy(state: State, player: jax.Array, rng: jax.Array) -> jax.Array:
+        del rng
+        obs = observation(state, player)[None, :]
+        legal = legal_action_mask(state)[None, :]
+        logits, _ = model.apply(params, obs)
+        return jnp.argmax(mask_logits(logits, legal), axis=-1)[0].astype(jnp.int32)
+
+    return policy
+
+
+def train_against_checkpoint(
+    cfg: JaxPPOConfig,
+    opponent_cfg: JaxPPOConfig,
+    opponent_checkpoint: str | Path,
+    *,
+    resume: str | None = None,
+) -> Path:
+    policy = checkpoint_policy(opponent_cfg, opponent_checkpoint)
+    return train(cfg, resume=resume, opponent_policy=policy)
+
+
+def evaluate_checkpoint_match(
+    learner_cfg: JaxPPOConfig,
+    learner_checkpoint: str | Path,
+    opponent_cfg: JaxPPOConfig,
+    opponent_checkpoint: str | Path,
+    *,
+    games: int | None = None,
+    duplicate: bool | None = None,
+    output: str | Path | None = None,
+) -> dict:
+    learner_policy = checkpoint_policy(learner_cfg, learner_checkpoint)
+    opponent_policy = checkpoint_policy(opponent_cfg, opponent_checkpoint)
+    games = games or learner_cfg.evaluation.games
+    duplicate = learner_cfg.evaluation.duplicate if duplicate is None else duplicate
+    return evaluate_policy_match(
+        learner_policy,
+        opponent_policy,
+        games=games,
+        duplicate=duplicate,
+        shuffle_bank_seed=learner_cfg.evaluation.shuffle_bank_seed,
+        batch_games=learner_cfg.evaluation.batch_games,
+        output=output,
+    )
+
+
+def evaluate_checkpoint_vs_static(
+    learner_cfg: JaxPPOConfig,
+    learner_checkpoint: str | Path,
+    opponent_name: str,
+    *,
+    games: int | None = None,
+    duplicate: bool | None = None,
+    output: str | Path | None = None,
+) -> dict:
+    learner_policy = checkpoint_policy(learner_cfg, learner_checkpoint)
+    opponent_policy = policy_by_name(opponent_name)
+    games = games or learner_cfg.evaluation.games
+    duplicate = learner_cfg.evaluation.duplicate if duplicate is None else duplicate
+    result = evaluate_policy_match(
+        learner_policy,
+        opponent_policy,
+        games=games,
+        duplicate=duplicate,
+        shuffle_bank_seed=learner_cfg.evaluation.shuffle_bank_seed,
+        batch_games=learner_cfg.evaluation.batch_games,
+        output=output,
+    )
+    result["opponent"] = opponent_name
+    return result
+
+
+def evaluate_static_mirror(
+    policy_name: str,
+    *,
+    games: int,
+    duplicate: bool = True,
+    shuffle_bank_seed: int = 20260704,
+    batch_games: int = 8192,
+    output: str | Path | None = None,
+) -> dict:
+    policy = policy_by_name(policy_name)
+    return evaluate_policy_match(
+        policy,
+        policy,
+        games=games,
+        duplicate=duplicate,
+        shuffle_bank_seed=shuffle_bank_seed,
+        batch_games=batch_games,
+        output=output,
+    )
+
+
+def evaluate_policy_match(
+    learner_policy,
+    opponent_policy,
+    *,
+    games: int,
+    duplicate: bool,
+    shuffle_bank_seed: int,
+    batch_games: int,
+    output: str | Path | None = None,
+) -> dict:
+    eval_batch = make_policy_match_batch_fn(learner_policy, opponent_policy)
+    diffs = []
+    lengths = []
+    play_actions = 0.0
+    learner_actions = 0.0
+    opened_sum = 0.0
+    positive_sum = 0.0
+    max_steps_sum = 0.0
+
+    for seat in [0, 1] if duplicate else [0]:
+        for start in range(0, games, batch_games):
+            count = min(batch_games, games - start)
+            orders = make_shuffle_bank(shuffle_bank_seed + start, count)
+            batch = eval_batch(jnp.asarray(orders, dtype=jnp.int8), seat)
+            batch = jax.tree_util.tree_map(lambda x: x.block_until_ready(), batch)
+            diffs.append(jax.device_get(batch["score_diff"]))
+            lengths.append(jax.device_get(batch["game_length"]))
+            play_actions += float(jnp.sum(batch["play_action_sum"]))
+            learner_actions += float(jnp.sum(batch["learner_action_sum"]))
+            opened_sum += float(jnp.sum(batch["opened_colors"]))
+            positive_sum += float(jnp.sum(batch["positive_expeditions"]))
+            max_steps_sum += float(jnp.sum(batch["max_steps"]))
+
+    import numpy as np
+
+    diff_arr = np.concatenate(diffs).astype(np.float64)
+    length_arr = np.concatenate(lengths).astype(np.float64)
+    total_games = int(diff_arr.shape[0])
+    wins = int(np.sum(diff_arr > 0))
+    losses = int(np.sum(diff_arr < 0))
+    ties = int(np.sum(diff_arr == 0))
+    wilson_low, wilson_high = wilson_interval(wins, total_games)
+    quantiles = np.quantile(diff_arr, [0.0, 0.05, 0.25, 0.5, 0.75, 0.95, 1.0])
+    hist_counts, hist_edges = np.histogram(
+        diff_arr,
+        bins=[-400, -300, -200, -100, -50, 0, 50, 100, 200, 300, 400, 600],
+    )
+    result = {
+        "duplicate": duplicate,
+        "games": total_games,
+        "wins": float(wins),
+        "losses": float(losses),
+        "ties": float(ties),
+        "win_rate": wins / total_games,
+        "wilson_low": wilson_low,
+        "wilson_high": wilson_high,
+        "mean_score_diff": float(np.mean(diff_arr)),
+        "score_diff_sum": float(np.sum(diff_arr)),
+        "score_diff_quantiles": {
+            "min": float(quantiles[0]),
+            "p05": float(quantiles[1]),
+            "p25": float(quantiles[2]),
+            "p50": float(quantiles[3]),
+            "p75": float(quantiles[4]),
+            "p95": float(quantiles[5]),
+            "max": float(quantiles[6]),
+        },
+        "score_diff_histogram": {
+            "edges": hist_edges.astype(float).tolist(),
+            "counts": hist_counts.astype(int).tolist(),
+        },
+        "mean_game_length": float(np.mean(length_arr)),
+        "game_length_quantiles": {
+            "min": float(np.min(length_arr)),
+            "p50": float(np.quantile(length_arr, 0.50)),
+            "p95": float(np.quantile(length_arr, 0.95)),
+            "max": float(np.max(length_arr)),
+        },
+        "max_steps_rate": max_steps_sum / total_games,
+        "play_action_rate": play_actions / max(learner_actions, 1.0),
+        "opened_colors_per_game": opened_sum / total_games,
+        "positive_expeditions_per_game": positive_sum / total_games,
+    }
+    if output:
+        _write_json(Path(output), result)
+    return result
+
+
+def make_policy_match_batch_fn(learner_policy, opponent_policy):
+    @jax.jit
+    def eval_batch(deck_orders: jax.Array, learner_seat: int):
+        learner = jnp.asarray(learner_seat, dtype=jnp.int32)
+        opponent = 1 - learner
+        env_state = jax.vmap(reset_from_order)(deck_orders)
+        keys = jax.random.split(jax.random.PRNGKey(0), deck_orders.shape[0])
+
+        def body(carry, _):
+            env, key = carry
+            key, learner_key, opponent_key = jax.random.split(key, 3)
+            learner_keys = jax.random.split(learner_key, deck_orders.shape[0])
+            opponent_keys = jax.random.split(opponent_key, deck_orders.shape[0])
+            learner_actions = jax.vmap(learner_policy, in_axes=(0, None, 0))(
+                env, learner, learner_keys
+            )
+            opponent_actions = jax.vmap(opponent_policy, in_axes=(0, None, 0))(
+                env, opponent, opponent_keys
+            )
+            learner_turn = env.to_move.astype(jnp.int32) == learner
+            active = ~env.done
+            actions = jnp.where(learner_turn, learner_actions, opponent_actions)
+            next_env, _, _ = jax.vmap(step, in_axes=(0, 0))(env, actions)
+            place_type = (actions % 12) // 6
+            return (next_env, key), (
+                (place_type == PLAY) & learner_turn & active,
+                learner_turn & active,
+            )
+
+        (final_env, _), (play_actions, learner_actions) = jax.lax.scan(
+            body, (env_state, keys[0]), xs=None, length=MAX_STEPS
+        )
+        scores = jax.vmap(board_score)(final_env)
+        diff = scores[:, learner] - scores[:, opponent]
+        color_scores = jax.vmap(color_scores_for_player, in_axes=(0, None))(final_env, learner)
+        opened = jnp.sum(final_env.col_len[:, learner, :] > 0, axis=-1)
+        positive = jnp.sum(color_scores > 0, axis=-1)
+        return MatchBatch(
+            score_diff=diff,
+            game_length=final_env.step_count,
+            play_action_sum=jnp.sum(play_actions, axis=0),
+            learner_action_sum=jnp.sum(learner_actions, axis=0),
+            opened_colors=opened,
+            positive_expeditions=positive,
+            max_steps=final_env.step_count >= MAX_STEPS,
+        )._asdict()
+
+    return eval_batch
+
+
 def rollout_metrics(
     transitions: Transition, final_env: State, learner: jax.Array
 ) -> dict[str, jax.Array]:
@@ -716,6 +972,13 @@ def cli_main(argv: list[str] | None = None) -> None:
     train_parser.add_argument("--resume")
     train_parser.add_argument("--set", action="append", default=[])
 
+    exploiter_parser = sub.add_parser("train-exploiter")
+    exploiter_parser.add_argument("--config", required=True)
+    exploiter_parser.add_argument("--opponent-config", required=True)
+    exploiter_parser.add_argument("--opponent-checkpoint", required=True)
+    exploiter_parser.add_argument("--resume")
+    exploiter_parser.add_argument("--set", action="append", default=[])
+
     eval_parser = sub.add_parser("eval")
     eval_parser.add_argument("--config", required=True)
     eval_parser.add_argument("--checkpoint", required=True)
@@ -725,23 +988,101 @@ def cli_main(argv: list[str] | None = None) -> None:
     eval_parser.add_argument("--output")
     eval_parser.add_argument("--set", action="append", default=[])
 
+    checkpoint_eval_parser = sub.add_parser("eval-checkpoint")
+    checkpoint_eval_parser.add_argument("--config", required=True)
+    checkpoint_eval_parser.add_argument("--checkpoint", required=True)
+    checkpoint_eval_parser.add_argument("--opponent-config", required=True)
+    checkpoint_eval_parser.add_argument("--opponent-checkpoint", required=True)
+    checkpoint_eval_parser.add_argument("--games", type=int)
+    checkpoint_eval_parser.add_argument("--duplicate", action="store_true")
+    checkpoint_eval_parser.add_argument("--output")
+    checkpoint_eval_parser.add_argument("--set", action="append", default=[])
+
+    checkpoint_static_eval_parser = sub.add_parser("eval-checkpoint-static")
+    checkpoint_static_eval_parser.add_argument("--config", required=True)
+    checkpoint_static_eval_parser.add_argument("--checkpoint", required=True)
+    checkpoint_static_eval_parser.add_argument("--opponent", required=True)
+    checkpoint_static_eval_parser.add_argument("--games", type=int)
+    checkpoint_static_eval_parser.add_argument("--duplicate", action="store_true")
+    checkpoint_static_eval_parser.add_argument("--output")
+    checkpoint_static_eval_parser.add_argument("--set", action="append", default=[])
+
+    static_mirror_parser = sub.add_parser("eval-static-mirror")
+    static_mirror_parser.add_argument("--policy", required=True)
+    static_mirror_parser.add_argument("--games", type=int, default=10_000)
+    static_mirror_parser.add_argument("--batch-games", type=int, default=8192)
+    static_mirror_parser.add_argument("--shuffle-bank-seed", type=int, default=20260704)
+    static_mirror_parser.add_argument("--duplicate", action="store_true")
+    static_mirror_parser.add_argument("--output")
+
     args = parser.parse_args(argv)
-    cfg = load_config(args.config, overrides=parse_overrides(args.set))
+    cfg = (
+        load_config(args.config, overrides=parse_overrides(args.set))
+        if hasattr(args, "config")
+        else None
+    )
     if args.command == "rollout-smoke":
+        assert cfg is not None
         row = random_rollout(cfg)
         print(json.dumps(row, indent=2, sort_keys=True))
         if args.output:
             _write_json(Path(args.output), row)
     elif args.command == "train":
+        assert cfg is not None
         run_dir = train(cfg, resume=args.resume)
         print(run_dir)
+    elif args.command == "train-exploiter":
+        assert cfg is not None
+        opponent_cfg = load_config(args.opponent_config)
+        run_dir = train_against_checkpoint(
+            cfg,
+            opponent_cfg,
+            args.opponent_checkpoint,
+            resume=args.resume,
+        )
+        print(run_dir)
     elif args.command == "eval":
+        assert cfg is not None
         result = evaluate(
             cfg,
             args.checkpoint,
             opponent_name=args.opponent,
             games=args.games,
             duplicate=args.duplicate,
+            output=args.output,
+        )
+        print(json.dumps(result, indent=2, sort_keys=True))
+    elif args.command == "eval-checkpoint":
+        assert cfg is not None
+        opponent_cfg = load_config(args.opponent_config)
+        result = evaluate_checkpoint_match(
+            cfg,
+            args.checkpoint,
+            opponent_cfg,
+            args.opponent_checkpoint,
+            games=args.games,
+            duplicate=args.duplicate,
+            output=args.output,
+        )
+        print(json.dumps(result, indent=2, sort_keys=True))
+    elif args.command == "eval-checkpoint-static":
+        assert cfg is not None
+        result = evaluate_checkpoint_vs_static(
+            cfg,
+            args.checkpoint,
+            args.opponent,
+            games=args.games,
+            duplicate=args.duplicate,
+            output=args.output,
+        )
+        print(json.dumps(result, indent=2, sort_keys=True))
+    elif args.command == "eval-static-mirror":
+        result = evaluate_static_mirror(
+            args.policy,
+            games=args.games,
+            duplicate=args.duplicate,
+            shuffle_bank_seed=args.shuffle_bank_seed,
+            batch_games=args.batch_games,
             output=args.output,
         )
         print(json.dumps(result, indent=2, sort_keys=True))
@@ -817,10 +1158,17 @@ __all__ = [
     "ActorCritic",
     "JaxPPOConfig",
     "TrainState",
+    "checkpoint_policy",
+    "checkpoint_policy_from_params",
     "cli_main",
     "create_train_state",
     "evaluate",
+    "evaluate_checkpoint_match",
+    "evaluate_checkpoint_vs_static",
+    "evaluate_policy_match",
+    "evaluate_static_mirror",
     "load_config",
     "random_rollout",
     "train",
+    "train_against_checkpoint",
 ]
