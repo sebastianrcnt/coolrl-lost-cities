@@ -157,6 +157,12 @@ class MatchBatch(NamedTuple):
     max_steps: jax.Array
 
 
+class LeagueAssignments(NamedTuple):
+    learner_seat: jax.Array
+    opponent_index: jax.Array
+    use_mirror: jax.Array
+
+
 def load_config(path: str | Path | None = None, overrides: dict | None = None) -> JaxPPOConfig:
     data: dict = {}
     if path is not None:
@@ -272,6 +278,52 @@ def make_train_iteration(cfg: JaxPPOConfig, opponent_policy):
     return train_iteration
 
 
+def make_league_train_iteration(
+    cfg: JaxPPOConfig,
+    opponent_policies,
+    opponent_probs: jax.Array,
+    mirror_probability: float,
+):
+    rollout_fn = make_league_rollout_fn(
+        cfg,
+        opponent_policies,
+        jnp.asarray(opponent_probs, dtype=jnp.float32),
+        mirror_probability,
+    )
+
+    @jax.jit
+    def train_iteration(
+        state: TrainState,
+        env_state: State,
+        assignments: LeagueAssignments,
+        rng: jax.Array,
+        shaping_coef: jax.Array,
+    ):
+        rng, rollout_key, update_key, reset_key = jax.random.split(rng, 4)
+        env_state, transitions, rollout_metrics = rollout_fn(
+            state, env_state, assignments, rollout_key, shaping_coef
+        )
+        advantages, returns = compute_gae(
+            transitions.reward,
+            transitions.value,
+            transitions.done,
+            cfg.ppo.gamma,
+            cfg.ppo.gae_lambda,
+        )
+        state, update_metrics = ppo_update(state, transitions, advantages, returns, update_key, cfg)
+        env_state, assignments = reset_done_envs_with_assignments(
+            env_state,
+            assignments,
+            reset_key,
+            cfg.ppo.batch_games,
+            opponent_probs,
+            mirror_probability,
+        )
+        return state, env_state, assignments, rng, {**rollout_metrics, **update_metrics}
+
+    return train_iteration
+
+
 def make_rollout_fn(cfg: JaxPPOConfig, opponent_policy):
     learner = jnp.asarray(cfg.run.learner_seat, dtype=jnp.int32)
     opponent = jnp.asarray(1 - cfg.run.learner_seat, dtype=jnp.int32)
@@ -329,6 +381,100 @@ def make_rollout_fn(cfg: JaxPPOConfig, opponent_policy):
             body, (env_state, rng), xs=None, length=cfg.ppo.rollout_steps
         )
         metrics = rollout_metrics(transitions, next_env, learner)
+        return next_env, transitions, metrics
+
+    return rollout_fn
+
+
+def make_league_rollout_fn(
+    cfg: JaxPPOConfig,
+    opponent_policies,
+    opponent_probs: jax.Array,
+    mirror_probability: float,
+):
+    if not opponent_policies:
+        msg = "league rollout requires at least one pool opponent"
+        raise ValueError(msg)
+
+    @jax.jit
+    def rollout_fn(
+        state: TrainState,
+        env_state: State,
+        assignments: LeagueAssignments,
+        rng: jax.Array,
+        shaping_coef: jax.Array,
+    ):
+        def body(carry, _):
+            env, key = carry
+            key, learner_key, mirror_key, pool_key = jax.random.split(key, 4)
+            learner = assignments.learner_seat.astype(jnp.int32)
+            opponent = 1 - learner
+
+            obs = jax.vmap(observation, in_axes=(0, 0))(env, learner)
+            legal = jax.vmap(legal_action_mask)(env)
+            logits, value = state.apply_fn(state.params, obs)
+            masked_logits = mask_logits(logits, legal)
+            learner_actions = jax.random.categorical(learner_key, masked_logits, axis=-1).astype(
+                jnp.int32
+            )
+            log_prob = action_log_prob(masked_logits, learner_actions)
+            entropy = categorical_entropy(masked_logits)
+
+            mirror_obs = jax.vmap(observation, in_axes=(0, 0))(env, opponent)
+            mirror_logits, _ = state.apply_fn(state.params, mirror_obs)
+            mirror_logits = jax.lax.stop_gradient(mirror_logits)
+            mirror_actions = jax.random.categorical(
+                mirror_key, mask_logits(mirror_logits, legal), axis=-1
+            ).astype(jnp.int32)
+
+            pool_keys = jax.random.split(pool_key, cfg.ppo.batch_games)
+            pool_actions = []
+            for policy in opponent_policies:
+                pool_actions.append(jax.vmap(policy, in_axes=(0, 0, 0))(env, opponent, pool_keys))
+            stacked_pool_actions = jnp.stack(pool_actions, axis=0).astype(jnp.int32)
+            selected_pool_actions = jnp.take_along_axis(
+                stacked_pool_actions,
+                assignments.opponent_index.astype(jnp.int32)[None, :],
+                axis=0,
+            )[0]
+            opponent_actions = jnp.where(
+                assignments.use_mirror, mirror_actions, selected_pool_actions
+            )
+
+            learner_turn = env.to_move.astype(jnp.int32) == learner
+            active = ~env.done
+            actions = jnp.where(learner_turn, learner_actions, opponent_actions)
+
+            before_diff = batch_score_diff_for_players(env, learner)
+            next_env, _, _ = jax.vmap(step, in_axes=(0, 0))(env, actions)
+            after_diff = batch_score_diff_for_players(next_env, learner)
+            terminal_reward = jnp.tanh(after_diff / cfg.reward.terminal_scale)
+            terminal = active & next_env.done
+            reward = jnp.where(terminal, terminal_reward, 0.0)
+            reward = reward + shaping_coef * (after_diff - before_diff)
+            reward = jnp.where(active, reward, 0.0)
+
+            actor_mask = active & learner_turn
+            place_type = (actions % 12) // 6
+            transition = Transition(
+                obs=obs,
+                legal_mask=legal,
+                action=actions,
+                log_prob=log_prob,
+                value=value,
+                reward=reward,
+                done=next_env.done,
+                active=active,
+                actor_mask=actor_mask,
+                entropy=entropy,
+                play_action=(place_type == PLAY) & actor_mask,
+            )
+            return (next_env, key), transition
+
+        (next_env, rng), transitions = jax.lax.scan(
+            body, (env_state, rng), xs=None, length=cfg.ppo.rollout_steps
+        )
+        metrics = rollout_metrics_for_players(transitions, next_env, assignments.learner_seat)
         return next_env, transitions, metrics
 
     return rollout_fn
@@ -397,6 +543,53 @@ def reset_done_envs(env_state: State, rng: jax.Array, batch_games: int) -> State
     return jax.tree_util.tree_map(
         lambda old, new: jnp.where(_broadcast_done(done, old), new, old), env_state, fresh
     )
+
+
+def sample_league_assignments(
+    rng: jax.Array,
+    batch_games: int,
+    opponent_probs: jax.Array,
+    mirror_probability: float,
+) -> LeagueAssignments:
+    seat_key, opponent_key, mirror_key = jax.random.split(rng, 3)
+    learner_seat = jax.random.bernoulli(seat_key, 0.5, shape=(batch_games,)).astype(jnp.int32)
+    logits = jnp.log(jnp.maximum(jnp.asarray(opponent_probs, dtype=jnp.float32), 1.0e-12))
+    opponent_index = jax.random.categorical(opponent_key, logits, shape=(batch_games,)).astype(
+        jnp.int32
+    )
+    use_mirror = jax.random.bernoulli(mirror_key, mirror_probability, shape=(batch_games,))
+    return LeagueAssignments(
+        learner_seat=learner_seat,
+        opponent_index=opponent_index,
+        use_mirror=use_mirror,
+    )
+
+
+def reset_done_envs_with_assignments(
+    env_state: State,
+    assignments: LeagueAssignments,
+    rng: jax.Array,
+    batch_games: int,
+    opponent_probs: jax.Array,
+    mirror_probability: float,
+) -> tuple[State, LeagueAssignments]:
+    env_key, assignment_key = jax.random.split(rng)
+    fresh_env = jax.vmap(reset)(jax.random.split(env_key, batch_games))
+    fresh_assignments = sample_league_assignments(
+        assignment_key, batch_games, opponent_probs, mirror_probability
+    )
+    done = env_state.done
+    next_env = jax.tree_util.tree_map(
+        lambda old, new: jnp.where(_broadcast_done(done, old), new, old), env_state, fresh_env
+    )
+    next_assignments = LeagueAssignments(
+        learner_seat=jnp.where(done, fresh_assignments.learner_seat, assignments.learner_seat),
+        opponent_index=jnp.where(
+            done, fresh_assignments.opponent_index, assignments.opponent_index
+        ),
+        use_mirror=jnp.where(done, fresh_assignments.use_mirror, assignments.use_mirror),
+    )
+    return next_env, next_assignments
 
 
 def ppo_update(
@@ -899,6 +1092,33 @@ def rollout_metrics(
     }
 
 
+def rollout_metrics_for_players(
+    transitions: Transition, final_env: State, learners: jax.Array
+) -> dict[str, jax.Array]:
+    episode_return = jnp.sum(transitions.reward, axis=0)
+    actor_count = jnp.sum(transitions.actor_mask)
+    active_count = jnp.sum(transitions.active)
+    color_scores = jax.vmap(color_scores_for_player, in_axes=(0, 0))(final_env, learners)
+    batch_idx = jnp.arange(learners.shape[0])
+    opened = jnp.sum(final_env.col_len[batch_idx, learners.astype(jnp.int32), :] > 0, axis=-1)
+    positive = jnp.sum(color_scores > 0, axis=-1)
+    return {
+        "return_mean": jnp.mean(episode_return),
+        "return_std": jnp.std(episode_return),
+        "game_length_mean": jnp.mean(final_env.step_count.astype(jnp.float32)),
+        "game_length_max": jnp.max(final_env.step_count),
+        "max_steps_rate": jnp.mean(final_env.step_count >= MAX_STEPS),
+        "play_action_rate": jnp.sum(transitions.play_action) / jnp.maximum(actor_count, 1),
+        "opened_colors_mean": jnp.mean(opened.astype(jnp.float32)),
+        "positive_expeditions_mean": jnp.mean(positive.astype(jnp.float32)),
+        "entropy_mean": masked_mean(
+            transitions.entropy, transitions.actor_mask.astype(jnp.float32)
+        ),
+        "active_steps": active_count,
+        "learner_actions": actor_count,
+    }
+
+
 def color_scores_for_player(state: State, player: jax.Array) -> jax.Array:
     card_ids = jnp.arange(N_CARDS, dtype=jnp.int32)
     colors = card_ids // CARDS_PER_COLOR
@@ -921,6 +1141,14 @@ def batch_score_diff(state: State, learner: jax.Array) -> jax.Array:
     scores = jax.vmap(board_score)(state)
     opponent = 1 - learner.astype(jnp.int32)
     return scores[:, learner.astype(jnp.int32)] - scores[:, opponent]
+
+
+def batch_score_diff_for_players(state: State, learners: jax.Array) -> jax.Array:
+    scores = jax.vmap(board_score)(state)
+    learners = learners.astype(jnp.int32)
+    opponents = 1 - learners
+    batch_idx = jnp.arange(learners.shape[0])
+    return scores[batch_idx, learners] - scores[batch_idx, opponents]
 
 
 def mask_logits(logits: jax.Array, legal_mask: jax.Array) -> jax.Array:
@@ -1057,10 +1285,15 @@ def cli_main(argv: list[str] | None = None) -> None:
     static_match_parser.add_argument("--duplicate", action="store_true")
     static_match_parser.add_argument("--output")
 
+    league_parser = sub.add_parser("league")
+    league_sub = league_parser.add_subparsers(dest="league_command", required=True)
+    league_run_parser = league_sub.add_parser("run")
+    league_run_parser.add_argument("--config", required=True)
+
     args = parser.parse_args(argv)
     cfg = (
         load_config(args.config, overrides=parse_overrides(args.set))
-        if hasattr(args, "config")
+        if hasattr(args, "config") and args.command != "league"
         else None
     )
     if args.command == "rollout-smoke":
@@ -1139,6 +1372,12 @@ def cli_main(argv: list[str] | None = None) -> None:
             output=args.output,
         )
         print(json.dumps(result, indent=2, sort_keys=True))
+    elif args.command == "league":
+        if args.league_command == "run":
+            from lost_cities_jax.league import run_league
+
+            run_dir = run_league(args.config)
+            print(run_dir)
 
 
 def _create_run_dir(cfg: JaxPPOConfig) -> Path:
@@ -1210,6 +1449,7 @@ def _slugify(value: str) -> str:
 __all__ = [
     "ActorCritic",
     "JaxPPOConfig",
+    "LeagueAssignments",
     "TrainState",
     "checkpoint_policy",
     "checkpoint_policy_from_params",
@@ -1222,7 +1462,9 @@ __all__ = [
     "evaluate_static_match",
     "evaluate_static_mirror",
     "load_config",
+    "make_league_train_iteration",
     "random_rollout",
+    "sample_league_assignments",
     "train",
     "train_against_checkpoint",
 ]
