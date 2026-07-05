@@ -34,6 +34,7 @@ ACTION_DRAW_SOURCE = ACTION_IDS % 6
 
 @dataclass(frozen=True)
 class HeuristicExpertConfig:
+    max_open_colors: int | None = None
     target_open_colors: int = 3
     fourth_color_margin: float = 38.0
     extra_color_margin: float = 58.0
@@ -64,7 +65,7 @@ class HeuristicExpertConfig:
 
 
 def policy_by_name(name: str) -> ActionPolicy:
-    normalized = name.replace("-", "_")
+    normalized = name.replace("-", "_").lower()
     if normalized == "discard_only":
         return discard_only_action
     if normalized == "heuristic_balanced":
@@ -73,6 +74,12 @@ def policy_by_name(name: str) -> ActionPolicy:
         return heuristic_cautious_action
     if normalized == "heuristic_expert":
         return heuristic_expert_action
+    if normalized in {"expert_cap2", "heuristic_expert_cap2"}:
+        return make_heuristic_expert_policy(HeuristicExpertConfig(max_open_colors=2))
+    if normalized in {"expert_cap3", "heuristic_expert_cap3"}:
+        return make_heuristic_expert_policy(HeuristicExpertConfig(max_open_colors=3))
+    if normalized in {"expert_capn", "expert_cap_n", "heuristic_expert_capn"}:
+        return make_heuristic_expert_policy(HeuristicExpertConfig(max_open_colors=None))
     msg = f"unknown opponent policy: {name}"
     raise ValueError(msg)
 
@@ -197,6 +204,11 @@ def _heuristic_expert_action(
 
     progress = (state.draw_ptr - 16).astype(jnp.float32) / DECK_DRAWS
     active_colors = jnp.sum(state.col_len[player] > 0).astype(jnp.float32)
+    hard_cap_allows_new_color = (
+        jnp.asarray(True)
+        if cfg.max_open_colors is None
+        else active_colors < jnp.asarray(cfg.max_open_colors, dtype=jnp.float32)
+    )
     open_threshold = (
         cfg.base_open_threshold
         + progress * cfg.late_open_threshold
@@ -259,11 +271,14 @@ def _heuristic_expert_action(
     defensive_sacrifice = (
         (discard_danger > 22.0)
         & ~own_open
+        & hard_cap_allows_new_color
         & (active_colors < cfg.target_open_colors)
         & (rank_i <= 5)
         & (color_open_value > -18.0)
     )
-    new_color_allowed = jnp.where(is_handshake, hs_open_allowed, open_allowed)
+    new_color_allowed = (
+        jnp.where(is_handshake, hs_open_allowed, open_allowed) & hard_cap_allows_new_color
+    )
     play_score = jnp.where(
         own_open,
         jnp.where(

@@ -72,6 +72,7 @@ class LeagueConfig:
     evaluation_shuffle_bank_seed: int = 20260704
     recent_snapshot_evals: int = 3
     exploiter_config: str = "configs/jax_ppo/ladder-v2-exploiter.yaml"
+    exploiter_resume: str | None = None
     exploiter_updates: int = 250
     expert_guard_ci_low: float = 0.0
     max_steps_guard: float = 0.02
@@ -115,6 +116,7 @@ def load_league_config(path: str | Path) -> LeagueConfig:
         evaluation_shuffle_bank_seed=evaluation.get("shuffle_bank_seed", 20260704),
         recent_snapshot_evals=evaluation.get("recent_snapshot_evals", 3),
         exploiter_config=exploiter.get("config", "configs/jax_ppo/ladder-v2-exploiter.yaml"),
+        exploiter_resume=exploiter.get("resume"),
         exploiter_updates=exploiter.get("updates", 250),
         expert_guard_ci_low=guards.get("expert_ci_low", 0.0),
         max_steps_guard=guards.get("max_steps_rate", 0.02),
@@ -392,6 +394,7 @@ def run_exploiter_cycle(
         exploiter_cfg,
         ppo_cfg,
         target.checkpoint or cfg.warm_start_checkpoint,
+        resume=cfg.exploiter_resume,
     )
     result = evaluate_checkpoint_match(
         exploiter_cfg,

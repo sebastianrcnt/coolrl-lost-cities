@@ -1290,10 +1290,18 @@ def cli_main(argv: list[str] | None = None) -> None:
     league_run_parser = league_sub.add_parser("run")
     league_run_parser.add_argument("--config", required=True)
 
+    gates_parser = sub.add_parser("gates")
+    gates_sub = gates_parser.add_subparsers(dest="gates_command", required=True)
+    gates_run_parser = gates_sub.add_parser("run")
+    gates_run_parser.add_argument("--config", required=True)
+    gates_repair_parser = gates_sub.add_parser("repair")
+    gates_repair_parser.add_argument("--config", required=True)
+    gates_repair_parser.add_argument("--run-dir", required=True)
+
     args = parser.parse_args(argv)
     cfg = (
         load_config(args.config, overrides=parse_overrides(args.set))
-        if hasattr(args, "config") and args.command != "league"
+        if hasattr(args, "config") and args.command not in {"league", "gates"}
         else None
     )
     if args.command == "rollout-smoke":
@@ -1377,6 +1385,17 @@ def cli_main(argv: list[str] | None = None) -> None:
             from lost_cities_jax.league import run_league
 
             run_dir = run_league(args.config)
+            print(run_dir)
+    elif args.command == "gates":
+        if args.gates_command == "run":
+            from lost_cities_jax.gates import run_gates
+
+            run_dir = run_gates(args.config)
+            print(run_dir)
+        elif args.gates_command == "repair":
+            from lost_cities_jax.gates import repair_gates
+
+            run_dir = repair_gates(args.config, args.run_dir)
             print(run_dir)
 
 

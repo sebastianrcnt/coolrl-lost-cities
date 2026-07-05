@@ -10,10 +10,12 @@ import pytest
 from lost_cities_jax import legal_action_mask, reset
 from lost_cities_jax.engine import current_hand_sorted, decode_action, reset_from_order
 from lost_cities_jax.opponents import (
+    HeuristicExpertConfig,
     discard_only_action,
     heuristic_balanced_action,
     heuristic_cautious_action,
     heuristic_expert_action,
+    make_heuristic_expert_policy,
 )
 from lost_cities_jax.ppo import (
     JaxPPOConfig,
@@ -176,6 +178,76 @@ def test_expert_avoids_discarding_immediately_useful_opponent_card():
     hand = [int(x) for x in current_hand_sorted(state, 0)]
     if place_type != PLAY:
         assert hand[hand_slot] != dangerous
+
+
+def test_expert_cap2_blocks_third_open_color():
+    state = _manual_state(
+        p0_hand=[
+            _hs_card(2),
+            _rank_card(2, 7),
+            _rank_card(2, 8),
+            _rank_card(2, 9),
+            _rank_card(2, 10),
+            _rank_card(3, 2),
+            _rank_card(3, 3),
+            _rank_card(4, 2),
+        ],
+        p0_board=[_rank_card(0, 2), _rank_card(1, 2)],
+        to_move=0,
+    )
+    policy = make_heuristic_expert_policy(HeuristicExpertConfig(max_open_colors=2))
+    action = int(policy(state, jnp.int32(0), jax.random.PRNGKey(1)))
+    hand_slot, place_type, _ = [int(x) for x in decode_action(jnp.asarray(action))]
+    hand = [int(x) for x in current_hand_sorted(state, 0)]
+    opened_new_color = (
+        place_type == PLAY and state.col_len[0, hand[hand_slot] // CARDS_PER_COLOR] == 0
+    )
+    assert not bool(opened_new_color)
+
+
+def test_expert_cap3_allows_third_but_blocks_fourth_open_color():
+    cap3 = make_heuristic_expert_policy(HeuristicExpertConfig(max_open_colors=3))
+    third_state = _manual_state(
+        p0_hand=[
+            _hs_card(2),
+            _rank_card(2, 7),
+            _rank_card(2, 8),
+            _rank_card(2, 9),
+            _rank_card(2, 10),
+            _rank_card(3, 2),
+            _rank_card(3, 3),
+            _rank_card(4, 2),
+        ],
+        p0_board=[_rank_card(0, 2), _rank_card(1, 2)],
+        to_move=0,
+    )
+    action = int(cap3(third_state, jnp.int32(0), jax.random.PRNGKey(1)))
+    hand_slot, place_type, _ = [int(x) for x in decode_action(jnp.asarray(action))]
+    hand = [int(x) for x in current_hand_sorted(third_state, 0)]
+    assert place_type == PLAY
+    assert third_state.col_len[0, hand[hand_slot] // CARDS_PER_COLOR] == 0
+
+    fourth_state = _manual_state(
+        p0_hand=[
+            _hs_card(3),
+            _rank_card(3, 7),
+            _rank_card(3, 8),
+            _rank_card(3, 9),
+            _rank_card(3, 10),
+            _rank_card(4, 2),
+            _rank_card(4, 3),
+            _rank_card(4, 4),
+        ],
+        p0_board=[_rank_card(0, 2), _rank_card(1, 2), _rank_card(2, 2)],
+        to_move=0,
+    )
+    action = int(cap3(fourth_state, jnp.int32(0), jax.random.PRNGKey(1)))
+    hand_slot, place_type, _ = [int(x) for x in decode_action(jnp.asarray(action))]
+    hand = [int(x) for x in current_hand_sorted(fourth_state, 0)]
+    opened_new_color = (
+        place_type == PLAY and fourth_state.col_len[0, hand[hand_slot] // CARDS_PER_COLOR] == 0
+    )
+    assert not bool(opened_new_color)
 
 
 @pytest.mark.parametrize(
