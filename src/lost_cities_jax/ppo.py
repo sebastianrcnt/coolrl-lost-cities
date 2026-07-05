@@ -1285,6 +1285,20 @@ def cli_main(argv: list[str] | None = None) -> None:
     static_match_parser.add_argument("--duplicate", action="store_true")
     static_match_parser.add_argument("--output")
 
+    play_parser = sub.add_parser("play")
+    play_parser.add_argument("--checkpoint", required=True)
+    play_parser.add_argument("--config")
+    play_parser.add_argument("--seat", type=int, choices=[0, 1], default=0)
+    play_parser.add_argument("--seed", type=int, default=20260706)
+    play_parser.add_argument("--duplicate", action="store_true")
+    play_parser.add_argument("--log-dir")
+    play_parser.add_argument("--bank-state")
+
+    human_play_parser = sub.add_parser("human-play")
+    human_play_sub = human_play_parser.add_subparsers(dest="human_play_command", required=True)
+    human_summary_parser = human_play_sub.add_parser("summarize")
+    human_summary_parser.add_argument("--log-dir")
+
     league_parser = sub.add_parser("league")
     league_sub = league_parser.add_subparsers(dest="league_command", required=True)
     league_run_parser = league_sub.add_parser("run")
@@ -1301,7 +1315,7 @@ def cli_main(argv: list[str] | None = None) -> None:
     args = parser.parse_args(argv)
     cfg = (
         load_config(args.config, overrides=parse_overrides(args.set))
-        if hasattr(args, "config") and args.command not in {"league", "gates"}
+        if hasattr(args, "config") and args.command not in {"league", "gates", "play", "human-play"}
         else None
     )
     if args.command == "rollout-smoke":
@@ -1380,6 +1394,31 @@ def cli_main(argv: list[str] | None = None) -> None:
             output=args.output,
         )
         print(json.dumps(result, indent=2, sort_keys=True))
+    elif args.command == "play":
+        from lost_cities_jax.human_play import (
+            DEFAULT_HUMAN_BANK_STATE,
+            DEFAULT_HUMAN_LOG_DIR,
+            play_cli,
+        )
+
+        play_cli(
+            checkpoint=args.checkpoint,
+            config=args.config,
+            seat=args.seat,
+            seed=args.seed,
+            duplicate=args.duplicate,
+            log_dir=args.log_dir or DEFAULT_HUMAN_LOG_DIR,
+            bank_state=args.bank_state or DEFAULT_HUMAN_BANK_STATE,
+        )
+    elif args.command == "human-play":
+        if args.human_play_command == "summarize":
+            from lost_cities_jax.human_play import (
+                DEFAULT_HUMAN_LOG_DIR,
+                print_summary,
+                summarize_logs,
+            )
+
+            print_summary(summarize_logs(args.log_dir or DEFAULT_HUMAN_LOG_DIR))
     elif args.command == "league":
         if args.league_command == "run":
             from lost_cities_jax.league import run_league
