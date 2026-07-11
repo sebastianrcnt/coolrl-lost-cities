@@ -158,6 +158,8 @@ def build_argparser() -> argparse.ArgumentParser:
     parser.add_argument("--width", type=int, default=1536)
     parser.add_argument("--height", type=int, default=964)
     parser.add_argument("--screenshot-on-start", action="store_true")
+    parser.add_argument("--jax-checkpoint", help="Play PVC against a JAX PPO checkpoint")
+    parser.add_argument("--jax-config", help="Optional JAX PPO config (normally inferred)")
     return parser
 
 
@@ -171,6 +173,8 @@ class LostCitiesGuiApp:
         width: int = 1536,
         height: int = 964,
         screenshot_on_start: bool = False,
+        jax_checkpoint: str | None = None,
+        jax_config: str | None = None,
     ):
         import pygame
         import pygame_gui
@@ -198,6 +202,8 @@ class LostCitiesGuiApp:
         self.computer_player = 1
         self.next_computer_action_at_ms = 0
         self.config = classic_config()
+        self.jax_checkpoint = jax_checkpoint
+        self.jax_config = jax_config
         self.computer_bot, self.computer_bot_label = self._build_computer_bot()
         self.state = GameState.new_game(self.config, seed=self.seed)
         self.history: list[GameState] = []
@@ -240,6 +246,11 @@ class LostCitiesGuiApp:
         return self.computer_bot_label
 
     def _build_computer_bot(self) -> tuple[LostCitiesPolicy, str]:
+        if self.jax_checkpoint:
+            from .jax_ppo_policy import JaxPPOPolicy
+
+            policy = JaxPPOPolicy(self.jax_checkpoint, config=self.jax_config)
+            return policy, f"jax-ppo:{Path(self.jax_checkpoint).name}"
         return build_bot(self.bot_name, seed=self._bot_seed()), self.bot_name
 
     def snapshot(self) -> Snapshot:
@@ -614,28 +625,38 @@ class LostCitiesGuiApp:
         for element in self.ui_elements:
             element.kill()
         self.ui_elements = []
-
-        self.mode_dropdown = pygame_gui.elements.UIDropDownMenu(
-            options_list=["pvp", "pvc"],
-            starting_option=self.mode,
-            relative_rect=pygame.Rect(92, 17, 108, 46),
-            manager=self.manager,
-        )
-        self.bot_dropdown = pygame_gui.elements.UIDropDownMenu(
-            options_list=available_bot_names(),
-            starting_option=self.bot_name,
-            relative_rect=pygame.Rect(288, 17, 138, 46),
-            manager=self.manager,
-        )
-        if self.mode != "pvc":
-            self.bot_dropdown.disable()
-        game_label = pygame_gui.elements.UILabel(
-            relative_rect=pygame.Rect(448, 17, 190, 46),
-            text="CLASSIC / PYTHON",
-            manager=self.manager,
-        )
+        self.mode_dropdown = None
+        self.bot_dropdown = None
+        if self.jax_checkpoint:
+            game_label = pygame_gui.elements.UILabel(
+                relative_rect=pygame.Rect(30, 17, 390, 46),
+                text="COOLRL LOST CITIES  /  FINAL JAX PPO",
+                manager=self.manager,
+            )
+            new_game_x = 448
+        else:
+            self.mode_dropdown = pygame_gui.elements.UIDropDownMenu(
+                options_list=["pvp", "pvc"],
+                starting_option=self.mode,
+                relative_rect=pygame.Rect(92, 17, 108, 46),
+                manager=self.manager,
+            )
+            self.bot_dropdown = pygame_gui.elements.UIDropDownMenu(
+                options_list=available_bot_names(),
+                starting_option=self.bot_name,
+                relative_rect=pygame.Rect(288, 17, 138, 46),
+                manager=self.manager,
+            )
+            if self.mode != "pvc":
+                self.bot_dropdown.disable()
+            game_label = pygame_gui.elements.UILabel(
+                relative_rect=pygame.Rect(448, 17, 190, 46),
+                text="CLASSIC / PYTHON",
+                manager=self.manager,
+            )
+            new_game_x = 660
         self.new_game_button = pygame_gui.elements.UIButton(
-            relative_rect=pygame.Rect(660, 17, 148, 46),
+            relative_rect=pygame.Rect(new_game_x, 17, 148, 46),
             text="NEW GAME",
             manager=self.manager,
         )
@@ -654,14 +675,16 @@ class LostCitiesGuiApp:
         if not self.snapshot().terminal:
             self.export_button.disable()
         self.ui_elements.extend(
-            [
+            element
+            for element in (
                 self.mode_dropdown,
                 self.bot_dropdown,
                 game_label,
                 self.new_game_button,
                 self.undo_button,
                 self.export_button,
-            ]
+            )
+            if element is not None
         )
 
     def draw(self) -> None:
@@ -689,9 +712,10 @@ class LostCitiesGuiApp:
         pygame.draw.line(self.screen, LINE, (0, 0), (width, 0), 1)
         pygame.draw.line(self.screen, LINE, (0, 90), (width, 90), 1)
         pygame.draw.line(self.screen, LINE, (1080, 0), (1080, 90), 1)
-        self._draw_text("MODE", (31, 31), MUTED, 18)
-        self._draw_text("BOT", (220, 31), MUTED, 18)
-        self._draw_text("GAME", (448, 31), MUTED, 18)
+        if not self.jax_checkpoint:
+            self._draw_text("MODE", (31, 31), MUTED, 18)
+            self._draw_text("BOT", (220, 31), MUTED, 18)
+            self._draw_text("GAME", (448, 31), MUTED, 18)
         if snapshot.terminal:
             diff = snapshot.score_diff(0)
             if diff > 0:
@@ -1283,6 +1307,8 @@ def main(argv: list[str] | None = None) -> None:
         width=args.width,
         height=args.height,
         screenshot_on_start=args.screenshot_on_start,
+        jax_checkpoint=args.jax_checkpoint,
+        jax_config=args.jax_config,
     )
     app.run()
 
