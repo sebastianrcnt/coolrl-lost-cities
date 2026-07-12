@@ -1,5 +1,12 @@
 # Plan: Model-Size Experiment (Keystone for Model-Scale Optimizations)
 
+> **⚠️ 스택 주의 — 이 문서는 Deep CFR / PyTorch 스택 전용이다.**
+> `input_dim=365`, `configs/deep_cfr/`, `DeepCFRMLP` 기준으로 쓰였다.
+> 현행 JAX PPO 스택(`OBS_DIM=454`, `configs/jax_ppo/`, `ActorCritic`)에는
+> **적용되지 않는다.** PPO 쪽 모델 크기 문제는
+> [jax-ppo-model-size-ab.md](jax-ppo-model-size-ab.md)와
+> [../reports/jax-ppo-model-capacity-2026-07-12.md](../reports/jax-ppo-model-capacity-2026-07-12.md)를 볼 것.
+
 **Status:** Ready to execute
 **Owner:** Operator (runs grid on `home`); Codex (adds configs and runner script)
 **Background:** See `docs/performance.md` → "Post-A Optimization Calculus",
