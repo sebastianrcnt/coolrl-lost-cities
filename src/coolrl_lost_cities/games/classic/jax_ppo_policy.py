@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -36,7 +37,13 @@ def _jax_card_id(card: Card, handshake_copy: int = 0) -> int:
     return card.color * 12 + slot
 
 
-def snapshot_to_jax_state(snapshot: Snapshot) -> tuple[State, list[int]]:
+PublicHandCounts = Sequence[Mapping[tuple[int, int], int]]
+
+
+def snapshot_to_jax_state(
+    snapshot: Snapshot,
+    public_hand_counts: PublicHandCounts | None = None,
+) -> tuple[State, list[int]]:
     """Convert a classic card-phase snapshot into the equivalent JAX state.
 
     The returned list maps each JAX sorted hand slot back to the classic hand
@@ -67,16 +74,22 @@ def snapshot_to_jax_state(snapshot: Snapshot) -> tuple[State, list[int]]:
         return _jax_card_id(card, copy)
 
     card_loc = np.full(N_CARDS, LOC_DECK, dtype=np.int8)
+    hand_public = np.zeros(N_CARDS, dtype=bool)
     zone_ids: list[int] = []
     hand_pairs: list[tuple[int, int]] = []
 
     deck_ids = [allocate(card) for card in snapshot.deck]
     zone_ids.extend(deck_ids)
     for player, hand in enumerate(snapshot.hands):
+        public_remaining = dict(public_hand_counts[player]) if public_hand_counts else {}
         for classic_slot, card in enumerate(hand):
             card_id = allocate(card)
             card_loc[card_id] = LOC_P0_HAND + player
             zone_ids.append(card_id)
+            face = (card.color, 0 if card.is_handshake else card.numeric_value(2))
+            if public_remaining.get(face, 0) > 0:
+                hand_public[card_id] = True
+                public_remaining[face] -= 1
             if player == snapshot.current_player:
                 hand_pairs.append((card_id, classic_slot))
 
@@ -120,7 +133,7 @@ def snapshot_to_jax_state(snapshot: Snapshot) -> tuple[State, list[int]]:
         deck_order=jnp.asarray(deck_order),
         draw_ptr=jnp.asarray(draw_ptr, dtype=jnp.int32),
         card_loc=jnp.asarray(card_loc),
-        hand_public=jnp.zeros((N_CARDS,), dtype=jnp.bool_),
+        hand_public=jnp.asarray(hand_public),
         col_top=jnp.asarray(col_top),
         col_hs=jnp.asarray(col_hs),
         col_len=jnp.asarray(col_len),
@@ -149,7 +162,11 @@ class JaxPPOPolicy:
         self.pending_draw: int | None = None
         self.last_evaluation: Any | None = None
 
-    def act(self, obs_or_state: Any) -> int:
+    def act(
+        self,
+        obs_or_state: Any,
+        public_hand_counts: PublicHandCounts | None = None,
+    ) -> int:
         if not isinstance(obs_or_state, GameState):
             raise TypeError("JAX PPO GUI policy requires a GameState")
         if obs_or_state.phase == "draw":
@@ -160,7 +177,7 @@ class JaxPPOPolicy:
             return draw
 
         snapshot = snapshot_from_state(obs_or_state)
-        jax_state, hand_slot_map = snapshot_to_jax_state(snapshot)
+        jax_state, hand_slot_map = snapshot_to_jax_state(snapshot, public_hand_counts)
         result = evaluate_agent_policy(
             self.cfg,
             self.params,
@@ -176,4 +193,4 @@ class JaxPPOPolicy:
         return 2 * hand_slot_map[jax_hand_slot] + place
 
 
-__all__ = ["JaxPPOPolicy", "snapshot_to_jax_state"]
+__all__ = ["JaxPPOPolicy", "PublicHandCounts", "snapshot_to_jax_state"]

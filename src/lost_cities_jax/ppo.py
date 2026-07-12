@@ -1216,7 +1216,10 @@ def save_checkpoint(path: Path, state: TrainState, cfg: JaxPPOConfig) -> None:
 
 
 def restore_checkpoint(path: Path, state: TrainState) -> TrainState:
-    return ocp.PyTreeCheckpointer().restore(path.resolve(), item=state)
+    # Explicit restore_args keep per-leaf shardings; the bare item= form loses
+    # them on this orbax version and fails with "sharding ... Got None".
+    restore_args = ocp.checkpoint_utils.construct_restore_args(state)
+    return ocp.PyTreeCheckpointer().restore(path.resolve(), item=state, restore_args=restore_args)
 
 
 def cli_main(argv: list[str] | None = None) -> None:

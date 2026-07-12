@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from collections import Counter
+
 import numpy as np
 from coolrl_lost_cities.games.classic.game import GameState, classic_config
 
@@ -58,3 +60,20 @@ def test_jax_policy_splits_atomic_action_across_classic_phases(monkeypatch) -> N
     assert state.phase == "draw"
     assert policy.act(state) == expected_draw
     assert policy.pending_draw is None
+
+
+def test_snapshot_conversion_marks_known_discard_draw_in_public_hand() -> None:
+    state = GameState.new_game(classic_config(), seed=19)
+    snapshot = snapshot_from_state(state)
+    card = snapshot.hands[1][0]
+    face = (card.color, 0 if card.is_handshake else card.numeric_value(2))
+
+    converted, _ = snapshot_to_jax_state(
+        snapshot,
+        [Counter(), Counter({face: 1})],
+    )
+
+    public = np.asarray(converted.hand_public, dtype=bool)
+    locations = np.asarray(converted.card_loc)
+    assert public.sum() == 1
+    assert np.all(locations[public] == 2)
