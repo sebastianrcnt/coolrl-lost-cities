@@ -16,6 +16,7 @@ def test_argparser_defaults_to_final_candidate() -> None:
     assert args.width == 1600
     assert args.height == 1000
     assert args.offline is False
+    assert args.export_dir == "exports"
 
 
 def test_argparser_accepts_overrides() -> None:
@@ -56,6 +57,8 @@ def test_layout_scales_between_window_sizes() -> None:
         assert len(slots) == 8
         assert slots[0][0] >= 0
         assert slots[-1][0] + layout.hand_w <= layout.w
+        lane_center = (layout.col_x[0] + layout.col_x[-1] + layout.board_w) / 2
+        assert abs(lane_center - layout.w / 2) <= 1
     assert large.hand_w >= small.hand_w
 
 
@@ -128,3 +131,82 @@ def test_offline_mode_explicitly_uses_heuristic() -> None:
         assert "offline" in opponent.label
     finally:
         opponent.shutdown()
+
+
+def test_finished_match_can_be_replayed_and_exported(tmp_path) -> None:
+    app = pygame_table.TableApp(
+        seed=29,
+        offline=True,
+        headless=True,
+        export_dir=tmp_path,
+    )
+    try:
+        while not app.state.terminal:
+            app.apply_unified(app.state.unified_legal_actions()[0])
+
+        final_index = len(app.match_steps) - 1
+        assert app.review_index == final_index
+        assert all(sprite.face_up for sprite in app.hand_zones[app.ai_seat])
+
+        app.review_step(-1)
+        assert app.review_index == final_index - 1
+        app.enter_review(0)
+        assert app.review_index == 0
+        assert app.state.turn_count == 0
+        assert all(sprite.face_up for sprite in app.hand_zones[app.ai_seat])
+
+        path = app.export_match()
+        restored = pygame_table.MatchRecord.read_jsonl(path)
+        assert restored.metadata["complete"] is True
+        assert len(restored.steps) == len(app.match_steps)
+        assert restored.steps[-1]["state"]["terminal"] is True
+    finally:
+        app.opponent.shutdown()
+        pygame_table.pygame.quit()
+
+
+def test_undo_then_new_action_replaces_export_timeline() -> None:
+    app = pygame_table.TableApp(seed=37, offline=True, headless=True)
+    try:
+        first = app.state.unified_legal_actions()[0]
+        app.apply_unified(first)
+        app.apply_unified(app.state.unified_legal_actions()[0])
+        assert app.timeline_cursor == 2
+
+        app.undo()
+        assert app.timeline_cursor < len(app.match_steps) - 1
+        replacement = app.state.unified_legal_actions()[-1]
+        app.apply_unified(replacement)
+
+        record = app.current_match_record()
+        record.validate()
+        assert len(record.steps) == app.timeline_cursor + 1
+        assert record.steps[-1]["action_id"] == replacement
+    finally:
+        app.opponent.shutdown()
+        pygame_table.pygame.quit()
+
+
+def test_menu_exports_current_match(tmp_path) -> None:
+    app = pygame_table.TableApp(
+        seed=43,
+        offline=True,
+        headless=True,
+        export_dir=tmp_path,
+    )
+    try:
+        app.draw()
+        app.on_click(app.menu_button_rect.center)
+        assert app.menu_open is True
+        app.draw()
+        export_rect = next(rect for action, rect in app.menu_items if action == "export")
+        app.on_click(export_rect.center)
+
+        exported = list(tmp_path.glob("lost-cities-match-*.jsonl"))
+        assert len(exported) == 1
+        restored = pygame_table.MatchRecord.read_jsonl(exported[0])
+        assert restored.metadata["complete"] is False
+        assert len(restored.steps) == 1
+    finally:
+        app.opponent.shutdown()
+        pygame_table.pygame.quit()
