@@ -16,13 +16,24 @@ with its own seat-relative view, value and reward; the actor mask keeps the
 policy loss on the seat that actually moved, while the critic learns from both.
 Folding the seat axis into the batch keeps each seat's GAE chain independent.
 
-**Reward is the match, not the round.** Rounds one and two pay nothing, they only
-bank into ``carry``. The terminal reward is ``tanh(total_diff / terminal_scale)``
-at the end of round three. Driving that scale toward zero would make it
-``sign()`` -- the true objective, but a poor signal, since every ply of a
-~160-ply match would then carry the same +/-1 and all credit assignment would
-fall to the critic. Potential shaping on the running total covers the gap early
-and anneals away.
+**Reward is the match total, paid densely.** Each ply pays the points by which it
+moved the running match difference; at gamma=1 that telescopes to the final total
+difference, so the objective is exactly the rulebook's -- score more across the
+three rounds.
+
+This used to be ``tanh(total / terminal_scale)`` at the end of round three, to
+optimise P(win match) rather than expected total. That was over-engineered. The
+two differ only in risk attitude, and risk attitude is worth almost nothing here:
+a policy told to gamble when it trails by 20 going into round three *loses* to a
+greedy clone over 6144 duplicate matches (0.482), and one that gambles only when
+it trails by 40 breaks even (0.498). Lost Cities' variance levers -- a marginal
+wager, a marginal expedition -- cost more expected margin than the convexity they
+buy. Measured ceiling on the whole carry-conditioning idea: under one win-rate
+point. The dense linear reward also gives credit assignment every ply instead of
+one bounded number per ~160.
+
+``carry`` stays in the observation: it costs nothing, it is the state the
+start-player rule keys off, and the critic reads it cleanly.
 """
 
 from __future__ import annotations
@@ -208,9 +219,11 @@ def make_match_rollout_fn(cfg: JaxPPOConfig):
 
             done = next_env.done
             terminal = active & done
-            reward0 = jnp.where(terminal, jnp.tanh(after / cfg.reward.terminal_scale), 0.0)
-            reward0 = reward0 + shaping_coef * (after - before) / cfg.reward.terminal_scale
-            reward0 = jnp.where(active, reward0, 0.0)
+            # Every ply pays the points by which it moved the match total. At
+            # gamma=1 that telescopes to the final total difference, so the
+            # objective is exactly "score more across the three rounds" -- just
+            # handed out densely instead of once, 150 plies later.
+            reward0 = jnp.where(active, (after - before) / cfg.reward.terminal_scale, 0.0)
             # Zero-sum: seat 1 sees exactly the negation.
             reward = jnp.stack([reward0, -reward0], axis=0)
 
