@@ -36,11 +36,14 @@ def reset(rng: jax.Array) -> State:
     return reset_from_order(deck_order)
 
 
-def reset_from_order(deck_order: jax.Array) -> State:
+def reset_from_order(deck_order: jax.Array, first_player: jax.Array | int = 0) -> State:
     """Return an initial state using an explicit 60-card deck permutation.
 
     The first eight cards are dealt to player 0 and the next eight to player 1.
     The remaining cards are drawn in array order starting at ``draw_ptr == 16``.
+
+    ``first_player`` moves first. Rounds two and three of a classic match are led
+    by whoever is ahead on points, so the match layer sets this per round.
     """
 
     deck_order = jnp.asarray(deck_order, dtype=jnp.int8)
@@ -60,7 +63,7 @@ def reset_from_order(deck_order: jax.Array) -> State:
         col_len=jnp.zeros((2, N_COLORS), dtype=jnp.int8),
         pile=jnp.full((N_COLORS, MAX_PILE_SIZE), NO_CARD, dtype=jnp.int8),
         pile_len=jnp.zeros((N_COLORS,), dtype=jnp.int8),
-        to_move=jnp.asarray(0, dtype=jnp.int8),
+        to_move=jnp.asarray(first_player, dtype=jnp.int8),
         just_discarded=jnp.asarray(NO_CARD, dtype=jnp.int8),
         step_count=jnp.asarray(0, dtype=jnp.int32),
         done=jnp.asarray(False),
