@@ -1,13 +1,25 @@
 import * as ort from "onnxruntime-web/all";
 
-import { currentHandSorted, legalActionMask } from "../game/engine";
-import { observation } from "../game/observation";
-import { DISCARD, DRAW_DECK, PLAY, type GameState } from "../game/types";
+import { currentHandSorted } from "../game/engine";
+import { matchLegalActionMask, type MatchState } from "../game/match";
+import { matchObservation } from "../game/matchObservation";
+import { DISCARD, DRAW_DECK, PLAY } from "../game/types";
 import { cardColor, cardRank, isHandshake } from "../game/cards";
 
 export type ExecutionProvider = "webgpu" | "wasm" | "heuristic";
 
-const MODEL_URL = `${import.meta.env.BASE_URL}models/jax-ppo.onnx`;
+/**
+ * borealis -- see data/models.json. Trained on the three-round match, so it takes
+ * the match view (carry, round, deck clock) rather than a bare round. A one-off
+ * deal is simply its round one at a carry of zero, which is a position it has seen
+ * a great many times.
+ */
+const MODEL_URL = `${import.meta.env.BASE_URL}models/borealis.onnx`;
+
+/** Identity of what actually plays. Records carry the hash; the codename is for
+ *  humans and is assigned in data/models.json, not derived. */
+export const MODEL_CODENAME = "borealis";
+export const MODEL_HASH = "13a25243de1c";
 
 /** A legal action with the policy's confidence in it, if the policy has one. */
 export interface RankedAction {
@@ -18,16 +30,16 @@ export interface RankedAction {
 export interface Policy {
   readonly provider: ExecutionProvider;
   /** Legal actions, best first. Drives both the rival's move and the hint. */
-  rank(state: GameState): Promise<RankedAction[]>;
-  action(state: GameState): Promise<number>;
+  rank(match: MatchState): Promise<RankedAction[]>;
+  action(match: MatchState): Promise<number>;
 }
 
 abstract class RankingPolicy implements Policy {
   abstract readonly provider: ExecutionProvider;
-  abstract rank(state: GameState): Promise<RankedAction[]>;
+  abstract rank(match: MatchState): Promise<RankedAction[]>;
 
-  async action(state: GameState): Promise<number> {
-    const [best] = await this.rank(state);
+  async action(match: MatchState): Promise<number> {
+    const [best] = await this.rank(match);
     if (best === undefined) throw new Error("state has no legal actions");
     return best.action;
   }
@@ -54,12 +66,12 @@ class OnnxPolicy extends RankingPolicy {
     super();
   }
 
-  async rank(state: GameState): Promise<RankedAction[]> {
-    const obs = observation(state, state.toMove);
+  async rank(match: MatchState): Promise<RankedAction[]> {
+    const obs = matchObservation(match, match.round.toMove);
     const result = await this.session.run({ obs: new ort.Tensor("float32", obs, [1, obs.length]) });
     const logits = result.logits?.data;
     if (!logits) throw new Error("ONNX model did not return a logits output");
-    const legal = legalActionMask(state);
+    const legal = matchLegalActionMask(match);
     return softmaxOverLegal(legal.map((_, action) => Number(logits[action])), legal);
   }
 }
@@ -67,8 +79,9 @@ class OnnxPolicy extends RankingPolicy {
 export class HeuristicPolicy extends RankingPolicy {
   readonly provider = "heuristic" as const;
 
-  async rank(state: GameState): Promise<RankedAction[]> {
-    const legal = legalActionMask(state);
+  async rank(match: MatchState): Promise<RankedAction[]> {
+    const state = match.round;
+    const legal = matchLegalActionMask(match);
     const hand = currentHandSorted(state);
     const ranked = legal.flatMap((isLegal, action) => {
       if (!isLegal) return [];

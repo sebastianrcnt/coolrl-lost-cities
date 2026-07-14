@@ -153,11 +153,22 @@ export function useCardMotion(): CardMotion {
         continue;
       }
 
+      // getBoundingClientRect includes a transform applied by WAAPI. A render
+      // while a deal/move is still in flight (for example when the policy
+      // finishes loading) must retain the intended destination instead of
+      // treating the animated visual position as a new layout and launching a
+      // second flight.
+      const previous = rects.current.get(card);
+      if (element.getAnimations().some((animation) => animation.playState === "running")) {
+        if (previous) next.set(card, previous);
+        continue;
+      }
+
       const to = element.getBoundingClientRect();
       next.set(card, to);
       if (reduced) continue;
 
-      const from = rects.current.get(card);
+      const from = previous;
       if (from) {
         animateMove(element, from, to);
       } else if (deckRect) {
