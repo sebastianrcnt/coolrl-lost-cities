@@ -40,7 +40,7 @@ class OnnxPolicy implements Policy {
   }
 }
 
-class HeuristicPolicy implements Policy {
+export class HeuristicPolicy implements Policy {
   readonly provider = "heuristic" as const;
 
   async action(state: GameState): Promise<number> {
@@ -99,4 +99,11 @@ async function initializePolicy(): Promise<{ policy: Policy; warning?: string }>
 export function loadPolicy(): Promise<{ policy: Policy; warning?: string }> {
   policyPromise ??= initializePolicy();
   return policyPromise;
+}
+
+let heuristicFallback: HeuristicPolicy | undefined;
+
+export function fallbackHeuristicPolicy(): HeuristicPolicy {
+  heuristicFallback ??= new HeuristicPolicy();
+  return heuristicFallback;
 }

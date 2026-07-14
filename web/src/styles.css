@@ -19,7 +19,10 @@
 
 * { box-sizing: border-box; }
 html, body, #root { min-width: 1024px; min-height: 100%; margin: 0; }
-body { min-height: 100vh; overflow: hidden; background: #101313; }
+/* Below the supported minimum width/height the board no longer shrinks
+   (app-shell keeps a 1024x720 floor), so allow scrolling instead of clipping
+   content the user has no other way to reach. */
+body { min-height: 100vh; overflow: auto; background: #101313; }
 button { color: inherit; font: inherit; }
 button:focus-visible { outline: 2px solid var(--gold); outline-offset: 4px; }
 
@@ -52,7 +55,10 @@ button:focus-visible { outline: 2px solid var(--gold); outline-offset: 4px; }
 .score-plaque {
   position: absolute;
   left: 24px;
-  z-index: 10;
+  /* Below the hand rows in stacking order: the hand's card layout keeps clear
+     of the plaques at all supported widths, but this ensures a click always
+     lands on a card, never the plaque, if that ever regresses. */
+  z-index: 6;
   width: 236px;
   height: 64px;
   padding: 10px 15px;
@@ -217,7 +223,7 @@ button.lane__discard:disabled { opacity: 1; }
   flex-direction: column;
   align-items: center;
 }
-.card-stack .card + .card { margin-top: -94px; }
+.card-stack .card + .card { margin-top: var(--stack-overlap, -94px); }
 .card-stack--opponent { justify-content: flex-start; }
 .card-stack--mine { justify-content: flex-end; }
 .score-chip {
@@ -445,7 +451,18 @@ button.card:disabled { cursor: default; }
   .human-hand { height: 146px; }
   .turn-prompt { bottom: 177px; }
   .table-center { bottom: 210px; }
-  .score-plaque { width: 210px; }
+  /* Narrow viewports: the plaques are the keep-out that squeezes the hand row,
+     so they become compact chips (model-name line dropped) to give the cards
+     back their readable width. Mirrored by HAND_LAYOUTS in App.tsx. */
+  .score-plaque {
+    left: 16px;
+    width: 152px;
+    height: 56px;
+    padding: 8px 12px;
+  }
+  .score-plaque small { display: none; }
+  .score-plaque strong { font-size: 12px; letter-spacing: 0.14em; }
+  .score-plaque > b { font-size: 26px; }
 }
 
 @media (max-height: 820px) {

@@ -13,14 +13,15 @@ interface CardProps {
   selected?: boolean;
   disabled?: boolean;
   onClick?: () => void;
+  style?: React.CSSProperties;
 }
 
-export function Card({ card, compact = false, selected = false, disabled = false, onClick }: CardProps) {
+export function Card({ card, compact = false, selected = false, disabled = false, onClick, style: styleOverride }: CardProps) {
   const color = cardColor(card);
   const value = cardValue(card);
   const handshake = isHandshake(card);
   const className = `card ${compact ? "card--compact" : ""} ${selected ? "card--selected" : ""}`;
-  const style = { "--card-color": COLOR_HEX[color] } as React.CSSProperties;
+  const style = { "--card-color": COLOR_HEX[color], ...styleOverride } as React.CSSProperties;
   const content = (
     <>
       <span className="card__corner card__corner--top">

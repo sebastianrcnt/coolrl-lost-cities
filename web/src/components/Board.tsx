@@ -16,7 +16,23 @@ interface BoardProps {
   canPlay: boolean;
   canDraw: (source: number) => boolean;
   onChoosePlace: (place: PlaceType) => void;
+  onCancelPlace: () => void;
   onDraw: (source: number) => void;
+}
+
+// Compact expedition cards are 124px tall with a default -94px overlap (30px
+// visible per card). A full 12-card expedition would need ~454px of stack
+// height, far more than the lane zone's available space, so long stacks
+// overlap more tightly to stay within the zone (and never cover the discard
+// button, score chip, or spill outside the board).
+const STACK_ZONE_BUDGET = 190;
+const COMPACT_CARD_HEIGHT = 124;
+
+function stackOverlapStyle(count: number): React.CSSProperties {
+  if (count <= 1) return {};
+  const perCard = (STACK_ZONE_BUDGET - COMPACT_CARD_HEIGHT) / (count - 1);
+  const overlap = Math.min(-94, Math.round(perCard - COMPACT_CARD_HEIGHT));
+  return { "--stack-overlap": `${overlap}px` } as React.CSSProperties;
 }
 
 function expeditionScore(cards: number[]): string | null {
@@ -34,6 +50,7 @@ export function Board({
   canPlay,
   canDraw,
   onChoosePlace,
+  onCancelPlace,
   onDraw,
 }: BoardProps) {
   return (
@@ -45,6 +62,8 @@ export function Board({
         const playTarget = selectedColor === color && selectedPlace === null && canPlay;
         const discardTarget = selectedColor === color && selectedPlace === null;
         const drawTarget = selectedPlace !== null && canDraw(color + 1);
+        const discardChosen = selectedPlace === DISCARD && selectedColor === color;
+        const playChosen = selectedPlace === PLAY && selectedColor === color;
         return (
           <article
             className="lane"
@@ -53,7 +72,7 @@ export function Board({
           >
             <div className="lane__zone lane__zone--opponent">
               {opponent.length ? (
-                <div className="card-stack card-stack--opponent">
+                <div className="card-stack card-stack--opponent" style={stackOverlapStyle(opponent.length)}>
                   {opponent.map((card) => <Card compact card={card} key={card} />)}
                 </div>
               ) : (
@@ -64,10 +83,10 @@ export function Board({
 
             <button
               type="button"
-              className={`lane__discard ${discardTarget ? "is-target" : ""} ${drawTarget ? "is-draw-target" : ""} ${selectedPlace === DISCARD && selectedColor === color ? "is-chosen" : ""}`}
-              onClick={() => drawTarget ? onDraw(color + 1) : discardTarget ? onChoosePlace(DISCARD) : undefined}
-              disabled={!discardTarget && !drawTarget}
-              aria-label={`${name} discard pile`}
+              className={`lane__discard ${discardTarget ? "is-target" : ""} ${drawTarget ? "is-draw-target" : ""} ${discardChosen ? "is-chosen" : ""}`}
+              onClick={() => drawTarget ? onDraw(color + 1) : discardChosen ? onCancelPlace() : discardTarget ? onChoosePlace(DISCARD) : undefined}
+              disabled={!discardTarget && !drawTarget && !discardChosen}
+              aria-label={discardChosen ? `Cancel discarding to ${name} pile` : `${name} discard pile`}
             >
               {discard.length ? <Card compact card={discard.at(-1)!} /> : <span className="lane__ghost">{COLOR_GLYPHS[color]}</span>}
               {discard.length > 1 && <b className="pile-count">×{discard.length}</b>}
@@ -76,13 +95,13 @@ export function Board({
 
             <button
               type="button"
-              className={`lane__zone lane__zone--mine ${playTarget ? "is-target" : ""} ${selectedPlace === PLAY && selectedColor === color ? "is-chosen" : ""}`}
-              onClick={() => playTarget ? onChoosePlace(PLAY) : undefined}
-              disabled={!playTarget}
-              aria-label={`Your ${name} expedition`}
+              className={`lane__zone lane__zone--mine ${playTarget ? "is-target" : ""} ${playChosen ? "is-chosen" : ""}`}
+              onClick={() => playChosen ? onCancelPlace() : playTarget ? onChoosePlace(PLAY) : undefined}
+              disabled={!playTarget && !playChosen}
+              aria-label={playChosen ? `Cancel playing to your ${name} expedition` : `Your ${name} expedition`}
             >
               {mine.length ? (
-                <div className="card-stack card-stack--mine">
+                <div className="card-stack card-stack--mine" style={stackOverlapStyle(mine.length)}>
                   {mine.map((card) => <Card compact card={card} key={card} />)}
                 </div>
               ) : (
