@@ -9,6 +9,7 @@ import {
   encodeAction,
   legalActionMask,
   newGame,
+  previewPlacement,
   step,
 } from "./game/engine";
 import { DISCARD, DRAW_DECK, N_CARDS, PLAY, type GameState, type PlaceType } from "./game/types";
@@ -27,10 +28,18 @@ function App() {
   const [menuOpen, setMenuOpen] = useState(false);
   const generation = useRef(0);
 
-  const scores = useMemo(() => boardScore(state), [state]);
   const humanHand = useMemo(() => currentHandSorted(state, 0), [state]);
   const opponentHand = useMemo(() => currentHandSorted(state, 1), [state]);
   const legal = useMemo(() => legalActionMask(state), [state]);
+  const selectedCard = selection.handSlot === null ? null : humanHand[selection.handSlot];
+  const selectedColor = selectedCard === null ? null : cardColor(selectedCard);
+  const displayState = useMemo(
+    () => selection.handSlot === null || selection.placeType === null
+      ? state
+      : previewPlacement(state, selection.handSlot, selection.placeType),
+    [selection, state],
+  );
+  const scores = useMemo(() => boardScore(displayState), [displayState]);
 
   useEffect(() => {
     let cancelled = false;
@@ -106,8 +115,6 @@ function App() {
     setSelection(EMPTY_SELECTION);
   }
 
-  const selectedCard = selection.handSlot === null ? null : humanHand[selection.handSlot];
-  const selectedColor = selectedCard === null ? null : cardColor(selectedCard);
   const canPlaySelected = selection.handSlot !== null && Array.from(
     { length: 6 },
     (_, draw) => legal[encodeAction(selection.handSlot!, PLAY, draw)],
@@ -142,7 +149,7 @@ function App() {
 
       <div className="table-center">
         <Board
-          state={state}
+          state={displayState}
           selectedColor={selectedColor}
           selectedPlace={selection.placeType}
           canPlay={canPlaySelected}
@@ -168,6 +175,7 @@ function App() {
 
       <section className="human-hand" aria-label="Your hand">
         {humanHand.map((card, index) => (
+          selection.placeType !== null && selection.handSlot === index ? null :
           <Card
             card={card}
             key={card}

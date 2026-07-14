@@ -1,7 +1,16 @@
 import { describe, expect, test } from "vitest";
 
-import { boardScore, currentHandSorted, encodeAction, legalActionMask, resetFromOrder, step } from "./engine";
-import { DISCARD, DRAW_DECK, N_CARDS } from "./types";
+import {
+  boardScore,
+  cardsOnBoard,
+  currentHandSorted,
+  encodeAction,
+  legalActionMask,
+  previewPlacement,
+  resetFromOrder,
+  step,
+} from "./engine";
+import { DISCARD, DRAW_DECK, N_CARDS, PLAY } from "./types";
 import { cardColor } from "./cards";
 import { observation } from "./observation";
 import fixture from "./parity-fixture.json";
@@ -22,6 +31,19 @@ describe("JAX-compatible game engine", () => {
     const mask = legalActionMask(state);
     expect(mask[encodeAction(0, DISCARD, color + 1)]).toBe(false);
     expect(mask[encodeAction(0, DISCARD, DRAW_DECK)]).toBe(true);
+  });
+
+  test("previews a placed card without ending the turn", () => {
+    const state = resetFromOrder(orderedDeck);
+    const card = currentHandSorted(state)[3];
+    const preview = previewPlacement(state, 3, PLAY);
+
+    expect(currentHandSorted(preview, 0)).not.toContain(card);
+    expect(cardsOnBoard(preview, 0, cardColor(card))).toContain(card);
+    expect(preview.toMove).toBe(0);
+    expect(preview.drawPtr).toBe(state.drawPtr);
+    expect(preview.stepCount).toBe(state.stepCount);
+    expect(currentHandSorted(state, 0)).toContain(card);
   });
 
   test("deck-only games terminate after exactly 44 plies", () => {

@@ -114,18 +114,8 @@ export function legalActionMask(state: GameState): boolean[] {
   return mask;
 }
 
-export function step(state: GameState, action: number): GameState {
-  const mask = legalActionMask(state);
-  if (!Number.isInteger(action) || action < 0 || action >= N_ACTIONS || !mask[action]) {
-    return state;
-  }
-  const next = cloneState(state);
-  const { handSlot, placeType, drawSource } = decodeAction(action);
-  const player = state.toMove;
-  const hand = currentHandSorted(state, player);
-  const card = hand[handSlot];
+function placeCard(next: GameState, player: number, card: number, placeType: PlaceType): void {
   const color = cardColor(card);
-
   next.handPublic[card] = false;
   if (placeType === PLAY) {
     next.cardLoc[card] = LOC_P0_BOARD + player;
@@ -136,6 +126,33 @@ export function step(state: GameState, action: number): GameState {
     next.cardLoc[card] = LOC_DISCARD;
     next.piles[color].push(card);
   }
+}
+
+export function previewPlacement(state: GameState, handSlot: number, placeType: PlaceType): GameState {
+  const mask = legalActionMask(state);
+  const hasLegalDraw = Array.from(
+    { length: N_COLORS + 1 },
+    (_, drawSource) => mask[encodeAction(handSlot, placeType, drawSource)],
+  ).some(Boolean);
+  if (!hasLegalDraw) return state;
+
+  const next = cloneState(state);
+  const card = currentHandSorted(state)[handSlot];
+  placeCard(next, state.toMove, card, placeType);
+  return next;
+}
+
+export function step(state: GameState, action: number): GameState {
+  const mask = legalActionMask(state);
+  if (!Number.isInteger(action) || action < 0 || action >= N_ACTIONS || !mask[action]) {
+    return state;
+  }
+  const next = cloneState(state);
+  const { handSlot, placeType, drawSource } = decodeAction(action);
+  const player = state.toMove;
+  const hand = currentHandSorted(state, player);
+  const card = hand[handSlot];
+  placeCard(next, player, card, placeType);
 
   let drawnCard: number;
   if (drawSource === DRAW_DECK) {
