@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import { Board } from "./components/Board";
 import { Card, CardBack } from "./components/Card";
-import { COLOR_NAMES, cardColor, cardName } from "./game/cards";
+import { cardColor, cardName } from "./game/cards";
 import {
   boardScore,
   currentHandSorted,
@@ -22,8 +22,9 @@ function App() {
   const [history, setHistory] = useState<GameState[]>([]);
   const [selection, setSelection] = useState<Selection>(EMPTY_SELECTION);
   const [policy, setPolicy] = useState<Policy | null>(null);
-  const [modelMessage, setModelMessage] = useState("모델 로딩 중…");
+  const [modelMessage, setModelMessage] = useState("LOADING FINAL PPO");
   const [thinking, setThinking] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const generation = useRef(0);
 
   const scores = useMemo(() => boardScore(state), [state]);
@@ -36,7 +37,7 @@ function App() {
     loadPolicy().then(({ policy: loaded, warning }) => {
       if (cancelled) return;
       setPolicy(loaded);
-      setModelMessage(warning ?? `${loaded.provider.toUpperCase()} · ON-DEVICE`);
+      setModelMessage(warning ?? `${loaded.provider.toUpperCase()} · FINAL PPO`);
     });
     return () => { cancelled = true; };
   }, []);
@@ -57,7 +58,7 @@ function App() {
       } finally {
         if (generation.current === currentGeneration) setThinking(false);
       }
-    }, 420);
+    }, 620);
     return () => window.clearTimeout(timer);
   }, [policy, state]);
 
@@ -67,6 +68,7 @@ function App() {
     setHistory([]);
     setSelection(EMPTY_SELECTION);
     setThinking(false);
+    setMenuOpen(false);
   }
 
   function undoTurn() {
@@ -78,11 +80,12 @@ function App() {
     setHistory(history.slice(0, index));
     setSelection(EMPTY_SELECTION);
     setThinking(false);
+    setMenuOpen(false);
   }
 
   function chooseCard(handSlot: number) {
     if (state.toMove !== 0 || state.done) return;
-    setSelection({ handSlot, placeType: null });
+    setSelection((current) => current.handSlot === handSlot ? EMPTY_SELECTION : { handSlot, placeType: null });
   }
 
   function choosePlace(placeType: PlaceType) {
@@ -104,83 +107,87 @@ function App() {
   }
 
   const selectedCard = selection.handSlot === null ? null : humanHand[selection.handSlot];
+  const selectedColor = selectedCard === null ? null : cardColor(selectedCard);
+  const canPlaySelected = selection.handSlot !== null && Array.from(
+    { length: 6 },
+    (_, draw) => legal[encodeAction(selection.handSlot!, PLAY, draw)],
+  ).some(Boolean);
   const status = state.done
-    ? scores[0] === scores[1] ? "DRAW" : scores[0] > scores[1] ? "YOU WIN" : "AI WINS"
-    : state.toMove === 1 ? thinking ? "AI THINKING" : "AI TURN" : "YOUR TURN";
+    ? scores[0] === scores[1] ? "DRAW" : scores[0] > scores[1] ? "YOU WIN" : "THE RIVAL WINS"
+    : state.toMove === 1 ? thinking ? "The rival is thinking ···" : "The rival's turn"
+      : selection.handSlot === null ? "Play or discard a card"
+        : selection.placeType === null ? `Choose a destination for ${cardName(selectedCard!)}`
+          : "Draw — deck or a discard pile";
 
   return (
     <main className="app-shell">
-      <header className="topbar">
-        <div>
-          <p className="eyebrow">COOLRL / CLASSIC</p>
-          <h1>LOST CITIES</h1>
-        </div>
-        <div className="topbar__status">
-          <span className={`status-dot ${thinking ? "status-dot--pulse" : ""}`} />
-          <div><strong>{status}</strong><small>{modelMessage}</small></div>
-        </div>
-        <div className="topbar__actions">
-          <button className="text-button" onClick={undoTurn} disabled={!history.length}>UNDO</button>
-          <button className="primary-button" onClick={restart}>NEW GAME</button>
-        </div>
-      </header>
-
-      <section className="opponent-strip">
-        <div className="player-label"><span>AI</span><b>{scores[1]}</b></div>
-        <div className="hidden-hand">{opponentHand.map((card) => <CardBack key={card} />)}</div>
-        <div className="deck-meter"><span>DECK</span><strong>{N_CARDS - state.drawPtr}</strong></div>
+      <section className="score-plaque score-plaque--rival" aria-label={`Rival score ${scores[1]}`}>
+        <div><strong>THE RIVAL</strong><small>{modelMessage}</small></div><b>{scores[1]}</b>
       </section>
 
-      <Board state={state} />
+      <div className="opponent-hand" aria-label="Rival hand">
+        {opponentHand.map((card) => <CardBack key={card} />)}
+      </div>
 
-      <section className="control-deck">
-        <div className="player-label"><span>YOU</span><b>{scores[0]}</b></div>
-        <div className="hand" aria-label="Your hand">
-          {humanHand.map((card, index) => (
-            <Card
-              card={card}
-              key={card}
-              selected={selection.handSlot === index}
-              disabled={state.toMove !== 0 || state.done}
-              onClick={() => chooseCard(index)}
-            />
-          ))}
-        </div>
-        <div className="decision-panel">
-          <div className="decision-panel__step">
-            <span>01</span><p>{selectedCard === null ? "SELECT A CARD" : cardName(selectedCard)}</p>
+      <div className="menu-wrap">
+        <button className="menu-button" onClick={() => setMenuOpen((open) => !open)}>MENU</button>
+        {menuOpen && (
+          <div className="menu-popover">
+            <button onClick={restart}>NEW GAME</button>
+            <button onClick={undoTurn} disabled={!history.length}>UNDO TURN</button>
+            <span>{policy ? `${policy.provider.toUpperCase()} POLICY` : "LOADING POLICY"}</span>
           </div>
-          <div className="decision-panel__buttons">
-            <button
-              className={selection.placeType === PLAY ? "active" : ""}
-              disabled={selection.handSlot === null || !Array.from({ length: 6 }, (_, draw) => legal[encodeAction(selection.handSlot!, PLAY, draw)]).some(Boolean)}
-              onClick={() => choosePlace(PLAY)}
-            >PLAY</button>
-            <button
-              className={selection.placeType === DISCARD ? "active" : ""}
-              disabled={selection.handSlot === null}
-              onClick={() => choosePlace(DISCARD)}
-            >DISCARD</button>
-          </div>
-          <div className="decision-panel__step"><span>02</span><p>CHOOSE DRAW</p></div>
-          <div className="draw-buttons">
-            <button disabled={!legalDraw(DRAW_DECK)} onClick={() => commit(DRAW_DECK)}>DECK</button>
-            {COLOR_NAMES.map((name, color) => (
-              <button
-                key={name}
-                className={`draw-color draw-color--${color}`}
-                disabled={!legalDraw(color + 1)}
-                onClick={() => commit(color + 1)}
-                title={`Draw from ${name} discard pile`}
-              ><span style={{ background: `var(--color-${color})` }} />{name.slice(0, 1)}</button>
-            ))}
-          </div>
-        </div>
+        )}
+      </div>
+
+      <div className="table-center">
+        <Board
+          state={state}
+          selectedColor={selectedColor}
+          selectedPlace={selection.placeType}
+          canPlay={canPlaySelected}
+          canDraw={legalDraw}
+          onChoosePlace={choosePlace}
+          onDraw={commit}
+        />
+      </div>
+
+      <button
+        type="button"
+        className={`deck-stack ${legalDraw(DRAW_DECK) ? "is-draw-target" : ""}`}
+        disabled={!legalDraw(DRAW_DECK)}
+        onClick={() => commit(DRAW_DECK)}
+        aria-label={`Draw from deck, ${N_CARDS - state.drawPtr} cards left`}
+      >
+        <CardBack />
+        <strong>{N_CARDS - state.drawPtr}</strong>
+        <span>CARDS LEFT</span>
+      </button>
+
+      <p className={`turn-prompt ${thinking ? "turn-prompt--thinking" : ""}`}>{status}</p>
+
+      <section className="human-hand" aria-label="Your hand">
+        {humanHand.map((card, index) => (
+          <Card
+            card={card}
+            key={card}
+            selected={selection.handSlot === index}
+            disabled={state.toMove !== 0 || state.done}
+            onClick={() => chooseCard(index)}
+          />
+        ))}
+      </section>
+
+      <section className="score-plaque score-plaque--human" aria-label={`Your score ${scores[0]}`}>
+        <div><strong>YOU <i /></strong><small>{state.toMove === 0 && !state.done ? "YOUR TURN" : "EXPEDITION LEAD"}</small></div><b>{scores[0]}</b>
       </section>
 
       {state.done && (
         <div className="result-overlay">
-          <div className="result-card"><p>ROUND COMPLETE</p><h2>{status}</h2><strong>{scores[0]} <i>:</i> {scores[1]}</strong><button onClick={restart}>PLAY AGAIN</button></div>
+          <div className="result-card">
+            <p>ROUND COMPLETE</p><h1>{status}</h1><strong>{scores[0]} <i>:</i> {scores[1]}</strong>
+            <button onClick={restart}>PLAY AGAIN</button>
+          </div>
         </div>
       )}
     </main>
