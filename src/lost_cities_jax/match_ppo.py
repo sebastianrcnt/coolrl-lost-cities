@@ -89,14 +89,17 @@ N_SEATS = 2
 class Ablation:
     """Switches for measuring what each piece of the match stack is worth."""
 
-    privileged_critic: bool = False
+    privileged_critic: bool = True
     """On: the critic also sees the opponent's hand and the deck in order.
 
-    Defaults OFF because it measured *negative*. Ablated against the full stack
-    over 8192 duplicate matches, switching it off won 0.5160 [0.505, 0.527]. A
-    critic that knows the deck fits V(full state), which is not
-    E[return | masked obs], so the advantage carries a component the actor cannot
-    act on -- noise from its side, not variance reduction.
+    Its worth flips with scale, so do not trust a cheap ablation here. Ablated at
+    39.3M learner actions, switching it OFF *won* 0.5160 [0.505, 0.527] -- the
+    obvious reading being that a critic fitting V(full state) rather than
+    E[return | masked obs] hands the actor advantage noise it cannot act on. But
+    head to head at 131M, both sides trained identically, OFF *loses*: 0.4633
+    [0.453, 0.474]. The privileged critic earns its keep once there is enough data
+    to fit it. Defaults on for that reason, and the small-scale result is kept as
+    a warning about ablating at a budget you do not intend to ship.
     """
 
     both_seats: bool = True
