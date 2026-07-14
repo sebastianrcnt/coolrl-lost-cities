@@ -25,6 +25,21 @@ export function deckOrderFromSeed(seed: string): number[] {
   return shuffledDeck(mulberry32(hashSeed(seed)));
 }
 
+/**
+ * Every deal and coin flip of a match, drawn up front from one seed.
+ *
+ * Drawing them all now — rather than shuffling again when a round rolls over —
+ * is what keeps a seed reproducible: the whole match is a pure function of it.
+ * The first deal is `deckOrderFromSeed`, so a match and a one-off deal on the
+ * same seed open on the same position.
+ */
+export function matchFromSeed(seed: string): { deckOrders: number[][]; coinFlips: number[] } {
+  const random = mulberry32(hashSeed(seed));
+  const deckOrders = [shuffledDeck(random), shuffledDeck(random), shuffledDeck(random)];
+  const coinFlips = [0, 1, 2].map(() => (random() < 0.5 ? 0 : 1));
+  return { deckOrders, coinFlips };
+}
+
 /** A fresh shareable seed, e.g. "k3f9qa". */
 export function randomSeed(): string {
   return Math.floor(Math.random() * 36 ** 6).toString(36).padStart(6, "0");

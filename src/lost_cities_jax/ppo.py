@@ -77,6 +77,14 @@ class PPOHyperConfig:
 
 @dataclass
 class RewardConfig:
+    """Terminal reward plus potential-based shaping on the score difference.
+
+    ``potential_shaping_anneal_steps`` counts **learner actions**, not scan
+    steps. It used to be fed padded scan steps, which made a 5M-step anneal
+    expire inside the first two updates; any earlier conclusion that shaping
+    does not help was drawn with shaping effectively off.
+    """
+
     terminal_scale: float = 50.0
     potential_shaping_initial: float = 1.0
     potential_shaping_final: float = 0.0
@@ -132,6 +140,23 @@ class Transition(NamedTuple):
     actor_mask: jax.Array
     entropy: jax.Array
     play_action: jax.Array
+
+
+class EpisodeEnd(NamedTuple):
+    """Per-step episode-completion records emitted by the rollout scan.
+
+    With in-scan auto-reset an env slot hosts several episodes per rollout, so
+    ``final_env`` is mid-episode and summing rewards over the scan axis mixes
+    episodes. Every field here is masked by ``done``: read it only where
+    ``done`` is set.
+    """
+
+    done: jax.Array
+    episode_return: jax.Array
+    length: jax.Array
+    opened_colors: jax.Array
+    positive_expeditions: jax.Array
+    hit_max_steps: jax.Array
 
 
 class EvalBatch(NamedTuple):
@@ -218,14 +243,20 @@ def train(
     train_iteration = make_train_iteration(cfg, opponent_policy)
     start = time.perf_counter()
 
+    # Anneal against learner actions taken, not scan steps issued: most scan
+    # steps used to be spent stepping already-done envs, which made the anneal
+    # finish within the first couple of updates. The count lags by one update
+    # because it comes back as a device metric.
+    learner_actions_seen = 0
+
     for update in range(cfg.run.total_updates):
-        shaping_coef = shaping_coefficient(
-            cfg, update * cfg.ppo.batch_games * cfg.ppo.rollout_steps
-        )
+        shaping_coef = shaping_coefficient(cfg, learner_actions_seen)
         iter_start = time.perf_counter()
         state, env_state, rng, metrics = train_iteration(state, env_state, rng, shaping_coef)
         jax.tree_util.tree_leaves(metrics)[0].block_until_ready()
         row = _metrics_to_row(metrics, update, shaping_coef, cfg)
+        learner_actions_seen += int(row["learner_actions"])
+        row["learner_actions_total"] = learner_actions_seen
         row["iteration_seconds"] = time.perf_counter() - iter_start
         row["elapsed_seconds"] = time.perf_counter() - start
         _append_jsonl(metrics_path, row)
@@ -260,8 +291,10 @@ def make_train_iteration(cfg: JaxPPOConfig, opponent_policy):
     def train_iteration(
         state: TrainState, env_state: State, rng: jax.Array, shaping_coef: jax.Array
     ):
-        rng, rollout_key, update_key, reset_key = jax.random.split(rng, 4)
-        env_state, transitions, rollout_metrics = rollout_fn(
+        rng, rollout_key, update_key = jax.random.split(rng, 3)
+        # The rollout resets finished envs in-scan, so env_state never comes
+        # back done and needs no reset here.
+        env_state, transitions, last_value, rollout_stats = rollout_fn(
             state, env_state, rollout_key, shaping_coef
         )
         advantages, returns = compute_gae(
@@ -270,10 +303,10 @@ def make_train_iteration(cfg: JaxPPOConfig, opponent_policy):
             transitions.done,
             cfg.ppo.gamma,
             cfg.ppo.gae_lambda,
+            last_value,
         )
         state, update_metrics = ppo_update(state, transitions, advantages, returns, update_key, cfg)
-        env_state = reset_done_envs(env_state, reset_key, cfg.ppo.batch_games)
-        return state, env_state, rng, {**rollout_metrics, **update_metrics}
+        return state, env_state, rng, {**rollout_stats, **update_metrics}
 
     return train_iteration
 
@@ -299,8 +332,10 @@ def make_league_train_iteration(
         rng: jax.Array,
         shaping_coef: jax.Array,
     ):
-        rng, rollout_key, update_key, reset_key = jax.random.split(rng, 4)
-        env_state, transitions, rollout_metrics = rollout_fn(
+        rng, rollout_key, update_key = jax.random.split(rng, 3)
+        # The rollout resets finished envs and redraws their league assignments
+        # in-scan, so neither needs to be refreshed here.
+        env_state, assignments, transitions, last_value, rollout_stats = rollout_fn(
             state, env_state, assignments, rollout_key, shaping_coef
         )
         advantages, returns = compute_gae(
@@ -309,17 +344,10 @@ def make_league_train_iteration(
             transitions.done,
             cfg.ppo.gamma,
             cfg.ppo.gae_lambda,
+            last_value,
         )
         state, update_metrics = ppo_update(state, transitions, advantages, returns, update_key, cfg)
-        env_state, assignments = reset_done_envs_with_assignments(
-            env_state,
-            assignments,
-            reset_key,
-            cfg.ppo.batch_games,
-            opponent_probs,
-            mirror_probability,
-        )
-        return state, env_state, assignments, rng, {**rollout_metrics, **update_metrics}
+        return state, env_state, assignments, rng, {**rollout_stats, **update_metrics}
 
     return train_iteration
 
@@ -328,11 +356,13 @@ def make_rollout_fn(cfg: JaxPPOConfig, opponent_policy):
     learner = jnp.asarray(cfg.run.learner_seat, dtype=jnp.int32)
     opponent = jnp.asarray(1 - cfg.run.learner_seat, dtype=jnp.int32)
 
+    learners = jnp.full((cfg.ppo.batch_games,), cfg.run.learner_seat, dtype=jnp.int32)
+
     @jax.jit
     def rollout_fn(state: TrainState, env_state: State, rng: jax.Array, shaping_coef: jax.Array):
         def body(carry, _):
-            env, key = carry
-            key, learner_key, opponent_key = jax.random.split(key, 3)
+            env, episode_return, key = carry
+            key, learner_key, opponent_key, reset_key = jax.random.split(key, 4)
             obs = jax.vmap(observation, in_axes=(0, None))(env, learner)
             legal = jax.vmap(legal_action_mask)(env)
             logits, value = state.apply_fn(state.params, obs)
@@ -355,7 +385,8 @@ def make_rollout_fn(cfg: JaxPPOConfig, opponent_policy):
             next_env, _, _ = jax.vmap(step, in_axes=(0, 0))(env, actions)
             after_diff = batch_score_diff(next_env, learner)
             terminal_reward = jnp.tanh(after_diff / cfg.reward.terminal_scale)
-            terminal = active & next_env.done
+            done = next_env.done
+            terminal = active & done
             reward = jnp.where(terminal, terminal_reward, 0.0)
             reward = reward + shaping_coef * (after_diff - before_diff)
             reward = jnp.where(active, reward, 0.0)
@@ -369,19 +400,27 @@ def make_rollout_fn(cfg: JaxPPOConfig, opponent_policy):
                 log_prob=log_prob,
                 value=value,
                 reward=reward,
-                done=next_env.done,
+                done=done,
                 active=active,
                 actor_mask=actor_mask,
                 entropy=entropy,
                 play_action=(place_type == PLAY) & actor_mask,
             )
-            return (next_env, key), transition
 
-        (next_env, rng), transitions = jax.lax.scan(
-            body, (env_state, rng), xs=None, length=cfg.ppo.rollout_steps
+            episode_return = episode_return + reward
+            episode = _episode_end(next_env, learners, terminal, episode_return)
+            next_env = reset_done_envs(next_env, reset_key, cfg.ppo.batch_games)
+            episode_return = jnp.where(done, 0.0, episode_return)
+            return (next_env, episode_return, key), (transition, episode)
+
+        init_return = jnp.zeros((cfg.ppo.batch_games,), dtype=jnp.float32)
+        (next_env, _, rng), (transitions, episodes) = jax.lax.scan(
+            body, (env_state, init_return, rng), xs=None, length=cfg.ppo.rollout_steps
         )
-        metrics = rollout_metrics(transitions, next_env, learner)
-        return next_env, transitions, metrics
+        final_obs = jax.vmap(observation, in_axes=(0, None))(next_env, learner)
+        _, last_value = state.apply_fn(state.params, final_obs)
+        metrics = episode_metrics(transitions, episodes)
+        return next_env, transitions, last_value, metrics
 
     return rollout_fn
 
@@ -405,8 +444,8 @@ def make_league_rollout_fn(
         shaping_coef: jax.Array,
     ):
         def body(carry, _):
-            env, key = carry
-            key, learner_key, mirror_key, pool_key = jax.random.split(key, 4)
+            env, assignments, episode_return, key = carry
+            key, learner_key, mirror_key, pool_key, reset_key = jax.random.split(key, 5)
             learner = assignments.learner_seat.astype(jnp.int32)
             opponent = 1 - learner
 
@@ -449,7 +488,8 @@ def make_league_rollout_fn(
             next_env, _, _ = jax.vmap(step, in_axes=(0, 0))(env, actions)
             after_diff = batch_score_diff_for_players(next_env, learner)
             terminal_reward = jnp.tanh(after_diff / cfg.reward.terminal_scale)
-            terminal = active & next_env.done
+            done = next_env.done
+            terminal = active & done
             reward = jnp.where(terminal, terminal_reward, 0.0)
             reward = reward + shaping_coef * (after_diff - before_diff)
             reward = jnp.where(active, reward, 0.0)
@@ -463,19 +503,37 @@ def make_league_rollout_fn(
                 log_prob=log_prob,
                 value=value,
                 reward=reward,
-                done=next_env.done,
+                done=done,
                 active=active,
                 actor_mask=actor_mask,
                 entropy=entropy,
                 play_action=(place_type == PLAY) & actor_mask,
             )
-            return (next_env, key), transition
 
-        (next_env, rng), transitions = jax.lax.scan(
-            body, (env_state, rng), xs=None, length=cfg.ppo.rollout_steps
+            episode_return = episode_return + reward
+            # Scored against the seat that just played the episode out, not the
+            # freshly drawn one.
+            episode = _episode_end(next_env, learner, terminal, episode_return)
+            next_env, assignments = reset_done_envs_with_assignments(
+                next_env,
+                assignments,
+                reset_key,
+                cfg.ppo.batch_games,
+                opponent_probs,
+                mirror_probability,
+            )
+            episode_return = jnp.where(done, 0.0, episode_return)
+            return (next_env, assignments, episode_return, key), (transition, episode)
+
+        init_return = jnp.zeros((cfg.ppo.batch_games,), dtype=jnp.float32)
+        (next_env, assignments, _, rng), (transitions, episodes) = jax.lax.scan(
+            body, (env_state, assignments, init_return, rng), xs=None, length=cfg.ppo.rollout_steps
         )
-        metrics = rollout_metrics_for_players(transitions, next_env, assignments.learner_seat)
-        return next_env, transitions, metrics
+        final_learner = assignments.learner_seat.astype(jnp.int32)
+        final_obs = jax.vmap(observation, in_axes=(0, 0))(next_env, final_learner)
+        _, last_value = state.apply_fn(state.params, final_obs)
+        metrics = episode_metrics(transitions, episodes)
+        return next_env, assignments, transitions, last_value, metrics
 
     return rollout_fn
 
@@ -487,11 +545,12 @@ def random_rollout(cfg: JaxPPOConfig) -> dict:
     env_state = jax.jit(jax.vmap(reset))(jax.random.split(reset_key, cfg.ppo.batch_games))
     learner = jnp.asarray(cfg.run.learner_seat, dtype=jnp.int32)
     opponent = jnp.asarray(1 - cfg.run.learner_seat, dtype=jnp.int32)
+    learners = jnp.full((cfg.ppo.batch_games,), cfg.run.learner_seat, dtype=jnp.int32)
 
     @jax.jit
     def rollout(env_state: State, rng: jax.Array):
         def body(carry, _):
-            env, key = carry
+            env, episode_return, key = carry
             key, learner_key, opponent_key = jax.random.split(key, 3)
             learner_keys = jax.random.split(learner_key, cfg.ppo.batch_games)
             opponent_keys = jax.random.split(opponent_key, cfg.ppo.batch_games)
@@ -508,6 +567,7 @@ def random_rollout(cfg: JaxPPOConfig) -> dict:
             next_env, _, _ = jax.vmap(step, in_axes=(0, 0))(env, actions)
             after_diff = batch_score_diff(next_env, learner)
             reward = jnp.where(active, after_diff - before_diff, 0.0)
+            terminal = active & next_env.done
             actor_mask = active & learner_turn
             place_type = (actions % 12) // 6
             dummy_obs = jnp.zeros((cfg.ppo.batch_games, OBS_DIM), dtype=jnp.float32)
@@ -525,12 +585,15 @@ def random_rollout(cfg: JaxPPOConfig) -> dict:
                 entropy=jnp.zeros((cfg.ppo.batch_games,), dtype=jnp.float32),
                 play_action=(place_type == PLAY) & actor_mask,
             )
-            return (next_env, key), transition
+            episode_return = episode_return + reward
+            episode = _episode_end(next_env, learners, terminal, episode_return)
+            return (next_env, episode_return, key), (transition, episode)
 
-        (next_env, rng), transitions = jax.lax.scan(
-            body, (env_state, rng), xs=None, length=cfg.ppo.rollout_steps
+        init_return = jnp.zeros((cfg.ppo.batch_games,), dtype=jnp.float32)
+        (next_env, _, rng), (transitions, episodes) = jax.lax.scan(
+            body, (env_state, init_return, rng), xs=None, length=cfg.ppo.rollout_steps
         )
-        return rng, rollout_metrics(transitions, next_env, learner)
+        return rng, episode_metrics(transitions, episodes)
 
     rng, metrics = rollout(env_state, rng)
     jax.tree_util.tree_leaves(metrics)[0].block_until_ready()
@@ -679,7 +742,18 @@ def compute_gae(
     dones: jax.Array,
     gamma: float,
     gae_lambda: float,
+    last_value: jax.Array | None = None,
 ) -> tuple[jax.Array, jax.Array]:
+    """GAE over a rollout that may end mid-episode.
+
+    ``last_value`` is V(s_T) for the state the scan stopped on. Episodes that
+    are cut by the rollout boundary bootstrap from it; leaving it at zero would
+    tell the critic every truncated episode is worth nothing.
+    """
+
+    if last_value is None:
+        last_value = jnp.zeros_like(values[-1])
+
     def body(carry, x):
         next_value, next_advantage = carry
         reward, value, done = x
@@ -688,7 +762,7 @@ def compute_gae(
         advantage = delta + gamma * gae_lambda * nonterminal * next_advantage
         return (value, advantage), advantage
 
-    init = (jnp.zeros_like(values[-1]), jnp.zeros_like(values[-1]))
+    init = (last_value, jnp.zeros_like(values[-1]))
     _, advantages_rev = jax.lax.scan(body, init, (rewards[::-1], values[::-1], dones[::-1]))
     advantages = advantages_rev[::-1]
     return advantages, advantages + values
@@ -1066,56 +1140,60 @@ def make_policy_match_batch_fn(learner_policy, opponent_policy):
     return eval_batch
 
 
-def rollout_metrics(
-    transitions: Transition, final_env: State, learner: jax.Array
-) -> dict[str, jax.Array]:
-    episode_return = jnp.sum(transitions.reward, axis=0)
+def _episode_end(
+    next_env: State,
+    learners: jax.Array,
+    done: jax.Array,
+    episode_return: jax.Array,
+) -> EpisodeEnd:
+    """Snapshot the finished-episode stats of ``next_env`` before it is reset."""
+
+    learners = jnp.broadcast_to(learners.astype(jnp.int32), done.shape)
+    color_scores = jax.vmap(color_scores_for_player, in_axes=(0, 0))(next_env, learners)
+    batch_idx = jnp.arange(done.shape[0])
+    return EpisodeEnd(
+        done=done,
+        episode_return=episode_return,
+        length=next_env.step_count,
+        opened_colors=jnp.sum(next_env.col_len[batch_idx, learners, :] > 0, axis=-1),
+        positive_expeditions=jnp.sum(color_scores > 0, axis=-1),
+        hit_max_steps=next_env.step_count >= MAX_STEPS,
+    )
+
+
+def episode_metrics(transitions: Transition, episodes: EpisodeEnd) -> dict[str, jax.Array]:
+    """Aggregate over episodes that actually finished inside the rollout.
+
+    Averaging over ``final_env`` instead would sample envs mid-episode, and
+    summing rewards along the scan axis would add up several episodes per slot.
+    """
+
+    done = episodes.done.astype(jnp.float32)
+    completed = jnp.sum(done)
+    denom = jnp.maximum(completed, 1.0)
     actor_count = jnp.sum(transitions.actor_mask)
-    active_count = jnp.sum(transitions.active)
-    color_scores = jax.vmap(color_scores_for_player, in_axes=(0, None))(final_env, learner)
-    opened = jnp.sum(final_env.col_len[:, learner, :] > 0, axis=-1)
-    positive = jnp.sum(color_scores > 0, axis=-1)
+
+    returns = episodes.episode_return
+    return_mean = jnp.sum(returns * done) / denom
+    return_var = jnp.sum(((returns - return_mean) ** 2) * done) / denom
+
     return {
-        "return_mean": jnp.mean(episode_return),
-        "return_std": jnp.std(episode_return),
-        "game_length_mean": jnp.mean(final_env.step_count.astype(jnp.float32)),
-        "game_length_max": jnp.max(final_env.step_count),
-        "max_steps_rate": jnp.mean(final_env.step_count >= MAX_STEPS),
+        "return_mean": return_mean,
+        "return_std": jnp.sqrt(jnp.maximum(return_var, 0.0)),
+        "game_length_mean": jnp.sum(episodes.length.astype(jnp.float32) * done) / denom,
+        "game_length_max": jnp.max(jnp.where(episodes.done, episodes.length, 0)),
+        "max_steps_rate": jnp.sum(episodes.hit_max_steps.astype(jnp.float32) * done) / denom,
         "play_action_rate": jnp.sum(transitions.play_action) / jnp.maximum(actor_count, 1),
-        "opened_colors_mean": jnp.mean(opened.astype(jnp.float32)),
-        "positive_expeditions_mean": jnp.mean(positive.astype(jnp.float32)),
+        "opened_colors_mean": jnp.sum(episodes.opened_colors.astype(jnp.float32) * done) / denom,
+        "positive_expeditions_mean": (
+            jnp.sum(episodes.positive_expeditions.astype(jnp.float32) * done) / denom
+        ),
         "entropy_mean": masked_mean(
             transitions.entropy, transitions.actor_mask.astype(jnp.float32)
         ),
-        "active_steps": active_count,
+        "active_steps": jnp.sum(transitions.active),
         "learner_actions": actor_count,
-    }
-
-
-def rollout_metrics_for_players(
-    transitions: Transition, final_env: State, learners: jax.Array
-) -> dict[str, jax.Array]:
-    episode_return = jnp.sum(transitions.reward, axis=0)
-    actor_count = jnp.sum(transitions.actor_mask)
-    active_count = jnp.sum(transitions.active)
-    color_scores = jax.vmap(color_scores_for_player, in_axes=(0, 0))(final_env, learners)
-    batch_idx = jnp.arange(learners.shape[0])
-    opened = jnp.sum(final_env.col_len[batch_idx, learners.astype(jnp.int32), :] > 0, axis=-1)
-    positive = jnp.sum(color_scores > 0, axis=-1)
-    return {
-        "return_mean": jnp.mean(episode_return),
-        "return_std": jnp.std(episode_return),
-        "game_length_mean": jnp.mean(final_env.step_count.astype(jnp.float32)),
-        "game_length_max": jnp.max(final_env.step_count),
-        "max_steps_rate": jnp.mean(final_env.step_count >= MAX_STEPS),
-        "play_action_rate": jnp.sum(transitions.play_action) / jnp.maximum(actor_count, 1),
-        "opened_colors_mean": jnp.mean(opened.astype(jnp.float32)),
-        "positive_expeditions_mean": jnp.mean(positive.astype(jnp.float32)),
-        "entropy_mean": masked_mean(
-            transitions.entropy, transitions.actor_mask.astype(jnp.float32)
-        ),
-        "active_steps": active_count,
-        "learner_actions": actor_count,
+        "episodes_completed": completed,
     }
 
 
@@ -1179,11 +1257,11 @@ def _flatten_transitions(transitions: Transition) -> Transition:
     return jax.tree_util.tree_map(lambda x: x.reshape((-1, *x.shape[2:])), transitions)
 
 
-def shaping_coefficient(cfg: JaxPPOConfig, env_steps: int) -> float:
+def shaping_coefficient(cfg: JaxPPOConfig, learner_actions: int) -> float:
     reward_cfg = cfg.reward
     if reward_cfg.potential_shaping_anneal_steps <= 0:
         return reward_cfg.potential_shaping_final
-    progress = min(env_steps / reward_cfg.potential_shaping_anneal_steps, 1.0)
+    progress = min(learner_actions / reward_cfg.potential_shaping_anneal_steps, 1.0)
     return reward_cfg.potential_shaping_initial + progress * (
         reward_cfg.potential_shaping_final - reward_cfg.potential_shaping_initial
     )

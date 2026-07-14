@@ -472,7 +472,7 @@ button.card:disabled { cursor: default; }
 .deck-stack > span { margin-top: 5px; color: #7e817c; font: 700 9px Arial, sans-serif; letter-spacing: 0.2em; }
 .deck-stack.is-draw-target .card { box-shadow: 0 0 0 3px var(--gold), 7px 8px 0 #171b1e, 0 0 32px rgba(201, 163, 75, 0.3); }
 
-/* Insets keep the row clear of the history bar parked at the right. */
+/* Insets keep the prompt clear of the controls parked at the right. */
 .prompt-row {
   position: absolute;
   right: 330px;
@@ -498,7 +498,6 @@ button.card:disabled { cursor: default; }
 .turn-prompt--review { color: #9fb4c8; }
 
 .hint-button {
-  flex: 0 0 auto;
   height: 32px;
   padding: 0 14px;
   border: 1px solid var(--gold-dim);
@@ -610,23 +609,25 @@ button.card:disabled { cursor: default; }
 .result-card button:hover { border-color: var(--gold); }
 .result-card button.is-primary { border-color: var(--gold); color: var(--gold); }
 
-/* Sits in the band above the hand: the hand row is centered and its width is
-   computed against the score plaques, so a wide bar down at the hand's level
-   would overlap the leftmost/rightmost cards. */
-.history-bar {
+/* Player controls share the hand row's bottom edge and stay in the mirrored
+   right-side keep-out reserved by the centered hand layout. */
+.control-stack {
   position: absolute;
   right: 24px;
-  bottom: 196px;
+  bottom: 30px;
   z-index: 12;
   display: flex;
-  align-items: center;
+  width: 142px;
+  flex-direction: column;
+  align-items: stretch;
   gap: 8px;
 }
-.history-bar button {
+.control-stack button {
   height: 32px;
   padding: 0 11px;
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
   border: 1px solid var(--gold-dim);
   border-radius: 9px;
@@ -634,15 +635,17 @@ button.card:disabled { cursor: default; }
   font: 700 13px/1 Georgia, serif;
   cursor: pointer;
 }
-.history-bar button span { font: 700 9px Arial, sans-serif; letter-spacing: 0.14em; }
-.history-bar button:hover:not(:disabled) { border-color: var(--gold); }
-.history-bar button:disabled { opacity: 0.3; cursor: default; }
-.history-bar__resume {
+.control-stack button span { font: 700 9px Arial, sans-serif; letter-spacing: 0.14em; }
+.control-stack button:hover:not(:disabled) { border-color: var(--gold); }
+.control-stack button:disabled { opacity: 0.3; cursor: default; }
+.control-stack__resume {
   border-color: var(--gold) !important;
   color: var(--gold);
   font: 700 9px Arial, sans-serif;
   letter-spacing: 0.14em;
 }
+.control-stack__score { visibility: hidden; }
+.control-stack__score.is-available { visibility: visible; }
 
 @media (max-width: 1250px) {
   .table-center { width: 600px; }
@@ -651,7 +654,6 @@ button.card:disabled { cursor: default; }
   .human-hand .card { width: 98px; height: 142px; margin-left: 7px; }
   .human-hand { height: 146px; }
   .prompt-row { bottom: 177px; }
-  .history-bar { bottom: 172px; }
   .table-center { bottom: 210px; }
   /* Narrow viewports: the plaques are the keep-out that squeezes the hand row,
      so they become compact chips (model-name line dropped) to give the cards
@@ -675,7 +677,83 @@ button.card:disabled { cursor: default; }
   .human-hand { bottom: 18px; height: 138px; }
   .human-hand .card { width: 94px; height: 134px; }
   .prompt-row { bottom: 165px; }
-  .history-bar { bottom: 160px; }
+  .control-stack { bottom: 18px; }
   .score-plaque--human { bottom: 9px; }
   .deck-stack { transform: scale(0.86); }
+}
+
+/* Match mode: which round is live, and what is already banked. The board only
+   ever shows the round in play, so without this the score plaques would be the
+   only hint that two more rounds are coming. */
+.round-strip {
+  position: absolute;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(18, 14, 10, 0.72);
+  border: 1px solid rgba(214, 188, 140, 0.22);
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  color: rgba(214, 188, 140, 0.55);
+  z-index: 4;
+  pointer-events: none;
+}
+
+.round-strip span {
+  font-weight: 700;
+}
+
+.round-strip span.is-done {
+  color: rgba(214, 188, 140, 0.85);
+}
+
+.round-strip span.is-live {
+  color: #f0d9a6;
+  text-shadow: 0 0 10px rgba(240, 217, 166, 0.45);
+}
+
+.round-strip em {
+  font-style: normal;
+  margin-left: 4px;
+  padding-left: 10px;
+  border-left: 1px solid rgba(214, 188, 140, 0.22);
+  color: rgba(214, 188, 140, 0.75);
+}
+
+.menu-modes {
+  display: flex;
+  gap: 6px;
+}
+
+.menu-modes button {
+  flex: 1;
+  font-size: 10px;
+}
+
+.menu-modes button.is-active {
+  background: rgba(240, 217, 166, 0.16);
+  color: #f0d9a6;
+  border-color: rgba(240, 217, 166, 0.45);
+}
+
+/* A match's headline is the summed total; the table still breaks down the round
+   in front of you, so the two have to be told apart. */
+.result-card__banked {
+  display: block;
+  margin-top: 6px;
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  color: rgba(214, 188, 140, 0.55);
+}
+
+.result-table__match td,
+.result-table__match th {
+  border-top: 1px solid rgba(214, 188, 140, 0.22);
+  color: #f0d9a6;
+  font-weight: 700;
 }

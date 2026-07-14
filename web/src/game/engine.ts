@@ -32,7 +32,11 @@ export function shuffledDeck(random: () => number = Math.random): number[] {
   return deck;
 }
 
-export function resetFromOrder(deckOrder: number[]): GameState {
+/**
+ * `firstPlayer` moves first. Rounds two and three of a classic match are led by
+ * whoever is ahead on points, so the match layer sets this per round.
+ */
+export function resetFromOrder(deckOrder: number[], firstPlayer: 0 | 1 | number = 0): GameState {
   if (deckOrder.length !== N_CARDS || new Set(deckOrder).size !== N_CARDS) {
     throw new Error("deckOrder must be a permutation of 0..59");
   }
@@ -48,7 +52,7 @@ export function resetFromOrder(deckOrder: number[]): GameState {
     colHandshakes: emptyMatrix(2, N_COLORS),
     colLength: emptyMatrix(2, N_COLORS),
     piles: Array.from({ length: N_COLORS }, () => []),
-    toMove: 0,
+    toMove: (firstPlayer === 1 ? 1 : 0) as 0 | 1,
     stepCount: 0,
     done: false,
   };
