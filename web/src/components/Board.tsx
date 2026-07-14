@@ -9,12 +9,21 @@ import {
 import { cardsOnBoard } from "../game/engine";
 import { DISCARD, PLAY, type GameState, type PlaceType } from "../game/types";
 
+/** Where the hint says to put the card and where to draw from, if hinting. */
+export interface BoardHint {
+  color: number;
+  place: PlaceType;
+  drawSource: number;
+}
+
 interface BoardProps {
   state: GameState;
   selectedColor: number | null;
   selectedPlace: PlaceType | null;
   canPlay: boolean;
   canDraw: (source: number) => boolean;
+  hint: BoardHint | null;
+  cardRef: (card: number) => (element: HTMLElement | null) => void;
   onChoosePlace: (place: PlaceType) => void;
   onCancelPlace: () => void;
   onDraw: (source: number) => void;
@@ -49,6 +58,8 @@ export function Board({
   selectedPlace,
   canPlay,
   canDraw,
+  hint,
+  cardRef,
   onChoosePlace,
   onCancelPlace,
   onDraw,
@@ -64,6 +75,9 @@ export function Board({
         const drawTarget = selectedPlace !== null && canDraw(color + 1);
         const discardChosen = selectedPlace === DISCARD && selectedColor === color;
         const playChosen = selectedPlace === PLAY && selectedColor === color;
+        const hintPlay = hint?.place === PLAY && hint.color === color;
+        const hintDiscard = hint?.place === DISCARD && hint.color === color;
+        const hintDraw = hint?.drawSource === color + 1;
         return (
           <article
             className="lane"
@@ -73,7 +87,7 @@ export function Board({
             <div className="lane__zone lane__zone--opponent">
               {opponent.length ? (
                 <div className="card-stack card-stack--opponent" style={stackOverlapStyle(opponent.length)}>
-                  {opponent.map((card) => <Card compact card={card} key={card} />)}
+                  {opponent.map((card) => <Card compact card={card} key={card} innerRef={cardRef(card)} />)}
                 </div>
               ) : (
                 <span className="lane__ghost">{COLOR_GLYPHS[color]}</span>
@@ -83,26 +97,30 @@ export function Board({
 
             <button
               type="button"
-              className={`lane__discard ${discardTarget ? "is-target" : ""} ${drawTarget ? "is-draw-target" : ""} ${discardChosen ? "is-chosen" : ""}`}
+              className={`lane__discard ${discardTarget ? "is-target" : ""} ${drawTarget ? "is-draw-target" : ""} ${discardChosen ? "is-chosen" : ""} ${hintDiscard || hintDraw ? "is-hinted" : ""}`}
               onClick={() => drawTarget ? onDraw(color + 1) : discardChosen ? onCancelPlace() : discardTarget ? onChoosePlace(DISCARD) : undefined}
               disabled={!discardTarget && !drawTarget && !discardChosen}
               aria-label={discardChosen ? `Cancel discarding to ${name} pile` : `${name} discard pile`}
             >
-              {discard.length ? <Card compact card={discard.at(-1)!} /> : <span className="lane__ghost">{COLOR_GLYPHS[color]}</span>}
+              {discard.length ? (
+                <Card compact card={discard.at(-1)!} innerRef={cardRef(discard.at(-1)!)} />
+              ) : (
+                <span className="lane__ghost">{COLOR_GLYPHS[color]}</span>
+              )}
               {discard.length > 1 && <b className="pile-count">×{discard.length}</b>}
             </button>
             <span className="lane__name">{name}</span>
 
             <button
               type="button"
-              className={`lane__zone lane__zone--mine ${playTarget ? "is-target" : ""} ${playChosen ? "is-chosen" : ""}`}
+              className={`lane__zone lane__zone--mine ${playTarget ? "is-target" : ""} ${playChosen ? "is-chosen" : ""} ${hintPlay ? "is-hinted" : ""}`}
               onClick={() => playChosen ? onCancelPlace() : playTarget ? onChoosePlace(PLAY) : undefined}
               disabled={!playTarget && !playChosen}
               aria-label={playChosen ? `Cancel playing to your ${name} expedition` : `Your ${name} expedition`}
             >
               {mine.length ? (
                 <div className="card-stack card-stack--mine" style={stackOverlapStyle(mine.length)}>
-                  {mine.map((card) => <Card compact card={card} key={card} />)}
+                  {mine.map((card) => <Card compact card={card} key={card} innerRef={cardRef(card)} />)}
                 </div>
               ) : (
                 <span className="lane__ghost">{COLOR_GLYPHS[color]}</span>

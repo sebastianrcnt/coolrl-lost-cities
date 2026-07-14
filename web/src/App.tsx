@@ -1,11 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import { Board } from "./components/Board";
+import { Board, type BoardHint } from "./components/Board";
 import { Card, CardBack } from "./components/Card";
+import { ResultCard } from "./components/ResultCard";
+import { describeAction } from "./game/actions";
 import { cardColor, cardName } from "./game/cards";
 import {
   boardScore,
   currentHandSorted,
+  decodeAction,
   encodeAction,
   legalActionMask,
   previewPlacement,
@@ -13,11 +16,29 @@ import {
   step,
 } from "./game/engine";
 import { deckOrderFromSeed, normalizeSeed, randomSeed } from "./game/random";
-import { DISCARD, DRAW_DECK, N_CARDS, PLAY, type GameState, type PlaceType } from "./game/types";
+import { DRAW_DECK, N_CARDS, PLAY, type GameState, type PlaceType } from "./game/types";
 import { fallbackHeuristicPolicy, loadPolicy, type Policy } from "./model/policy";
+import { useCardMotion } from "./ui/useCardMotion";
+
+interface Hint {
+  action: number;
+  text: string;
+  probability: number | null;
+}
 
 type Selection = { handSlot: number | null; placeType: PlaceType | null };
 const EMPTY_SELECTION: Selection = { handSlot: null, placeType: null };
+
+/**
+ * One undoable step. A turn is several of these — picking a card, choosing where
+ * it goes, then drawing — and each is undone on its own, so undo never throws
+ * away a whole turn's thinking. A rival move is one frame too, which is what
+ * makes a finished game reviewable ply by ply.
+ */
+interface Frame {
+  state: GameState;
+  selection: Selection;
+}
 
 // The hand row is centered, so the binding constraint is the score plaque
 // column on the left (mirrored as a keep-out on the right to stay centered).
@@ -52,8 +73,8 @@ function initialSeed(): string {
   return seed === "" ? randomSeed() : seed;
 }
 
-function gameFromSeed(seed: string): GameState {
-  return resetFromOrder(deckOrderFromSeed(seed));
+function openingFrame(seed: string): Frame {
+  return { state: resetFromOrder(deckOrderFromSeed(seed)), selection: EMPTY_SELECTION };
 }
 
 /** Keep the address bar in sync so the current deal stays shareable. */
@@ -65,18 +86,27 @@ function publishSeed(seed: string): void {
 
 function App() {
   const [seed, setSeed] = useState<string>(initialSeed);
-  const [state, setState] = useState<GameState>(() => gameFromSeed(seed));
+  const [frames, setFrames] = useState<Frame[]>(() => [openingFrame(seed)]);
+  const [cursor, setCursor] = useState(0);
   const [seedDraft, setSeedDraft] = useState("");
-  const [history, setHistory] = useState<GameState[]>([]);
-  const [selection, setSelection] = useState<Selection>(EMPTY_SELECTION);
+  const [resultOpen, setResultOpen] = useState(true);
   const [policy, setPolicy] = useState<Policy | null>(null);
   const [modelMessage, setModelMessage] = useState("LOADING FINAL PPO");
   const [thinking, setThinking] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [viewportWidth, setViewportWidth] = useState(() => window.innerWidth);
+  const [hint, setHint] = useState<Hint | null>(null);
+  const [hintPending, setHintPending] = useState(false);
   const generation = useRef(0);
+  const { cardRef, deckRef, overlayRef, resetMotion } = useCardMotion();
+
+  const { state, selection } = frames[cursor];
+  const canUndo = cursor > 0;
+  const canRedo = cursor < frames.length - 1;
+  const latestState = useRef(state);
 
   useEffect(() => { publishSeed(seed); }, [seed]);
+  useEffect(() => { latestState.current = state; }, [state]);
 
   useEffect(() => {
     function onResize() { setViewportWidth(window.innerWidth); }
@@ -107,8 +137,19 @@ function App() {
     return () => { cancelled = true; };
   }, []);
 
+  /** Record a new step and make it the position on screen. Anything that had
+   *  been undone is discarded — acting is what branches the game. */
+  function pushFrame(frame: Frame) {
+    setFrames((items) => [...items.slice(0, cursor + 1), frame]);
+    setCursor(cursor + 1);
+  }
+
+  // Suspended while there are undone moves ahead: otherwise stepping back into
+  // the rival's turn would instantly replay the very move being reviewed.
+  const rivalSuspended = canRedo;
+
   useEffect(() => {
-    if (!policy || state.done || state.toMove !== 1) return;
+    if (!policy || rivalSuspended || state.done || state.toMove !== 1) return;
     const currentGeneration = generation.current;
     const timer = window.setTimeout(async () => {
       setThinking(true);
@@ -125,8 +166,7 @@ function App() {
           setModelMessage("HEURISTIC FALLBACK (MODEL ERROR)");
         }
         if (generation.current !== currentGeneration) return;
-        setHistory((items) => [...items, state]);
-        setState(step(state, action));
+        pushFrame({ state: step(state, action), selection: EMPTY_SELECTION });
       } catch (error) {
         console.error("AI action failed even with heuristic fallback", error);
         setModelMessage("MODEL INFERENCE ERROR");
@@ -135,17 +175,19 @@ function App() {
       }
     }, 620);
     return () => window.clearTimeout(timer);
-  }, [policy, state]);
+  }, [policy, rivalSuspended, state]);
 
   /** Deal a game. Without a seed this rolls a fresh one; the same seed always
    *  reproduces the same deal, so `restart(seed)` also replays the current one. */
   function restart(nextSeed: string = randomSeed()) {
     generation.current += 1;
+    resetMotion();
     setSeed(nextSeed);
-    setState(gameFromSeed(nextSeed));
+    setFrames([openingFrame(nextSeed)]);
+    setCursor(0);
     setSeedDraft("");
-    setHistory([]);
-    setSelection(EMPTY_SELECTION);
+    setResultOpen(true);
+    setHint(null);
     setThinking(false);
     setMenuOpen(false);
   }
@@ -155,48 +197,82 @@ function App() {
     if (requested !== "") restart(requested);
   }
 
-  function undoTurn() {
-    if (!history.length) return;
+  function moveCursor(next: number) {
+    if (next < 0 || next >= frames.length) return;
     generation.current += 1;
-    let index = history.length - 1;
-    while (index > 0 && history[index].toMove !== 0) index -= 1;
-    setState(history[index]);
-    setHistory(history.slice(0, index));
-    setSelection(EMPTY_SELECTION);
+    setCursor(next);
+    setHint(null);
     setThinking(false);
     setMenuOpen(false);
   }
 
+  const undo = () => moveCursor(cursor - 1);
+  const redo = () => moveCursor(cursor + 1);
+
+  /** Leave the reviewed position as the live one and let the rival play on. */
+  function resumeFromHere() {
+    setFrames((items) => items.slice(0, cursor + 1));
+    setMenuOpen(false);
+  }
+
+  /** Ask the policy driving the rival what it would do in your seat. */
+  async function requestHint() {
+    if (!policy || state.done || state.toMove !== 0 || hintPending) return;
+    const position = state;
+    setHintPending(true);
+    setMenuOpen(false);
+    try {
+      const ranked = await policy.rank(position).catch(async (error) => {
+        console.error("hint inference failed; falling back to heuristic", error);
+        return fallbackHeuristicPolicy().rank(position);
+      });
+      const [best] = ranked;
+      // The position can move on while inference runs — a hint for a stale
+      // position would point at the wrong hand slot.
+      if (best === undefined || latestState.current !== position) return;
+      setHint({
+        action: best.action,
+        text: describeAction(position, best.action),
+        probability: best.probability,
+      });
+    } catch (error) {
+      console.error("hint failed", error);
+    } finally {
+      setHintPending(false);
+    }
+  }
+
+  /** A hint answers one position; drop it as soon as anything is done or undone. */
+  useEffect(() => { setHint(null); }, [cursor, frames]);
+
   function chooseCard(handSlot: number) {
     if (state.toMove !== 0 || state.done) return;
-    setSelection((current) => {
-      if (current.handSlot !== handSlot) return { handSlot, placeType: null };
-      if (current.placeType !== null) return { handSlot, placeType: null };
-      return EMPTY_SELECTION;
-    });
+    const next = selection.handSlot !== handSlot || selection.placeType !== null
+      ? { handSlot, placeType: null }
+      : EMPTY_SELECTION;
+    pushFrame({ state, selection: next });
   }
 
   function choosePlace(placeType: PlaceType) {
     if (selection.handSlot === null) return;
-    setSelection({ ...selection, placeType });
+    pushFrame({ state, selection: { ...selection, placeType } });
   }
 
   function cancelPlace() {
-    setSelection((current) => current.handSlot === null ? current : { ...current, placeType: null });
+    if (selection.handSlot === null || selection.placeType === null) return;
+    pushFrame({ state, selection: { ...selection, placeType: null } });
   }
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
-      if (event.key !== "Escape") return;
-      setSelection((current) => {
-        if (current.placeType !== null) return { ...current, placeType: null };
-        if (current.handSlot !== null) return EMPTY_SELECTION;
-        return current;
-      });
+      if (event.target instanceof HTMLInputElement) return;
+      if (event.key === "Escape") undo();
+      if (event.key === "ArrowLeft") undo();
+      if (event.key === "ArrowRight") redo();
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
+  });
 
   function legalDraw(drawSource: number): boolean {
     if (selection.handSlot === null || selection.placeType === null) return false;
@@ -206,9 +282,7 @@ function App() {
   function commit(drawSource: number) {
     if (!legalDraw(drawSource) || selection.handSlot === null || selection.placeType === null) return;
     const action = encodeAction(selection.handSlot, selection.placeType, drawSource);
-    setHistory((items) => [...items, state]);
-    setState(step(state, action));
-    setSelection(EMPTY_SELECTION);
+    pushFrame({ state: step(state, action), selection: EMPTY_SELECTION });
   }
 
   // Cards actually drawn in the hand row (the selected card moves into the
@@ -224,12 +298,37 @@ function App() {
     { length: 6 },
     (_, draw) => legal[encodeAction(selection.handSlot!, PLAY, draw)],
   ).some(Boolean);
-  const status = state.done
-    ? scores[0] === scores[1] ? "DRAW" : scores[0] > scores[1] ? "YOU WIN" : "THE RIVAL WINS"
-    : state.toMove === 1 ? thinking ? "The rival is thinking ···" : "The rival's turn"
-      : selection.handSlot === null ? "Play or discard a card"
-        : selection.placeType === null ? `Choose a destination for ${cardName(selectedCard!)}`
-          : "Draw — deck or a discard pile";
+
+  const hintMove = hint === null ? null : decodeAction(hint.action);
+  const hintedCard = hintMove === null ? undefined : humanHand[hintMove.handSlot];
+  const boardHint: BoardHint | null = hintMove === null || hintedCard === undefined ? null : {
+    color: cardColor(hintedCard),
+    place: hintMove.placeType,
+    drawSource: hintMove.drawSource,
+  };
+  const hintConfidence = hint !== null && hint.probability !== null
+    ? `${Math.round(hint.probability * 100)}%`
+    : null;
+  const canHint = policy !== null && !state.done && state.toMove === 0;
+
+  const outcome = scores[0] === scores[1]
+    ? "DRAW"
+    : scores[0] > scores[1] ? "YOU WIN" : "THE RIVAL WINS";
+  // While the rival is paused on its own turn (or on the final position) nothing
+  // will happen until the move is redone or play is resumed — say so. On your own
+  // turn the normal prompt still applies: you can simply play on from here.
+  const reviewingRival = rivalSuspended && (state.done || state.toMove === 1);
+  const status = reviewingRival
+    ? `Reviewing ply ${state.stepCount} — redo, or play on from here`
+    : state.done
+      ? outcome
+      : state.toMove === 1
+        ? thinking ? "The rival is thinking ···" : "The rival's turn"
+        : selection.handSlot === null
+          ? "Play or discard a card"
+          : selection.placeType === null
+            ? `Choose a destination for ${cardName(selectedCard!)}`
+            : "Draw — deck or a discard pile";
 
   return (
     <main className="app-shell">
@@ -239,7 +338,9 @@ function App() {
 
       <div className="opponent-hand" aria-label="Rival hand">
         {opponentHand.map((card) => (
-          state.handPublic[card] ? <Card compact card={card} key={card} /> : <CardBack key={card} />
+          state.handPublic[card]
+            ? <Card mini card={card} key={card} innerRef={cardRef(card)} />
+            : <CardBack key={card} innerRef={cardRef(card)} />
         ))}
       </div>
 
@@ -248,19 +349,19 @@ function App() {
         {menuOpen && (
           <div className="menu-popover">
             <button onClick={() => restart()}>NEW GAME</button>
-            <button onClick={undoTurn} disabled={!history.length}>UNDO TURN</button>
+            <button onClick={() => restart(seed)}>REPLAY THIS SEED</button>
             <label className="menu-seed">
-              <span>SEED · {seed}</span>
+              <span>DEAL SEED · {seed}</span>
               <input
                 value={seedDraft}
-                placeholder="load a seed…"
+                placeholder="load a deal seed…"
                 onChange={(event) => setSeedDraft(event.target.value)}
                 onKeyDown={(event) => { if (event.key === "Enter") loadSeed(); }}
-                aria-label="Load a game by seed"
+                aria-label="Load a deal by seed"
               />
             </label>
             <button onClick={loadSeed} disabled={normalizeSeed(seedDraft) === ""}>DEAL THIS SEED</button>
-            <button onClick={() => restart(seed)}>REPLAY THIS SEED</button>
+            <span>THE SEED SHUFFLES THE DECK ONLY · THE POLICY IS DETERMINISTIC</span>
             <span>{policy ? `${policy.provider.toUpperCase()} POLICY` : "LOADING POLICY"}</span>
           </div>
         )}
@@ -273,6 +374,8 @@ function App() {
           selectedPlace={selection.placeType}
           canPlay={canPlaySelected}
           canDraw={legalDraw}
+          hint={boardHint}
+          cardRef={cardRef}
           onChoosePlace={choosePlace}
           onCancelPlace={cancelPlace}
           onDraw={commit}
@@ -281,17 +384,29 @@ function App() {
 
       <button
         type="button"
-        className={`deck-stack ${legalDraw(DRAW_DECK) ? "is-draw-target" : ""}`}
+        className={`deck-stack ${legalDraw(DRAW_DECK) ? "is-draw-target" : ""} ${hintMove?.drawSource === DRAW_DECK ? "is-hinted" : ""}`}
         disabled={!legalDraw(DRAW_DECK)}
         onClick={() => commit(DRAW_DECK)}
         aria-label={`Draw from deck, ${N_CARDS - state.drawPtr} cards left`}
       >
-        <CardBack />
+        <CardBack innerRef={deckRef} />
         <strong>{N_CARDS - state.drawPtr}</strong>
         <span>CARDS LEFT</span>
       </button>
 
-      <p className={`turn-prompt ${thinking ? "turn-prompt--thinking" : ""}`}>{status}</p>
+      <div className="prompt-row">
+        <p className={`turn-prompt ${thinking ? "turn-prompt--thinking" : ""} ${reviewingRival ? "turn-prompt--review" : ""}`}>
+          {hint ? `Hint — ${hint.text}${hintConfidence ? ` (${hintConfidence})` : ""}` : status}
+        </p>
+        <button
+          type="button"
+          className={`hint-button ${hint ? "is-active" : ""}`}
+          onClick={requestHint}
+          disabled={!canHint || hintPending}
+        >
+          {hintPending ? "THINKING…" : "HINT"}
+        </button>
+      </div>
 
       <section className="human-hand" aria-label="Your hand">
         {renderedHand.map(({ card, slot }, position) => (
@@ -299,9 +414,11 @@ function App() {
             card={card}
             key={card}
             selected={selection.handSlot === slot}
+            hinted={hintedCard === card}
             disabled={state.toMove !== 0 || state.done}
             onClick={() => chooseCard(slot)}
             style={position === 0 ? undefined : { marginLeft: handCardMarginLeft }}
+            innerRef={cardRef(card)}
           />
         ))}
       </section>
@@ -310,14 +427,35 @@ function App() {
         <div><strong>YOU <i /></strong><small>{state.toMove === 0 && !state.done ? "YOUR TURN" : "EXPEDITION LEAD"}</small></div><b>{scores[0]}</b>
       </section>
 
-      {state.done && (
-        <div className="result-overlay">
-          <div className="result-card">
-            <p>ROUND COMPLETE</p><h1>{status}</h1><strong>{scores[0]} <i>:</i> {scores[1]}</strong>
-            <small>SEED {seed}</small>
-            <button onClick={() => restart()}>PLAY AGAIN</button>
-          </div>
-        </div>
+      <div className="history-bar">
+        <button type="button" onClick={undo} disabled={!canUndo} aria-label="Undo one action" title="Undo (←)">
+          ↶ <span>UNDO</span>
+        </button>
+        <button type="button" onClick={redo} disabled={!canRedo} aria-label="Redo one action" title="Redo (→)">
+          ↷ <span>REDO</span>
+        </button>
+        {rivalSuspended && (
+          <button type="button" className="history-bar__resume" onClick={resumeFromHere}>
+            PLAY FROM HERE
+          </button>
+        )}
+        {state.done && !resultOpen && (
+          <button type="button" onClick={() => setResultOpen(true)}>SCORE</button>
+        )}
+      </div>
+
+      {/* Cards in flight back to the deck (undo of a draw) are re-parented here
+          after React has already removed them from the table. */}
+      <div className="motion-overlay" ref={overlayRef} aria-hidden="true" />
+
+      {state.done && resultOpen && (
+        <ResultCard
+          state={state}
+          outcome={outcome}
+          seed={seed}
+          onReview={() => setResultOpen(false)}
+          onPlayAgain={() => restart()}
+        />
       )}
     </main>
   );

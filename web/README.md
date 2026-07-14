@@ -21,6 +21,23 @@ the exact same deal, so a game can be shared, replayed, or reported with a bug.
 Seeds are arbitrary text; the deal is derived from a deterministic PRNG in
 `src/game/random.ts` and is independent of the Python shuffle bank.
 
+The seed shuffles the deck and nothing else. The policy is deterministic: it
+always plays its highest-logit legal action, so the same deal and the same moves
+reproduce the same game.
+
+## Hints, undo, and review
+
+`HINT` asks the same policy that drives the rival what it would play in your
+seat, and highlights the card, its destination, and the draw source (with the
+policy's confidence when the ONNX model is loaded).
+
+Undo and redo work per *action*, not per turn: choosing a card, choosing its
+destination, and drawing are separate steps, and each is undone on its own. The
+rival's moves are steps too, so a finished game can be stepped through from the
+result screen (`REVIEW GAME`) all the way back to the deal. While undone moves
+are pending the rival is suspended; `PLAY FROM HERE` drops them and resumes play
+from the position on screen.
+
 ## Setup
 
 Install and run the checked-in final policy:
