@@ -27,3 +27,9 @@ tools/julia/
 
 .pytest_cache
 .ruff_cache
+
+# Web dependencies and locally exported deployment models
+web/node_modules/
+web/*.tsbuildinfo
+web/public/models/*.onnx
+web/public/models/*.json
