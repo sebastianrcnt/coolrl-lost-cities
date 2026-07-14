@@ -13,6 +13,14 @@ Pushes to `main` build and publish the client through the repository's GitHub
 Pages and GitLab Pages workflows. Each workflow supplies the correct base URL
 for its host.
 
+## Seeded deals
+
+Every game is dealt from a seed, shown in the menu and kept in the URL as
+`?seed=<seed>`. Loading that URL — or typing the seed into the menu — replays
+the exact same deal, so a game can be shared, replayed, or reported with a bug.
+Seeds are arbitrary text; the deal is derived from a deterministic PRNG in
+`src/game/random.ts` and is independent of the Python shuffle bank.
+
 ## Setup
 
 Install and run the checked-in final policy:

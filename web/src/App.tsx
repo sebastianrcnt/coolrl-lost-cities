@@ -8,10 +8,11 @@ import {
   currentHandSorted,
   encodeAction,
   legalActionMask,
-  newGame,
   previewPlacement,
+  resetFromOrder,
   step,
 } from "./game/engine";
+import { deckOrderFromSeed, normalizeSeed, randomSeed } from "./game/random";
 import { DISCARD, DRAW_DECK, N_CARDS, PLAY, type GameState, type PlaceType } from "./game/types";
 import { fallbackHeuristicPolicy, loadPolicy, type Policy } from "./model/policy";
 
@@ -44,8 +45,28 @@ function handCardStep(viewportWidth: number, count: number): number {
   return Math.max(minVisible, Math.min(relaxed, fitted));
 }
 
+/** A `?seed=` in the URL loads that exact deal, so a game can be shared or replayed. */
+function initialSeed(): string {
+  const fromUrl = new URLSearchParams(window.location.search).get("seed");
+  const seed = fromUrl === null ? "" : normalizeSeed(fromUrl);
+  return seed === "" ? randomSeed() : seed;
+}
+
+function gameFromSeed(seed: string): GameState {
+  return resetFromOrder(deckOrderFromSeed(seed));
+}
+
+/** Keep the address bar in sync so the current deal stays shareable. */
+function publishSeed(seed: string): void {
+  const url = new URL(window.location.href);
+  url.searchParams.set("seed", seed);
+  window.history.replaceState(null, "", url);
+}
+
 function App() {
-  const [state, setState] = useState<GameState>(() => newGame());
+  const [seed, setSeed] = useState<string>(initialSeed);
+  const [state, setState] = useState<GameState>(() => gameFromSeed(seed));
+  const [seedDraft, setSeedDraft] = useState("");
   const [history, setHistory] = useState<GameState[]>([]);
   const [selection, setSelection] = useState<Selection>(EMPTY_SELECTION);
   const [policy, setPolicy] = useState<Policy | null>(null);
@@ -54,6 +75,8 @@ function App() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [viewportWidth, setViewportWidth] = useState(() => window.innerWidth);
   const generation = useRef(0);
+
+  useEffect(() => { publishSeed(seed); }, [seed]);
 
   useEffect(() => {
     function onResize() { setViewportWidth(window.innerWidth); }
@@ -114,13 +137,22 @@ function App() {
     return () => window.clearTimeout(timer);
   }, [policy, state]);
 
-  function restart() {
+  /** Deal a game. Without a seed this rolls a fresh one; the same seed always
+   *  reproduces the same deal, so `restart(seed)` also replays the current one. */
+  function restart(nextSeed: string = randomSeed()) {
     generation.current += 1;
-    setState(newGame());
+    setSeed(nextSeed);
+    setState(gameFromSeed(nextSeed));
+    setSeedDraft("");
     setHistory([]);
     setSelection(EMPTY_SELECTION);
     setThinking(false);
     setMenuOpen(false);
+  }
+
+  function loadSeed() {
+    const requested = normalizeSeed(seedDraft);
+    if (requested !== "") restart(requested);
   }
 
   function undoTurn() {
@@ -215,8 +247,20 @@ function App() {
         <button className="menu-button" onClick={() => setMenuOpen((open) => !open)}>MENU</button>
         {menuOpen && (
           <div className="menu-popover">
-            <button onClick={restart}>NEW GAME</button>
+            <button onClick={() => restart()}>NEW GAME</button>
             <button onClick={undoTurn} disabled={!history.length}>UNDO TURN</button>
+            <label className="menu-seed">
+              <span>SEED · {seed}</span>
+              <input
+                value={seedDraft}
+                placeholder="load a seed…"
+                onChange={(event) => setSeedDraft(event.target.value)}
+                onKeyDown={(event) => { if (event.key === "Enter") loadSeed(); }}
+                aria-label="Load a game by seed"
+              />
+            </label>
+            <button onClick={loadSeed} disabled={normalizeSeed(seedDraft) === ""}>DEAL THIS SEED</button>
+            <button onClick={() => restart(seed)}>REPLAY THIS SEED</button>
             <span>{policy ? `${policy.provider.toUpperCase()} POLICY` : "LOADING POLICY"}</span>
           </div>
         )}
@@ -270,7 +314,8 @@ function App() {
         <div className="result-overlay">
           <div className="result-card">
             <p>ROUND COMPLETE</p><h1>{status}</h1><strong>{scores[0]} <i>:</i> {scores[1]}</strong>
-            <button onClick={restart}>PLAY AGAIN</button>
+            <small>SEED {seed}</small>
+            <button onClick={() => restart()}>PLAY AGAIN</button>
           </div>
         </div>
       )}
