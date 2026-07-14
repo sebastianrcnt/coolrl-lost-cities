@@ -44,7 +44,7 @@ def _deep_cfr_config(data: dict) -> DeepCFRConfig:
 
 
 def test_deep_cfr_loads_smoke_yaml_config() -> None:
-    config = load_config("configs/deep_cfr/smoke.yaml")
+    config = load_config("legacy/deep-cfr/configs/smoke.yaml")
 
     assert config.run.max_iterations == 1
     assert config.network.hidden_size == 16

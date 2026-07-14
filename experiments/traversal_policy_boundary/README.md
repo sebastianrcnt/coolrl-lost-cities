@@ -30,7 +30,7 @@ uv run python experiments/traversal_policy_boundary/bench_policy_boundary.py \
   --output experiments/traversal_policy_boundary/results_cuda.json
 ```
 
-2026-05-07 results, `configs/deep_cfr/default.yaml`, RTX 3090 host:
+2026-05-07 results, `legacy/deep-cfr/configs/default.yaml`, RTX 3090 host:
 
 | Device | Component | Median us/call | p95 us/call |
 | --- | --- | ---: | ---: |

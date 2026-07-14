@@ -6,7 +6,7 @@ against opponents that are not in `evaluation.opponents` (e.g. heuristic-balance
 the rollout policy) and for running many more games than per-iter eval typically
 allows.
 
-Invoked via ``lost-cities-ismcts eval`` (see ``cli.py``).
+Available through the archived ISMCTS CLI module (see ``cli.py``).
 """
 
 from __future__ import annotations

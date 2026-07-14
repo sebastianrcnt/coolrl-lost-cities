@@ -321,7 +321,7 @@ def _print_table(result: dict[str, Any]) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--config", default="configs/deep_cfr/default.yaml")
+    parser.add_argument("--config", default="legacy/deep-cfr/configs/default.yaml")
     parser.add_argument("--device", default="cpu")
     parser.add_argument("--traversals", type=int, default=32)
     parser.add_argument("--runs", type=int, default=5)

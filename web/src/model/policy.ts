@@ -7,6 +7,8 @@ import { cardColor, cardRank, isHandshake } from "../game/cards";
 
 export type ExecutionProvider = "webgpu" | "wasm" | "heuristic";
 
+const MODEL_URL = `${import.meta.env.BASE_URL}models/jax-ppo.onnx`;
+
 export interface Policy {
   readonly provider: ExecutionProvider;
   action(state: GameState): Promise<number>;
@@ -66,7 +68,7 @@ class HeuristicPolicy implements Policy {
 }
 
 async function createSession(provider: "webgpu" | "wasm"): Promise<ort.InferenceSession> {
-  return ort.InferenceSession.create("/models/jax-ppo.onnx", {
+  return ort.InferenceSession.create(MODEL_URL, {
     executionProviders: [provider],
     graphOptimizationLevel: "all",
   });

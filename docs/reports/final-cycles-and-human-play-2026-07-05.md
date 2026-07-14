@@ -80,4 +80,4 @@ Validation performed before final report:
 - `uv run pytest -q` passed: 257 passed, 1 skipped.
 - `uv run lost-cities-jax-ppo play --help` passed.
 - `uv run lost-cities-jax-ppo human-play summarize --log-dir /tmp/nonexistent-human-play-log` passed.
-- `scripts/librarian.sh` found no link or code-citation errors; it still exits non-zero on the known pre-existing `docs/plans/deep-cfr-selectivity.md` 500-line soft cap.
+- `scripts/librarian.sh` found no link or code-citation errors; it still exits non-zero on the known pre-existing `docs/plans/archive/deep-cfr-selectivity.md` 500-line soft cap.

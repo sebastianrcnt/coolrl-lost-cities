@@ -54,5 +54,5 @@ The 8-worker interleaved path is more effective than a single-process CUDA path 
 
 - `src/coolrl_lost_cities/games/classic/deep_cfr/trainer.py`: Implementation of AMP and training loops.
 - `src/coolrl_lost_cities/games/classic/deep_cfr/networks.py`: `DeepCFRMLP` architecture.
-- `configs/deep_cfr/default.yaml`: Configuration for interleaved scheduler.
+- `legacy/deep-cfr/configs/default.yaml`: Configuration for interleaved scheduler.
 - `scripts/profile_gpu_forward.py`: GPU forward pass micro-benchmarks.

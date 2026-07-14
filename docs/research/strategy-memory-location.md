@@ -46,7 +46,7 @@ sampling-mode branch. The `info_state` is computed by `_policy(state,
 player, ...)` for the *current acting player*, which is the right thing in
 both conventions.
 
-`configs/deep_cfr/default.yaml` sets:
+`legacy/deep-cfr/configs/default.yaml` sets:
 
 ```yaml
 store_strategy_on_traverser_nodes: true

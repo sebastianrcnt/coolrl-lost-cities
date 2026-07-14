@@ -1,56 +1,68 @@
 # coolrl-lost-cities
 
-Focused Lost Cities extraction from the legacy `coolrl` repository.
+JAX PPO training and on-device browser play for the two-player card game Lost
+Cities. The project provides a pure JAX rules engine, PPO training and
+evaluation tools, and a static web client that runs the shipped final policy
+with WebGPU when available and WebAssembly otherwise.
 
-The current implementation starts with the classic two-player card game:
+The active path is **JAX + PPO**. Deep CFR and ISMCTS are retained only as
+historical research implementations; see [legacy notes](docs/legacy.md).
 
-- classic 5-expedition rules by default
-- Python/Cython game engine
-- env wrapper
-- random, discard-only, and safe-heuristic bots
-- core rule, scoring, mask, env, canonical-state, bot, and GUI smoke tests
+## Quick start
 
-Training code, Deep CFR, learned-policy evaluation, desktop GUI, and an
-on-device web client now live alongside the original rules port.
-
-## Development
+Install the project, then run a complete CPU-sized sanity check:
 
 ```bash
-uv run pytest tests/games/classic
-uv run lost-cities-classic
+uv sync
+uv run lost-cities-jax-ppo rollout-smoke --config configs/jax_ppo/smoke.yaml
+uv run lost-cities-jax-ppo train --config configs/jax_ppo/smoke.yaml
 ```
 
-For future GUI work, install the optional GUI dependencies:
+The final command prints a run directory containing `latest`, `config.json`,
+and `metrics.jsonl` under `runs/tmp/jax-ppo-artifacts/`.
+
+## Train and evaluate a PPO policy
+
+The committed configurations describe the opponent and training budget. For a
+GPU run, use CUDA JAX and keep generated artifacts outside git:
 
 ```bash
-uv sync --extra gui
+flock -n .compute.lock uv run --with 'jax[cuda12]' lost-cities-jax-ppo train \
+  --config configs/jax_ppo/balanced.yaml \
+  --set run.artifact_root=runs/jax-ppo
 ```
 
-Run the classic pygame GUI:
+Evaluate a saved checkpoint against a fixed opponent. Duplicate evaluation
+swaps seats over the same shuffled games:
 
 ```bash
-uv run lost-cities-classic-gui --mode pvc --bot safe-heuristic
+uv run lost-cities-jax-ppo eval \
+  --config configs/jax_ppo/balanced.yaml \
+  --checkpoint runs/jax-ppo/<run>/latest \
+  --opponent heuristic_balanced \
+  --games 10000 \
+  --duplicate
 ```
 
-The GUI uses the in-process Cython game engine.
+Run `uv run lost-cities-jax-ppo --help` for training against saved opponents,
+league runs, gates, human-play logs, and evaluation variants.
 
-## On-device Web Client
+## Browser client
 
-The `web/` app runs its TypeScript rules engine and exported JAX PPO policy
-entirely in the browser. It prefers WebGPU and falls back to WebAssembly.
-
-Export a local Orbax checkpoint and start Vite:
+The final verified JAX PPO policy is shipped as a 3.1 MB static ONNX asset.
+No server or local checkpoint is required to play it:
 
 ```bash
-uv run --with onnx scripts/export_jax_ppo_onnx.py \
-  --checkpoint /path/to/checkpoint \
-  --output web/public/models/jax-ppo.onnx
 cd web
-npm install
+npm ci
 npm run dev
 ```
 
-See [web/README.md](web/README.md) for tests and model parity tooling.
+`npm run build` produces a fully static site. The model path is deployment-base
+aware, so the build can be served from GitHub Pages, GitLab Pages, or a normal
+web root. Pushes to `main` deploy that build to both configured Pages hosts.
+See [web/README.md](web/README.md) for model replacement, tests, and the
+cross-runtime parity fixture.
 
 ## JAX Rules Engine
 

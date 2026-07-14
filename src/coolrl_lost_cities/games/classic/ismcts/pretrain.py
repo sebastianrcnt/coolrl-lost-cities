@@ -8,14 +8,12 @@ AlphaZero-style network's policy + value heads in supervised fashion:
 - value loss: MSE on the final game score diff from each decision-maker's
   perspective, normalized by value_scale (same convention as the trainer).
 
-The resulting checkpoint can be passed to `lost-cities-ismcts train
---resume-from` to start self-play with a heuristic-level prior instead of a
-random init. This addresses the self-play "weak-equilibrium" problem: starting
-from random, MCTS visit distributions converge to a mutually mediocre policy
-that has near-zero win rate against the heuristic. Warm-starting at heuristic
-level gives self-play a meaningful baseline to improve from.
-
-Invoked via ``lost-cities-ismcts pretrain``.
+The resulting checkpoint can be passed to the archived ISMCTS trainer to start
+self-play with a heuristic-level prior instead of a random init. This addresses
+the self-play "weak-equilibrium" problem: starting from random, MCTS visit
+distributions converge to a mutually mediocre policy that has near-zero win
+rate against the heuristic. Warm-starting at heuristic level gives self-play a
+meaningful baseline to improve from.
 """
 
 from __future__ import annotations

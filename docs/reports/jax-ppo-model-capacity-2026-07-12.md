@@ -23,8 +23,8 @@ Metrics: `.../final-cycles/2026-07-05/league/2026-07-05_191933_jax-ppo-final-cyc
 (`main_ppo_config.json` → `network: {hidden_size: 512, num_layers: 3}`).
 
 `hidden_size`를 다룬 기존 문서는 전부 은퇴한 Deep CFR/PyTorch 스택 것이다
-(`input_dim=365`, `configs/deep_cfr/` 기준). 특히
-[docs/plans/model_size_experiment.md](../plans/model_size_experiment.md)는
+(`input_dim=365`, `legacy/deep-cfr/configs/` 기준). 특히
+[docs/plans/model_size_experiment.md](../plans/archive/model_size_experiment.md)는
 **현 JAX PPO 스택과 무관하다.**
 
 → 512×3은 실험으로 고른 값이 아니라 구 스택에서 복사돼 온 값이다.

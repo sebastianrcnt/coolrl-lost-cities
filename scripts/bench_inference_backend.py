@@ -37,12 +37,12 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Benchmark Deep CFR traversal inference backends.")
     parser.add_argument(
         "--config-local",
-        default="configs/deep_cfr/default.yaml",
+        default="legacy/deep-cfr/configs/default.yaml",
         help="Config for the local traversal inference backend.",
     )
     parser.add_argument(
         "--config-server",
-        default="configs/deep_cfr/default_server.yaml",
+        default="legacy/deep-cfr/configs/default_server.yaml",
         help="Config for the server traversal inference backend.",
     )
     parser.add_argument("--iterations", type=int, default=10)

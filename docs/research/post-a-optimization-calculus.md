@@ -9,7 +9,7 @@ Why do architectural optimizations like `torch.compile` and TensorRT integration
 
 ## Code reference
 
-The current baseline configuration is defined in `configs/deep_cfr/default.yaml`:
+The historical baseline configuration is defined in `legacy/deep-cfr/configs/default.yaml`:
 
 ```yaml
 network:

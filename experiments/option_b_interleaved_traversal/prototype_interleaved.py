@@ -650,7 +650,7 @@ def _build_proto_config(cfg: Any, max_depth: int | None, max_nodes: int | None) 
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--config", default="configs/deep_cfr/default.yaml")
+    parser.add_argument("--config", default="legacy/deep-cfr/configs/default.yaml")
     parser.add_argument("--device", default="cpu")
     parser.add_argument("--traversals", type=int, default=64)
     parser.add_argument("--interleave-width", type=int, default=32)

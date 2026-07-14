@@ -1,7 +1,7 @@
 """Profile GPU forward-pass throughput for the Deep CFR trainer network.
 
 Builds the same DeepCFRMLP that ``DeepCFRTrainer.__init__`` constructs from
-``configs/deep_cfr/default.yaml``, then measures average forward-pass time on
+``legacy/deep-cfr/configs/default.yaml``, then measures average forward-pass time on
 CUDA across a sweep of batch sizes. The goal is to decide whether batched
 traversal inference (Optimization Priorities #5) is worth implementing.
 """
@@ -19,7 +19,7 @@ from coolrl_lost_cities.games.classic.deep_cfr.config import load_config
 from coolrl_lost_cities.games.classic.deep_cfr.networks import DeepCFRMLP
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-CONFIG_PATH = REPO_ROOT / "configs" / "deep_cfr" / "default.yaml"
+CONFIG_PATH = REPO_ROOT / "legacy" / "deep-cfr" / "configs" / "default.yaml"
 
 BATCH_SIZES = [1, 4, 16, 64, 256, 1024]
 WARMUP_ITERS = 10

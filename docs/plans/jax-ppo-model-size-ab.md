@@ -7,8 +7,8 @@
 **Background:** [docs/reports/jax-ppo-model-capacity-2026-07-12.md](../reports/jax-ppo-model-capacity-2026-07-12.md)
 
 > 이 계획은 은퇴한 Deep CFR/PyTorch 스택용
-> [model_size_experiment.md](model_size_experiment.md)를 **대체하지 않는다** —
-> 그쪽은 다른 스택(`input_dim=365`, `configs/deep_cfr/`) 이야기다. 서로 무관하다.
+> [model_size_experiment.md](archive/model_size_experiment.md)를 **대체하지 않는다** —
+> 그쪽은 다른 스택(`input_dim=365`, `legacy/deep-cfr/configs/`) 이야기다. 서로 무관하다.
 
 ## 가설
 

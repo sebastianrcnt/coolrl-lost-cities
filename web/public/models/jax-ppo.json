@@ -1,0 +1,14 @@
+{
+  "format": "coolrl-lost-cities-jax-ppo-onnx-v1",
+  "model_file": "jax-ppo.onnx",
+  "model_size_bytes": 3230780,
+  "model_sha256": "e8241e305c01ea450e92a6178002a22db96710fa94e238bba57953743eb285b2",
+  "source_checkpoint": "final_candidate",
+  "source_config": "main_ppo_config.json",
+  "observation_size": 454,
+  "action_size": 96,
+  "hidden_size": 512,
+  "num_layers": 3,
+  "dtype": "float32",
+  "validation_max_abs_error": 9.918212890625e-05
+}

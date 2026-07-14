@@ -117,7 +117,7 @@ operator applies the patch.
 
 - ✅ AGENTS.md "Docs & Experiment Workflow" section landed
   (commit `09d5815`, 2026-05-07).
-- ✅ Plan drafted at `docs/plans/librarian.md` (this file).
+- ✅ Plan drafted at `docs/plans/archive/librarian.md` (this file).
 - ✅ Prompt moved: `.claude/agents/librarian.md` →
   `scripts/librarian-prompt.md`. Claude-specific subagent registration
   removed.

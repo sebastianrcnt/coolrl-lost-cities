@@ -1,6 +1,6 @@
 # Option B Interleaved Traversal Prototype
 
-Experiment-only prototype for `docs/plans/option_b_interleaved_traversal.md`.
+Experiment-only prototype for `docs/plans/archive/option_b_interleaved_traversal.md`.
 It does not wire into the trainer and does not replace the production Cython
 recursive traversal path.
 
@@ -37,7 +37,7 @@ uv run python experiments/option_b_interleaved_traversal/prototype_interleaved.p
   --output experiments/option_b_interleaved_traversal/results_cuda.json
 ```
 
-2026-05-07 results, `configs/deep_cfr/default.yaml`, RTX 3090 host:
+2026-05-07 results, `legacy/deep-cfr/configs/default.yaml`, RTX 3090 host:
 
 | Device | Mode | total s | forward s | scheduler s | batch mean | batch max | speedup |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |

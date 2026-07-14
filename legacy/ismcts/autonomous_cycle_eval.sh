@@ -27,4 +27,5 @@ if [ ! -f "$CKPT" ]; then
 fi
 
 echo "=== eval $CKPT ==="
-uv run lost-cities-ismcts eval --ckpt "$CKPT" --games 30 --verbose "$@" 2>&1
+uv run python -m coolrl_lost_cities.games.classic.ismcts.cli \
+    eval --ckpt "$CKPT" --games 30 --verbose "$@" 2>&1

@@ -1,7 +1,7 @@
 [project]
 name = "coolrl-lost-cities"
 version = "0.1.0"
-description = "Focused Lost Cities classic game extraction"
+description = "JAX PPO training and browser play for Lost Cities"
 readme = "README.md"
 authors = [
     { name = "정시원", email = "sebastianrcnt@gmail.com" }
@@ -34,8 +34,6 @@ lost-cities-classic = "coolrl_lost_cities.games.classic:main"
 lost-cities-eval = "coolrl_lost_cities.games.classic.evaluation:main"
 lost-cities-classic-gui = "coolrl_lost_cities.games.classic.pygame_pvp:main"
 lost-cities-play = "coolrl_lost_cities.games.classic.pygame_table:main"
-lost-cities-deep-cfr = "coolrl_lost_cities.games.classic.deep_cfr.cli:main"
-lost-cities-ismcts = "coolrl_lost_cities.games.classic.ismcts.cli:main"
 lost-cities-jax-ppo = "lost_cities_jax.ppo_cli:main"
 
 [dependency-groups]
