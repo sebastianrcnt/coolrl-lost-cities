@@ -61,7 +61,9 @@ def tiny_config(tmp_path) -> JaxPPOConfig:
         ),
         opponent=OpponentConfig(name="discard_only"),
         network=NetworkConfig(hidden_size=32, num_layers=1),
-        ppo=PPOHyperConfig(batch_games=8, rollout_steps=16, epochs=1, minibatches=2),
+        # A round runs at least 44 plies (one per deck draw), so a shorter
+        # rollout would finish no episodes and leave the episode metrics empty.
+        ppo=PPOHyperConfig(batch_games=8, rollout_steps=80, epochs=1, minibatches=2),
     )
 
 
@@ -305,9 +307,12 @@ def test_gate3_checkpoint_duplicate_self_mirror_score_diff_is_zero():
 
 def test_random_rollout_smoke(tmp_path):
     row = random_rollout(tiny_config(tmp_path))
-    assert row["env_steps"] == 8 * 16
+    assert row["env_steps"] == 8 * 80
     assert 0.0 <= row["play_action_rate"] <= 1.0
-    assert row["game_length_mean"] > 0.0
+    # Averaged over episodes that actually finished, so it must clear the
+    # 44-ply floor rather than report a mid-episode step count.
+    assert row["episodes_completed"] > 0
+    assert row["game_length_mean"] >= 44.0
 
 
 def test_train_checkpoint_and_eval_smoke(tmp_path):
