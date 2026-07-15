@@ -692,22 +692,23 @@ button.card:disabled { cursor: default; }
 /* Match mode: which round is live, and what is already banked. The board only
    ever shows the round in play, so without this the score plaques would be the
    only hint that two more rounds are coming. */
+/* Tucked under the rival plaque on the left, clear of the opponent hand which
+   sits centered along the top and would otherwise cover it. */
 .round-strip {
   position: absolute;
-  top: 16px;
-  left: 50%;
-  transform: translateX(-50%);
+  top: 88px;
+  left: 24px;
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 6px 12px;
+  padding: 6px 14px;
   border-radius: 999px;
   background: rgba(18, 14, 10, 0.72);
   border: 1px solid rgba(214, 188, 140, 0.22);
   font-size: 11px;
   letter-spacing: 0.12em;
   color: rgba(214, 188, 140, 0.55);
-  z-index: 4;
+  z-index: 9;
   pointer-events: none;
 }
 
