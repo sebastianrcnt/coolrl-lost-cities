@@ -9,20 +9,12 @@ import {
 import { cardsOnBoard } from "../game/engine";
 import { DISCARD, PLAY, type GameState, type PlaceType } from "../game/types";
 
-/** Where the hint says to put the card and where to draw from, if hinting. */
-export interface BoardHint {
-  color: number;
-  place: PlaceType;
-  drawSource: number;
-}
-
 interface BoardProps {
   state: GameState;
   selectedColor: number | null;
   selectedPlace: PlaceType | null;
   canPlay: boolean;
   canDraw: (source: number) => boolean;
-  hint: BoardHint | null;
   cardRef: (card: number) => (element: HTMLElement | null) => void;
   onChoosePlace: (place: PlaceType) => void;
   onCancelPlace: () => void;
@@ -58,7 +50,6 @@ export function Board({
   selectedPlace,
   canPlay,
   canDraw,
-  hint,
   cardRef,
   onChoosePlace,
   onCancelPlace,
@@ -75,9 +66,6 @@ export function Board({
         const drawTarget = selectedPlace !== null && canDraw(color + 1);
         const discardChosen = selectedPlace === DISCARD && selectedColor === color;
         const playChosen = selectedPlace === PLAY && selectedColor === color;
-        const hintPlay = hint?.place === PLAY && hint.color === color;
-        const hintDiscard = hint?.place === DISCARD && hint.color === color;
-        const hintDraw = hint?.drawSource === color + 1;
         return (
           <article
             className="lane"
@@ -97,7 +85,7 @@ export function Board({
 
             <button
               type="button"
-              className={`lane__discard ${discardTarget ? "is-target" : ""} ${drawTarget ? "is-draw-target" : ""} ${discardChosen ? "is-chosen" : ""} ${hintDiscard || hintDraw ? "is-hinted" : ""}`}
+              className={`lane__discard ${discardTarget ? "is-target" : ""} ${drawTarget ? "is-draw-target" : ""} ${discardChosen ? "is-chosen" : ""}`}
               onClick={() => drawTarget ? onDraw(color + 1) : discardChosen ? onCancelPlace() : discardTarget ? onChoosePlace(DISCARD) : undefined}
               disabled={!discardTarget && !drawTarget && !discardChosen}
               aria-label={discardChosen ? `Cancel discarding to ${name} pile` : `${name} discard pile`}
@@ -113,7 +101,7 @@ export function Board({
 
             <button
               type="button"
-              className={`lane__zone lane__zone--mine ${playTarget ? "is-target" : ""} ${playChosen ? "is-chosen" : ""} ${hintPlay ? "is-hinted" : ""}`}
+              className={`lane__zone lane__zone--mine ${playTarget ? "is-target" : ""} ${playChosen ? "is-chosen" : ""}`}
               onClick={() => playChosen ? onCancelPlace() : playTarget ? onChoosePlace(PLAY) : undefined}
               disabled={!playTarget && !playChosen}
               aria-label={playChosen ? `Cancel playing to your ${name} expedition` : `Your ${name} expedition`}

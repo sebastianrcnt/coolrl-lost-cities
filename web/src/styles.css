@@ -333,28 +333,10 @@ button.lane__discard:disabled { opacity: 1; }
   pointer-events: none;
 }
 
-/* The hinted card, its destination, and its draw source. */
-.card--hinted { box-shadow: 0 0 0 3px var(--gold), 0 0 26px rgba(201, 163, 75, 0.35); }
-.lane__zone.is-hinted,
-.lane__discard.is-hinted,
-.deck-stack.is-hinted { animation: target-pulse 1.6s ease-in-out infinite; }
-.lane__zone.is-hinted .lane__ghost,
-.lane__discard.is-hinted .lane__ghost {
-  border-color: var(--gold);
-  border-style: dashed;
-  opacity: 0.9;
-}
-.lane__zone.is-hinted .card,
-.lane__discard.is-hinted .card,
-.deck-stack.is-hinted .card { box-shadow: 0 0 0 2px var(--gold), 0 0 26px rgba(201, 163, 75, 0.3); }
-
 @media (prefers-reduced-motion: reduce) {
   .lane__zone.is-target,
   .lane__discard.is-target,
   .lane__discard.is-draw-target,
-  .lane__zone.is-hinted,
-  .lane__discard.is-hinted,
-  .deck-stack.is-hinted,
   .deck-stack.is-draw-target { animation: none; }
 }
 
@@ -541,19 +523,6 @@ button.card:disabled { cursor: default; }
 .turn-prompt--thinking { color: #c6b887; }
 .turn-prompt--review { color: #9fb4c8; }
 
-.hint-button {
-  height: 32px;
-  padding: 0 14px;
-  border: 1px solid var(--gold-dim);
-  border-radius: 9px;
-  background: rgba(7, 13, 12, 0.9);
-  font: 700 9px Arial, sans-serif;
-  letter-spacing: 0.16em;
-  cursor: pointer;
-}
-.hint-button:hover:not(:disabled) { border-color: var(--gold); }
-.hint-button:disabled { opacity: 0.35; cursor: default; }
-.hint-button.is-active { border-color: var(--gold); color: var(--gold); }
 
 .human-hand {
   position: absolute;
@@ -682,12 +651,6 @@ button.card:disabled { cursor: default; }
 .control-stack button span { font: 700 9px Arial, sans-serif; letter-spacing: 0.14em; }
 .control-stack button:hover:not(:disabled) { border-color: var(--gold); }
 .control-stack button:disabled { opacity: 0.3; cursor: default; }
-.control-stack__resume {
-  border-color: var(--gold) !important;
-  color: var(--gold);
-  font: 700 9px Arial, sans-serif;
-  letter-spacing: 0.14em;
-}
 .control-stack__score { visibility: hidden; }
 .control-stack__score.is-available { visibility: visible; }
 
@@ -801,3 +764,15 @@ button.card:disabled { cursor: default; }
   color: #f0d9a6;
   font-weight: 700;
 }
+
+/* The undo/redo settings switch. Off by default: taking moves back is a training
+   aid, and the honest game is the sensible default. */
+.menu-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 4px;
+  cursor: pointer;
+}
+.menu-toggle input { width: 15px; height: 15px; accent-color: var(--gold); cursor: pointer; }
+.menu-toggle span { padding: 0; color: #9a9d97; }

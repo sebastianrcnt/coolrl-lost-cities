@@ -14,7 +14,6 @@ interface CardProps {
    *  hand row is only as tall as a card back, so a full card would burst it. */
   mini?: boolean;
   selected?: boolean;
-  hinted?: boolean;
   disabled?: boolean;
   onClick?: () => void;
   style?: React.CSSProperties;
@@ -26,7 +25,6 @@ export function Card({
   compact = false,
   mini = false,
   selected = false,
-  hinted = false,
   disabled = false,
   onClick,
   style: styleOverride,
@@ -35,7 +33,7 @@ export function Card({
   const color = cardColor(card);
   const value = cardValue(card);
   const handshake = isHandshake(card);
-  const className = `card ${compact ? "card--compact" : ""} ${mini ? "card--mini" : ""} ${selected ? "card--selected" : ""} ${hinted ? "card--hinted" : ""}`;
+  const className = `card ${compact ? "card--compact" : ""} ${mini ? "card--mini" : ""} ${selected ? "card--selected" : ""}`;
   const style = { "--card-color": COLOR_HEX[color], ...styleOverride } as React.CSSProperties;
   const content = (
     <>
