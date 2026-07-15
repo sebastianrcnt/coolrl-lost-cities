@@ -3,10 +3,12 @@ import { describe, expect, it } from "vitest";
 import fixture from "./match-parity-fixture.json";
 import {
   N_ROUNDS,
+  matchAdvanceRound,
   matchFromOrders,
   matchLegalActionMask,
   matchScore,
   matchStep,
+  roundScore,
   startingPlayer,
   type MatchState,
 } from "./match";
@@ -37,6 +39,9 @@ function toMatch(row: FixtureRow): MatchState {
     carry: [row.match.carry[0], row.match.carry[1]],
     // The fixture is generated from the JAX match, which is always three rounds.
     totalRounds: N_ROUNDS,
+    // Not part of the observation; only present so the type is satisfied.
+    roundComplete: false,
+    roundHistory: [],
     done: row.match.done,
   };
 }
@@ -82,19 +87,52 @@ describe("match observation parity with JAX", () => {
   });
 });
 
-describe("match rules", () => {
-  it("plays exactly three rounds and then ends", () => {
-    let match = matchFromOrders(rows[0].match.deckOrders, rows[0].match.coinFlips);
-    const seen = new Set<number>();
-
-    for (let ply = 0; ply < 1400 && !match.done; ply += 1) {
-      seen.add(match.roundIdx);
-      match = matchStep(match, firstLegal(match));
+/** Play a full match, advancing past each round-complete pause. */
+function playMatch(start: MatchState): { final: MatchState; pauses: number } {
+  let match = start;
+  let pauses = 0;
+  for (let ply = 0; ply < 1400 && !match.done; ply += 1) {
+    if (match.roundComplete) {
+      pauses += 1;
+      match = matchAdvanceRound(match);
+      continue;
     }
+    match = matchStep(match, firstLegal(match));
+  }
+  return { final: match, pauses };
+}
 
-    expect(match.done).toBe(true);
-    expect(seen).toEqual(new Set([0, 1, 2]));
-    expect(match.roundIdx).toBe(N_ROUNDS - 1);
+describe("match rules", () => {
+  it("pauses at each round end, then plays exactly three rounds", () => {
+    const start = matchFromOrders(rows[0].match.deckOrders, rows[0].match.coinFlips);
+    const { final, pauses } = playMatch(start);
+    // Two roll-overs for three rounds; the third ends the match, not a pause.
+    expect(pauses).toBe(N_ROUNDS - 1);
+    expect(final.done).toBe(true);
+    expect(final.roundIdx).toBe(N_ROUNDS - 1);
+    expect(final.roundHistory.length).toBe(N_ROUNDS);
+  });
+
+  it("holds the finished board while round-complete, offering no legal move", () => {
+    let match = matchFromOrders(rows[0].match.deckOrders, rows[0].match.coinFlips);
+    while (!match.roundComplete && !match.done) match = matchStep(match, firstLegal(match));
+    expect(match.roundComplete).toBe(true);
+    expect(match.roundIdx).toBe(0); // not advanced yet
+    expect(matchLegalActionMask(match).some(Boolean)).toBe(false);
+    // The running total already includes the round being shown.
+    expect(matchScore(match)).toEqual(roundScore(match));
+  });
+
+  it("banks each round exactly once into the history and carry", () => {
+    const { final } = playMatch(matchFromOrders(rows[0].match.deckOrders, rows[0].match.coinFlips));
+    const summed = final.roundHistory.reduce(
+      (acc, [you, rival]) => [acc[0] + you, acc[1] + rival] as [number, number],
+      [0, 0] as [number, number],
+    );
+    // carry banks rounds 1..2; the third is still on the board at match end.
+    const board = roundScore(final);
+    expect(matchScore(final)).toEqual([summed[0], summed[1]]);
+    expect([final.carry[0] + board[0], final.carry[1] + board[1]]).toEqual(matchScore(final));
   });
 
   it("lets whoever has more points begin, and flips a coin when level", () => {
@@ -102,21 +140,5 @@ describe("match rules", () => {
     expect(startingPlayer([10, 60], 1, [0, 0, 0])).toBe(1);
     expect(startingPlayer([30, 30], 1, [0, 0, 0])).toBe(0); // level falls back to the coin
     expect(startingPlayer([30, 30], 1, [1, 1, 1])).toBe(1);
-  });
-
-  it("keeps the running total continuous across a round boundary", () => {
-    let match = matchFromOrders(rows[0].match.deckOrders, rows[0].match.coinFlips);
-
-    for (let ply = 0; ply < 1400 && !match.done; ply += 1) {
-      const before = match.roundIdx;
-      const next = matchStep(match, firstLegal(match));
-      if (next.roundIdx !== before) {
-        // The finished round folds into carry and the fresh board is empty, so
-        // the roll-over itself moves nothing.
-        expect(matchScore(next)).toEqual([next.carry[0], next.carry[1]]);
-      }
-      match = next;
-    }
-    expect(match.done).toBe(true);
   });
 });

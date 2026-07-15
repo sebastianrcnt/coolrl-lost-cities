@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import { Board } from "./components/Board";
 import { Card, CardBack } from "./components/Card";
-import { ResultCard } from "./components/ResultCard";
+import { ResultCard, RoundOverlay } from "./components/Scoreboard";
 import { cardColor, cardName } from "./game/cards";
 import {
   boardScore,
@@ -13,10 +13,12 @@ import {
 } from "./game/engine";
 import {
   N_ROUNDS,
+  matchAdvanceRound,
   matchFromOrders,
   matchLegalActionMask,
   matchScore,
   matchStep,
+  roundScore,
   type MatchState,
 } from "./game/match";
 import { MODEL_CODENAME, MODEL_HASH } from "./model/policy";
@@ -35,7 +37,8 @@ function loadMode(): Mode {
   const requested = new URLSearchParams(window.location.search).get("rounds");
   if (requested === "3") return 3;
   if (requested === "1") return 1;
-  return window.localStorage.getItem(MODE_KEY) === "3" ? 3 : 1;
+  // The classic three-round match is the default; a stored "1" opts down to a deal.
+  return window.localStorage.getItem(MODE_KEY) === "1" ? 1 : 3;
 }
 
 // Off by default: taking moves back is a training aid, not how the game is played,
@@ -137,7 +140,7 @@ function App() {
   const [seedDraft, setSeedDraft] = useState("");
   const [resultOpen, setResultOpen] = useState(initial.resultOpen);
   const [policy, setPolicy] = useState<Policy | null>(null);
-  const [modelMessage, setModelMessage] = useState("LOADING BOREALIS");
+  const [modelMessage, setModelMessage] = useState("BOREALIS 불러오는 중");
   const [thinking, setThinking] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [viewportWidth, setViewportWidth] = useState(() => window.innerWidth);
@@ -209,7 +212,7 @@ function App() {
     loadPolicy().then(({ policy: loaded, warning }) => {
       if (cancelled) return;
       setPolicy(loaded);
-      setModelMessage(warning ?? `${loaded.provider.toUpperCase()} · BOREALIS`);
+      setModelMessage(warning ?? "BOREALIS");
     });
     return () => { cancelled = true; };
   }, []);
@@ -226,7 +229,8 @@ function App() {
   const rivalSuspended = canRedo;
 
   useEffect(() => {
-    if (!policy || rivalSuspended || match.done || state.toMove !== 1) return;
+    // No move while a finished round is being shown -- the player advances it.
+    if (!policy || rivalSuspended || match.done || match.roundComplete || state.toMove !== 1) return;
     const currentGeneration = generation.current;
     const timer = window.setTimeout(async () => {
       setThinking(true);
@@ -240,7 +244,7 @@ function App() {
           action = await fallback.action(match);
           if (generation.current !== currentGeneration) return;
           setPolicy(fallback);
-          setModelMessage("HEURISTIC FALLBACK (MODEL ERROR)");
+          setModelMessage("휴리스틱 대체 (모델 오류)");
         }
         if (generation.current !== currentGeneration) return;
         pushFrame({
@@ -250,13 +254,24 @@ function App() {
         });
       } catch (error) {
         console.error("AI action failed even with heuristic fallback", error);
-        setModelMessage("MODEL INFERENCE ERROR");
+        setModelMessage("모델 추론 오류");
       } finally {
         if (generation.current === currentGeneration) setThinking(false);
       }
     }, 620);
     return () => window.clearTimeout(timer);
   }, [policy, rivalSuspended, match, state.toMove]);
+
+  /** Deal the next round from the round-complete pause. */
+  function advanceRound() {
+    generation.current += 1;
+    resetMotion();
+    setFrames((items) => [...items.slice(0, cursor + 1), {
+      state: matchAdvanceRound(match),
+      selection: EMPTY_SELECTION,
+    }]);
+    setCursor(cursor + 1);
+  }
 
   /** Deal a game. Without a seed this rolls a fresh one; the same seed always
    *  reproduces the same deal, so `restart(seed)` also replays the current one. */
@@ -352,8 +367,8 @@ function App() {
 
 
   const outcome = scores[0] === scores[1]
-    ? "DRAW"
-    : scores[0] > scores[1] ? "YOU WIN" : "THE RIVAL WINS";
+    ? "무승부"
+    : scores[0] > scores[1] ? "승리" : "패배";
 
   useEffect(() => {
     if (!match.done || loggedGame.current === gameId.current) return;
@@ -402,7 +417,7 @@ function App() {
       coinFlips: match.coinFlips.slice(0, mode),
       moves,
       finalScores: scores,
-      roundScores: match.carry,
+      roundScores: match.roundHistory,
       outcome,
       finalState: match,
       policy: modelMessage,
@@ -424,24 +439,26 @@ function App() {
   // turn the normal prompt still applies: you can simply play on from here.
   const reviewingRival = rivalSuspended && (match.done || state.toMove === 1);
   const status = reviewingRival
-    ? `Reviewing ply ${state.stepCount} — redo, or play on from here`
+    ? "되돌리는 중 — 다시 진행하려면 앞으로"
     : match.done
       ? outcome
-      : state.toMove === 1
-        ? thinking ? "The rival is thinking ···" : "The rival's turn"
-        : selection.handSlot === null
-          ? "Play or discard a card"
-          : selection.placeType === null
-            ? `Choose a destination for ${cardName(selectedCard!)}`
-            : "Draw — deck or a discard pile";
+      : match.roundComplete
+        ? `${match.roundIdx + 1}라운드 종료`
+        : state.toMove === 1
+          ? thinking ? "상대가 생각 중이에요" : "상대 차례"
+          : selection.handSlot === null
+            ? "낼 카드나 버릴 카드를 고르세요"
+            : selection.placeType === null
+              ? `${cardName(selectedCard!)} 놓을 곳을 고르세요`
+              : "카드를 뽑으세요 — 덱 또는 버림패";
 
   return (
     <main className="app-shell">
-      <section className="score-plaque score-plaque--rival" aria-label={`Rival score ${scores[1]}`}>
-        <div><strong>THE RIVAL</strong><small>{modelMessage}</small></div><b>{scores[1]}</b>
+      <section className="score-plaque score-plaque--rival" aria-label={`상대 점수 ${scores[1]}`}>
+        <div><strong>상대</strong><small>{modelMessage}</small></div><b>{scores[1]}</b>
       </section>
 
-      <div className="opponent-hand" aria-label="Rival hand">
+      <div className="opponent-hand" aria-label="상대 손패">
         {opponentHand.map((card) => (
           state.handPublic[card]
             ? <Card mini card={card} key={card} innerRef={cardRef(card)} />
@@ -450,56 +467,50 @@ function App() {
       </div>
 
       <div className="menu-wrap">
-        <button className="menu-button" onClick={() => setMenuOpen((open) => !open)}>MENU</button>
+        <button className="menu-button" onClick={() => setMenuOpen((open) => !open)}>메뉴</button>
         {menuOpen && (
           <div className="menu-popover">
-            <button onClick={() => restart()}>NEW GAME</button>
-            <button onClick={() => restart(seed)}>REPLAY THIS SEED</button>
-            <div className="menu-modes" role="group" aria-label="Game length">
-              <button
-                className={mode === 1 ? "is-active" : ""}
-                onClick={() => restart(randomSeed(), 1)}
-              >
-                ONE DEAL
-              </button>
+            <button onClick={() => restart()}>새 게임</button>
+            <button onClick={() => restart(seed)}>같은 시드로 다시</button>
+            <div className="menu-modes" role="group" aria-label="게임 길이">
               <button
                 className={mode === 3 ? "is-active" : ""}
                 onClick={() => restart(randomSeed(), 3)}
               >
-                MATCH · 3 ROUNDS
+                3라운드 매치
+              </button>
+              <button
+                className={mode === 1 ? "is-active" : ""}
+                onClick={() => restart(randomSeed(), 1)}
+              >
+                단판
               </button>
             </div>
-            <span>
-              A MATCH IS DECIDED ON THE SUMMED TOTAL · WHOEVER LEADS ON POINTS
-              OPENS THE NEXT ROUND
-            </span>
             <label className="menu-seed">
-              <span>DEAL SEED · {seed}</span>
+              <span>시드 · {seed}</span>
               <input
                 value={seedDraft}
-                placeholder="load a deal seed…"
+                placeholder="시드 입력…"
                 onChange={(event) => setSeedDraft(event.target.value)}
                 onKeyDown={(event) => { if (event.key === "Enter") loadSeed(); }}
-                aria-label="Load a deal by seed"
+                aria-label="시드로 딜 불러오기"
               />
             </label>
-            <button onClick={loadSeed} disabled={normalizeSeed(seedDraft) === ""}>DEAL THIS SEED</button>
-            <span>THE SEED SHUFFLES THE DECK ONLY · THE POLICY IS DETERMINISTIC</span>
+            <button onClick={loadSeed} disabled={normalizeSeed(seedDraft) === ""}>이 시드로 시작</button>
             <label className="menu-toggle">
               <input
                 type="checkbox"
                 checked={undoEnabled}
                 onChange={(event) => setUndoEnabled(event.target.checked)}
               />
-              <span>ENABLE UNDO / REDO · WITHIN YOUR TURN</span>
+              <span>되돌리기 / 다시 · 내 턴 안에서만</span>
             </label>
-            <span>{policy ? `${policy.provider.toUpperCase()} POLICY` : "LOADING POLICY"}</span>
           </div>
         )}
       </div>
 
       {mode === N_ROUNDS && (
-        <div className="round-strip" aria-label={`Round ${match.roundIdx + 1} of ${N_ROUNDS}`}>
+        <div className="round-strip" aria-label={`${N_ROUNDS}라운드 중 ${match.roundIdx + 1}라운드`}>
           {Array.from({ length: N_ROUNDS }, (_, round) => (
             <span
               key={round}
@@ -507,12 +518,10 @@ function App() {
                 round < match.roundIdx ? "is-done" : round === match.roundIdx ? "is-live" : ""
               }
             >
-              R{round + 1}
+              {round + 1}
             </span>
           ))}
-          <em>
-            {match.carry[0]} : {match.carry[1]} BANKED
-          </em>
+          <em>누적 {match.carry[0]} : {match.carry[1]}</em>
         </div>
       )}
 
@@ -535,11 +544,11 @@ function App() {
         className={`deck-stack ${legalDraw(DRAW_DECK) ? "is-draw-target" : ""}`}
         disabled={!legalDraw(DRAW_DECK)}
         onClick={() => commit(DRAW_DECK)}
-        aria-label={`Draw from deck, ${N_CARDS - state.drawPtr} cards left`}
+        aria-label={`덱에서 뽑기, ${N_CARDS - state.drawPtr}장 남음`}
       >
         <CardBack innerRef={deckRef} />
         <strong>{N_CARDS - state.drawPtr}</strong>
-        <span>CARDS LEFT</span>
+        <span>남은 카드</span>
       </button>
 
       <div className="prompt-row">
@@ -548,7 +557,7 @@ function App() {
         </p>
       </div>
 
-      <section className="human-hand" aria-label="Your hand">
+      <section className="human-hand" aria-label="내 손패">
         {renderedHand.map(({ card, slot }, position) => (
           <Card
             card={card}
@@ -562,29 +571,29 @@ function App() {
         ))}
       </section>
 
-      <section className="score-plaque score-plaque--human" aria-label={`Your score ${scores[0]}`}>
-        <div><strong>YOU <i /></strong><small>{state.toMove === 0 && !match.done ? "YOUR TURN" : "EXPEDITION LEAD"}</small></div><b>{scores[0]}</b>
+      <section className="score-plaque score-plaque--human" aria-label={`내 점수 ${scores[0]}`}>
+        <div><strong>나 <i /></strong><small>{state.toMove === 0 && !match.done ? "내 차례" : "현재 점수"}</small></div><b>{scores[0]}</b>
       </section>
 
       <div className="control-stack">
         {undoEnabled && (
           <>
-            <button type="button" onClick={undo} disabled={!canUndo} aria-label="Undo one action" title="Undo (←)">
-              ↶ <span>UNDO</span>
+            <button type="button" onClick={undo} disabled={!canUndo} aria-label="한 단계 되돌리기" title="되돌리기 (←)">
+              ↶ <span>되돌리기</span>
             </button>
-            <button type="button" onClick={redo} disabled={!canRedo} aria-label="Redo one action" title="Redo (→)">
-              ↷ <span>REDO</span>
+            <button type="button" onClick={redo} disabled={!canRedo} aria-label="한 단계 다시" title="다시 (→)">
+              ↷ <span>다시</span>
             </button>
           </>
         )}
         <button
           type="button"
-          className={`control-stack__score ${state.done && !resultOpen ? "is-available" : ""}`}
+          className={`control-stack__score ${match.done && !resultOpen ? "is-available" : ""}`}
           onClick={() => setResultOpen(true)}
-          disabled={!state.done || resultOpen}
-          aria-hidden={!state.done || resultOpen}
+          disabled={!match.done || resultOpen}
+          aria-hidden={!match.done || resultOpen}
         >
-          SCORE
+          결과
         </button>
       </div>
 
@@ -592,15 +601,22 @@ function App() {
           after React has already removed them from the table. */}
       <div className="motion-overlay" ref={overlayRef} aria-hidden="true" />
 
-      {state.done && resultOpen && (
+      {match.roundComplete && (
+        <RoundOverlay
+          state={state}
+          roundIdx={match.roundIdx}
+          totalRounds={mode}
+          matchTotals={scores}
+          onContinue={advanceRound}
+        />
+      )}
+
+      {match.done && resultOpen && (
         <ResultCard
           state={state}
           outcome={outcome}
-          seed={seed}
-          carry={match.carry}
-          roundIdx={match.roundIdx}
+          roundHistory={mode > 1 ? match.roundHistory : [roundScore(match)]}
           totalRounds={mode}
-          onReview={() => setResultOpen(false)}
           onPlayAgain={() => restart()}
         />
       )}

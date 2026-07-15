@@ -65,6 +65,9 @@ function isMatchState(value: unknown): value is MatchState {
     Number.isInteger(match.roundIdx) && match.roundIdx! >= 0 && match.roundIdx! < 3 &&
     isNumberArray(match.carry, 2) &&
     (match.totalRounds === 1 || match.totalRounds === 3) &&
+    typeof match.roundComplete === "boolean" &&
+    Array.isArray(match.roundHistory) &&
+    match.roundHistory.every((entry) => isNumberArray(entry, 2)) &&
     typeof match.done === "boolean";
 }
 

@@ -34,6 +34,16 @@ export interface MatchState {
    * round one, played at a carry of zero.
    */
   totalRounds: number;
+  /**
+   * The round's deck is exhausted and its board is being shown, but the match has
+   * not rolled into the next round yet. The engine advances rounds atomically; the
+   * client holds here so the finished board and its per-colour scores are visible
+   * before `matchAdvanceRound` deals the next one. Never set on the last round --
+   * that sets `done` instead.
+   */
+  roundComplete: boolean;
+  /** Each finished round's [you, rival] total, in order, for the final summary. */
+  roundHistory: [number, number][];
   done: boolean;
 }
 
@@ -68,6 +78,8 @@ export function matchFromOrders(
     roundIdx: 0,
     carry,
     totalRounds,
+    roundComplete: false,
+    roundHistory: [],
     done: false,
   };
 }
@@ -80,28 +92,45 @@ export function matchScore(state: MatchState): [number, number] {
 
 export function matchLegalActionMask(state: MatchState): boolean[] {
   const mask = legalActionMask(state.round);
-  return state.done ? mask.map(() => false) : mask;
+  // No moves while the match is over or a finished round is being shown.
+  return state.done || state.roundComplete ? mask.map(() => false) : mask;
+}
+
+/** Score of the round currently on the board, by player. */
+export function roundScore(state: MatchState): [number, number] {
+  return boardScore(state.round);
 }
 
 /**
- * Play one ply. Rolls into the next round when the deck runs out.
- *
- * Rounds one and two pay nothing -- they only bank into `carry`. Only the sum
- * decides the match.
+ * Play one ply. When the deck runs out this holds on the finished board
+ * (`roundComplete`) rather than rolling straight into the next round, so the
+ * client can show the round's scores; `matchAdvanceRound` continues. The last
+ * round sets `done` instead. Rounds one and two only bank into `carry` -- the
+ * summed total decides the match.
  */
 export function matchStep(state: MatchState, action: number): MatchState {
   const played = step(state.round, action);
-  if (!played.done || state.done) {
+  if (!played.done || state.done || state.roundComplete) {
     return { ...state, round: played };
   }
 
   const board = boardScore(played);
-  const banked: [number, number] = [state.carry[0] + board[0], state.carry[1] + board[1]];
-
   if (state.roundIdx >= state.totalRounds - 1) {
-    return { ...state, round: played, done: true };
+    return {
+      ...state,
+      round: played,
+      roundHistory: [...state.roundHistory, board],
+      done: true,
+    };
   }
+  return { ...state, round: played, roundComplete: true };
+}
 
+/** Bank the finished round and deal the next one. No-op unless roundComplete. */
+export function matchAdvanceRound(state: MatchState): MatchState {
+  if (!state.roundComplete) return state;
+  const board = boardScore(state.round);
+  const banked: [number, number] = [state.carry[0] + board[0], state.carry[1] + board[1]];
   const roundIdx = state.roundIdx + 1;
   return {
     ...state,
@@ -111,6 +140,7 @@ export function matchStep(state: MatchState, action: number): MatchState {
     ),
     roundIdx,
     carry: banked,
-    done: false,
+    roundHistory: [...state.roundHistory, board],
+    roundComplete: false,
   };
 }
