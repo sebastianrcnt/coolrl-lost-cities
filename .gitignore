@@ -42,3 +42,6 @@ web/public/models/*.json
 !web/public/models/jax-ppo.json
 !web/public/models/borealis.onnx
 !web/public/models/borealis.json
+
+# Three.js Quinjet demo
+demos/quinjet/node_modules/

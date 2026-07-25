@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+    <title>퀸젯 · Quinjet VTOL</title>
+    <style>
+      :root {
+        --panel: rgba(10, 16, 22, 0.82);
+        --edge: rgba(120, 200, 255, 0.28);
+        --accent: #63d6ff;
+        --green: #4dff9b;
+        --amber: #ffb43c;
+        --text: #cfe3f0;
+      }
+      * { box-sizing: border-box; }
+      html, body { margin: 0; height: 100%; overflow: hidden; background: #05080c; }
+      body {
+        font-family: "Helvetica Neue", -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+        color: var(--text);
+      }
+      canvas { display: block; }
+
+      #ui {
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+        display: flex;
+        justify-content: space-between;
+        padding: 16px;
+        gap: 16px;
+      }
+      .panel {
+        pointer-events: auto;
+        background: var(--panel);
+        border: 1px solid var(--edge);
+        border-radius: 10px;
+        padding: 14px 16px;
+        backdrop-filter: blur(9px);
+        box-shadow: 0 10px 40px rgba(0, 0, 0, 0.55);
+        width: 268px;
+        max-height: calc(100vh - 32px);
+        overflow-y: auto;
+      }
+      h1 {
+        font-size: 15px;
+        letter-spacing: 0.16em;
+        margin: 0 0 2px;
+        color: #fff;
+        text-transform: uppercase;
+      }
+      .sub { font-size: 11px; color: #7f9bb0; margin-bottom: 14px; letter-spacing: 0.05em; }
+      h2 {
+        font-size: 10px;
+        letter-spacing: 0.22em;
+        color: var(--accent);
+        margin: 16px 0 8px;
+        text-transform: uppercase;
+        border-bottom: 1px solid rgba(99, 214, 255, 0.18);
+        padding-bottom: 5px;
+      }
+      h2:first-of-type { margin-top: 0; }
+      .row { display: flex; flex-wrap: wrap; gap: 6px; }
+      button {
+        flex: 1 1 auto;
+        min-width: 72px;
+        font: inherit;
+        font-size: 12px;
+        padding: 7px 8px;
+        color: var(--text);
+        background: rgba(255, 255, 255, 0.05);
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        border-radius: 6px;
+        cursor: pointer;
+        transition: background 0.15s, border-color 0.15s, color 0.15s;
+      }
+      button:hover { background: rgba(99, 214, 255, 0.16); border-color: var(--accent); }
+      button.active { background: rgba(99, 214, 255, 0.24); border-color: var(--accent); color: #fff; }
+      button.warn.active { background: rgba(255, 180, 60, 0.25); border-color: var(--amber); }
+      label.slider { display: block; font-size: 11px; color: #9fb8c9; margin: 10px 0 3px; }
+      input[type="range"] { width: 100%; accent-color: var(--accent); }
+      kbd {
+        background: rgba(255, 255, 255, 0.1);
+        border: 1px solid rgba(255, 255, 255, 0.2);
+        border-radius: 4px;
+        padding: 0 5px;
+        font-size: 10px;
+      }
+      .keys { font-size: 11px; line-height: 1.9; color: #8fa9bd; }
+
+      #telemetry { width: 232px; }
+      .tele-row {
+        display: flex;
+        justify-content: space-between;
+        font-family: "SFMono-Regular", "Courier New", monospace;
+        font-size: 12px;
+        padding: 3px 0;
+        border-bottom: 1px dashed rgba(255, 255, 255, 0.07);
+      }
+      .tele-row span:last-child { color: var(--green); }
+      .tele-row.warn span:last-child { color: var(--amber); }
+      #modeBadge {
+        display: block;
+        text-align: center;
+        font-size: 15px;
+        letter-spacing: 0.2em;
+        padding: 8px;
+        border-radius: 6px;
+        margin-bottom: 10px;
+        background: rgba(77, 255, 155, 0.14);
+        border: 1px solid rgba(77, 255, 155, 0.4);
+        color: var(--green);
+      }
+      #modeBadge.transition {
+        background: rgba(255, 180, 60, 0.16);
+        border-color: rgba(255, 180, 60, 0.5);
+        color: var(--amber);
+        animation: pulse 0.9s infinite alternate;
+      }
+      @keyframes pulse { to { opacity: 0.55; } }
+
+      #loading {
+        position: fixed;
+        inset: 0;
+        display: grid;
+        place-content: center;
+        background: #05080c;
+        color: var(--accent);
+        font-size: 13px;
+        letter-spacing: 0.3em;
+        z-index: 10;
+        transition: opacity 0.6s;
+      }
+      @media (max-width: 900px) {
+        #ui { flex-direction: column; align-items: stretch; }
+        .panel, #telemetry { width: auto; }
+        #telemetry { order: -1; }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="loading">QUINJET SYSTEMS BOOTING…</div>
+    <div id="ui">
+      <div class="panel" id="controls">
+        <h1>Quinjet · 퀸젯</h1>
+        <div class="sub">틸트로터 VTOL 수송기 · Three.js 실시간 모델</div>
+
+        <h2>비행 모드</h2>
+        <div class="row" id="modes">
+          <button data-mode="PARKED">주기 / 착륙</button>
+          <button data-mode="HOVER">호버</button>
+          <button data-mode="CRUISE">순항</button>
+        </div>
+        <div class="row" style="margin-top:6px">
+          <button id="btnVtol" class="warn">VTOL 전환</button>
+          <button id="btnDemo">자동 시퀀스</button>
+        </div>
+
+        <h2>기체 시스템</h2>
+        <div class="row">
+          <button id="btnGear">랜딩기어</button>
+          <button id="btnRamp">후방 램프</button>
+          <button id="btnCloak">스텔스</button>
+          <button id="btnNight">야간</button>
+        </div>
+
+        <label class="slider">나셀 틸트 (수동) <b id="tiltVal">90°</b></label>
+        <input id="tilt" type="range" min="0" max="100" value="100" />
+        <label class="slider">스로틀 <b id="thrVal">10%</b></label>
+        <input id="throttle" type="range" min="0" max="100" value="10" />
+
+        <h2>카메라</h2>
+        <div class="row" id="cams"></div>
+
+        <h2>단축키</h2>
+        <div class="keys">
+          <kbd>V</kbd> VTOL 전환 · <kbd>G</kbd> 기어 · <kbd>R</kbd> 램프<br />
+          <kbd>C</kbd> 스텔스 · <kbd>N</kbd> 야간 · <kbd>P</kbd> 자동 시퀀스<br />
+          <kbd>1</kbd>–<kbd>6</kbd> 카메라 · 조종석에서 드래그로 시선 이동
+        </div>
+      </div>
+
+      <div class="panel" id="telemetry">
+        <span id="modeBadge">PARKED</span>
+        <div class="tele-row"><span>NACELLE TILT</span><span id="tTilt">90°</span></div>
+        <div class="tele-row"><span>AIRSPEED</span><span id="tSpeed">0 kt</span></div>
+        <div class="tele-row"><span>ALTITUDE</span><span id="tAlt">0 ft</span></div>
+        <div class="tele-row"><span>HEADING</span><span id="tHdg">042</span></div>
+        <div class="tele-row"><span>THROTTLE</span><span id="tThr">10%</span></div>
+        <div class="tele-row"><span>GEAR</span><span id="tGear">DOWN</span></div>
+        <div class="tele-row"><span>RAMP</span><span id="tRamp">CLOSED</span></div>
+        <div class="tele-row"><span>STEALTH</span><span id="tCloak">OFF</span></div>
+        <div class="tele-row"><span>ARC REACTOR</span><span id="tArc">0.72 GW</span></div>
+        <div class="tele-row"><span>FPS</span><span id="tFps">–</span></div>
+      </div>
+    </div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
