@@ -1,0 +1,100 @@
+"""Evaluate two match policies on identical deals from both seats."""
+
+from __future__ import annotations
+
+import math
+
+import jax
+import jax.numpy as jnp
+import numpy as np
+
+from lost_cities_jax.match import (
+    N_ROUNDS,
+    MatchState,
+    match_legal_action_mask,
+    match_reset_from,
+    match_score,
+    match_step,
+)
+from lost_cities_jax.match_obs import match_critic_observation, match_observation
+from lost_cities_jax.match_ppo import MatchActorCritic
+from lost_cities_jax.ppo import JaxPPOConfig, mask_logits
+from lost_cities_jax.types import MAX_STEPS, N_CARDS
+
+MATCH_SCAN_STEPS = N_ROUNDS * MAX_STEPS
+
+
+def match_bank(seed: int, matches: int) -> tuple[jnp.ndarray, jnp.ndarray]:
+    """Deterministic deals and coin flips, so runs are comparable."""
+    rng = np.random.default_rng(seed)
+    decks = np.stack(
+        [np.stack([rng.permutation(N_CARDS) for _ in range(N_ROUNDS)]) for _ in range(matches)]
+    )
+    coins = rng.integers(0, 2, size=(matches, N_ROUNDS))
+    return jnp.asarray(decks, dtype=jnp.int8), jnp.asarray(coins, dtype=jnp.int8)
+
+
+def _wilson(wins: float, games: float) -> tuple[float, float]:
+    if games == 0:
+        return 0.0, 0.0
+    z = 1.96
+    p = wins / games
+    denom = 1 + z * z / games
+    centre = p + z * z / (2 * games)
+    margin = z * math.sqrt(p * (1 - p) / games + z * z / (4 * games * games))
+    return (centre - margin) / denom, (centre + margin) / denom
+
+
+def head_to_head(
+    cfg: JaxPPOConfig, params_a, params_b, *, matches: int = 4096, seed: int = 20260717
+) -> dict:
+    """Duplicate matches between two policies: same deals, same coins, both seats.
+
+    Every deal is played twice with the seats swapped, so deal luck cancels and
+    what is left is the difference between the two policies.
+    """
+
+    decks, coins = match_bank(seed, matches)
+    model = MatchActorCritic(cfg.network.hidden_size, cfg.network.num_layers)
+
+    @jax.jit
+    def run(env: MatchState, a_seat: jax.Array):
+        def body(carry, _):
+            env, _unused = carry
+            to_move = env.round.to_move.astype(jnp.int32)
+            obs = jax.vmap(match_observation)(env, to_move)
+            critic = jax.vmap(match_critic_observation)(env, to_move)
+            mask = jax.vmap(match_legal_action_mask)(env)
+
+            logits_a, _ = model.apply(params_a, obs, critic)
+            logits_b, _ = model.apply(params_b, obs, critic)
+            act_a = jnp.argmax(mask_logits(logits_a, mask), axis=-1).astype(jnp.int32)
+            act_b = jnp.argmax(mask_logits(logits_b, mask), axis=-1).astype(jnp.int32)
+
+            action = jnp.where(to_move == a_seat, act_a, act_b)
+            env, _, _ = jax.vmap(match_step, in_axes=(0, 0))(env, action)
+            return (env, _unused), None
+
+        (env, _), _ = jax.lax.scan(body, (env, jnp.int32(0)), xs=None, length=MATCH_SCAN_STEPS)
+        return env
+
+    leads = []
+    for seat in (0, 1):
+        env = jax.vmap(match_reset_from)(decks, coins)
+        final = run(env, jnp.full((matches,), seat, dtype=jnp.int32))
+        totals = np.asarray(jax.vmap(match_score)(final))
+        leads.append(totals[:, seat] - totals[:, 1 - seat])
+
+    lead = np.concatenate(leads)
+    games = float(lead.size)
+    wins = float((lead > 0).sum())
+    ties = float((lead == 0).sum())
+    low, high = _wilson(wins, games)
+    return {
+        "matches": games,
+        "a_win_rate": wins / games,
+        "wilson_low": low,
+        "wilson_high": high,
+        "ties": ties,
+        "a_mean_lead": float(lead.mean()),
+    }

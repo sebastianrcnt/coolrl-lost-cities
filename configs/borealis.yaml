@@ -1,0 +1,26 @@
+run:
+  experiment_name: borealis
+  seed: 20260715
+  total_updates: 1000  # Self-play baseline: 131,072,000 actions
+  log_every: 10
+  checkpoint_every: 50
+  artifact_root: runs
+network:
+  hidden_size: 512
+  num_layers: 3
+
+ppo:
+  batch_games: 512
+  rollout_steps: 256
+  gamma: 1.0
+  gae_lambda: 0.97 # a match is ~3x a round; 0.95 reaches too little of it
+  clip_epsilon: 0.2
+  entropy_coef: 0.01
+  value_coef: 0.5
+  max_grad_norm: 0.5
+  learning_rate: 0.0003
+  epochs: 4
+  minibatches: 32
+
+reward:
+  terminal_scale: 50.0

@@ -1,0 +1,35 @@
+[project]
+name = "coolrl-lost-cities"
+version = "0.1.0"
+description = "JAX PPO training and browser play for Lost Cities"
+readme = "README.md"
+authors = [
+    { name = "정시원", email = "sebastianrcnt@gmail.com" }
+]
+requires-python = ">=3.11"
+dependencies = [
+    "numpy>=1.26.0",
+    "PyYAML>=6.0",
+    "jax>=0.10.2",
+    "flax>=0.12.7",
+    "optax>=0.2.8",
+    "orbax-checkpoint>=0.12.1",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.0.3",
+    "ruff>=0.8.0",
+]
+
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["lost_cities_jax*"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"

@@ -1,0 +1,16 @@
+.venv
+.compute.lock
+/runs/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.coverage
+/build/
+/dist/
+web/node_modules/
+web/dist/
+web/*.tsbuildinfo
+.env
+.env.*

@@ -1,0 +1,44 @@
+"""Train Borealis or compare two checkpoints on paired deals."""
+
+import argparse
+import json
+from pathlib import Path
+
+import jax
+
+from lost_cities_jax.match_eval import head_to_head
+from lost_cities_jax.match_ppo import create_match_train_state, match_train
+from lost_cities_jax.ppo import load_config, restore_checkpoint
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--config", type=Path, default=Path("configs/borealis.yaml"))
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--smoke", action="store_true")
+    mode.add_argument("--resume", type=Path)
+    mode.add_argument("--eval", type=Path, nargs=2, metavar=("A", "B"))
+    parser.add_argument("--matches", type=int, default=1024, help="deal sets per seat")
+    args = parser.parse_args()
+    cfg = load_config(args.config)
+    if args.smoke:
+        jax.config.update("jax_platforms", "cpu")
+        cfg.run.artifact_root = "runs/tmp"
+        cfg.run.total_updates = 1
+        cfg.ppo.batch_games = 4
+        cfg.ppo.rollout_steps = 32
+        cfg.ppo.minibatches = 2
+        cfg.ppo.epochs = 1
+    if args.eval:
+        if args.matches < 1:
+            parser.error("--matches must be positive")
+        template = create_match_train_state(cfg, jax.random.PRNGKey(0))
+        a, b = (restore_checkpoint(path, template).params for path in args.eval)
+        print(json.dumps(head_to_head(cfg, a, b, matches=args.matches), indent=2))
+        return
+    run = match_train(cfg, resume=args.resume)
+    print(f"Checkpoint: {run / 'latest'}")
+
+
+if __name__ == "__main__":
+    main()
