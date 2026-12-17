@@ -6,6 +6,7 @@
 - [추가 학습](results/2026-12-17-self-play.md) · 이전 모델과의 맞대결
 - [행동 통계](results/2026-12-17-behavior.md) · 학습 과정에서 나타난 행동과 설정 비교
 - [상대별 결과](results/2026-12-17-opponents.md) · 승률과 점수, 게임 지연을 함께 본 이유
+- [Expert와의 대전](results/2026-12-18-expert.md) · 원정 세 개에 집중하는 봇과의 비교
 - [공격자 실험](results/2026-12-17-attackers.md) · 특정 상대에게만 연습한 AI의 대전 기록
 - [실행 가이드](run.md) · 학습과 평가 재현 방법
 

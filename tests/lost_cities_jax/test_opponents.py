@@ -3,8 +3,38 @@ import jax.numpy as jnp
 import numpy as np
 import pytest
 
+from lost_cities_jax.engine import reset_from_order
+from lost_cities_jax.expert import expert_action
 from lost_cities_jax.match import match_legal_action_mask
-from lost_cities_jax.opponents import bot_action, break_stall, paired_bank, paired_estimate
+from lost_cities_jax.opponents import (
+    BOTS,
+    bot_action,
+    break_stall,
+    opponent_actions,
+    paired_bank,
+    paired_estimate,
+)
+
+
+def test_expert_matches_original_openings():
+    env, _ = paired_bank(901, 128)
+    boards = jax.tree.map(lambda a: a[:16], env)
+    masks = jax.vmap(match_legal_action_mask)(boards)
+    moves = opponent_actions(boards.round, masks, BOTS.index("expert"))
+    # Original heuristic_expert_action from the July JAX implementation.
+    np.testing.assert_array_equal(
+        moves, [78, 12, 36, 54, 66, 0, 48, 6, 48, 30, 48, 72, 18, 0, 12, 60]
+    )
+    assert masks[jnp.arange(16), moves].all()
+
+
+def test_expert_cannot_see_hidden_cards():
+    decks = jax.vmap(lambda k: jax.random.permutation(k, 60))(
+        jax.random.split(jax.random.PRNGKey(912), 32)
+    )
+    other = decks.at[:, 8:].set(decks[:, 8:][:, ::-1])
+    choose = jax.vmap(lambda deck: expert_action(reset_from_order(deck)))
+    np.testing.assert_array_equal(choose(decks), choose(other))
 
 
 def test_bot_placement_before_draw():

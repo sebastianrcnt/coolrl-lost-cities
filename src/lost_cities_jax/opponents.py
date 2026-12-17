@@ -5,6 +5,7 @@ import jax.numpy as jnp
 import numpy as np
 
 from lost_cities_jax.engine import expedition_scores
+from lost_cities_jax.expert import expert_action
 from lost_cities_jax.match import (
     match_legal_action_mask,
     match_reset_from,
@@ -16,8 +17,20 @@ from lost_cities_jax.match_obs import match_observation
 from lost_cities_jax.ppo import mask_logits
 from lost_cities_jax.types import DISCARD, HAND_SIZE, N_CARDS, N_DRAW_SOURCES, N_PLACE_TYPES, PLAY
 
-BOTS = ("discard", "racer", "staller")
-FIELDS = ("length", "forced", "opened", "negative", "turns", "plays", "deck", "points", "rival")
+DEFAULT_BOTS = ("discard", "racer", "staller")
+BOTS = (*DEFAULT_BOTS, "expert")
+FIELDS = (
+    "length",
+    "forced",
+    "opened",
+    "negative",
+    "turns",
+    "plays",
+    "deck",
+    "points",
+    "rival",
+    "rival_opened",
+)
 
 
 def bot_action(mask, bot):
@@ -29,6 +42,13 @@ def bot_action(mask, bot):
     piles = options.reshape(-1, N_DRAW_SOURCES)[placement, 1:]
     source = jnp.where((bot == 2) & piles.any(), 1 + jnp.argmax(piles), 0)
     return placement * N_DRAW_SOURCES + source
+
+
+def opponent_actions(boards, masks, bot):
+    """Dispatch once per batch. Expert also needs the visible game state."""
+    if BOTS[bot] == "expert":
+        return jax.vmap(expert_action)(boards)
+    return jax.vmap(bot_action, (0, None))(masks, bot)
 
 
 def actor_weights(params):
@@ -52,7 +72,7 @@ def break_stall(action, idle, threshold):
     return jnp.where(idle >= threshold, action - action % N_DRAW_SOURCES, action)
 
 
-@jax.jit
+@jax.jit(static_argnames=("bot",))
 def evaluate(net, initial, seats, bot, key=None, threshold=None):
     n = len(seats)
     idx = jnp.arange(n)
@@ -71,7 +91,7 @@ def evaluate(net, initial, seats, bot, key=None, threshold=None):
         )
         if threshold is not None:
             choice = break_stall(choice, idle, threshold)
-        act = jnp.where(own, choice, jax.vmap(bot_action, (0, None))(mask, bot))
+        act = jnp.where(own, choice, opponent_actions(env.round, mask, bot))
         after, _, _, board = jax.vmap(match_step_with_round)(env, act)
         ended = active & board.done
         counts += jnp.stack(
@@ -92,6 +112,7 @@ def evaluate(net, initial, seats, bot, key=None, threshold=None):
                 *counts.T,
                 scores[idx, seats].sum(1),
                 scores[idx, 1 - seats].sum(1),
+                (board.col_len[idx, 1 - seats] > 0).sum(1),
             ],
             1,
         ).astype(jnp.int32)
@@ -134,6 +155,9 @@ def summarize(history, lead):
         win=float((lead > 0).mean()),
         draw=int((lead == 0).sum()),
         no_open=int((data["opened"] == 0).sum()),
+        opened=float(data["opened"].mean()),
+        rival_opened=float(data["rival_opened"].mean()),
+        rival_five=float((data["rival_opened"] == 5).mean()),
         five=float((data["opened"] == 5).mean()),
         negative=float(data["negative"].mean()),
         forced=int(data["forced"].sum()),

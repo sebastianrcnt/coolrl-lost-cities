@@ -10,6 +10,7 @@ import numpy as np
 from lost_cities_jax.match_ppo import create_match_train_state
 from lost_cities_jax.opponents import (
     BOTS,
+    DEFAULT_BOTS,
     FIELDS,
     actor_weights,
     evaluate,
@@ -28,6 +29,7 @@ def main():
     p.add_argument("--base", type=Path, required=True)
     p.add_argument("--continuation", type=Path, required=True)
     p.add_argument("--early", type=Path)
+    p.add_argument("--bot", choices=BOTS, help="Only evaluate this bot (default: original three)")
     p.add_argument("--break-after", type=int)
     args = p.parse_args()
     args.out.mkdir(parents=True, exist_ok=False)
@@ -54,13 +56,16 @@ def main():
             modes = [f"deck{args.break_after}"]
         for mode in modes:
             key = jax.random.PRNGKey(20261226) if mode == "sample" else None
-            for i, name in enumerate(BOTS):
+            for name in (args.bot,) if args.bot else DEFAULT_BOTS:
+                i = BOTS.index(name)
                 label = f"{u}_{mode}_{name}"
                 h, x, done = jax.device_get(evaluate(net, env, seats, i, key, args.break_after))
                 assert done
                 stats = summarize(h, x)
                 if i == 0:
-                    assert stats["rival"] == 0 and np.all(h[:, :, -1] == 0)
+                    assert stats["rival_opened"] == 0 and np.all(
+                        h[:, :, FIELDS.index("rival")] == 0
+                    )
                 if u == 1000:
                     refs[mode, i] = x
                 if u == 2000:

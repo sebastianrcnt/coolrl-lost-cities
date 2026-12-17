@@ -134,6 +134,13 @@ JAX_PLATFORMS=cpu uv run python scripts/replay_limits.py "$continuation/update20
   --bot staller --seed 20261224 --matches 128 --examples 2
 ```
 
+기본 평가는 기존 세 봇을 사용한다. 원정 세 개에 집중하되 개수에 상한을 두지 않는
+[Expert](../src/lost_cities_jax/expert.py)만 상대하려면 위 함수로 다음 명령을 실행한다.
+
+```bash
+evaluate_opponents --bot expert --out runs/robust/expert
+```
+
 results.json에는 평균과 95% 구간의 반너비가 들어 있다. 각 npz 파일의 history는 경기별 세 라운드 기록이고,
 fields는 각 열의 이름이다. lead는 AI의 경기 총점에서 상대의 총점을 뺀 값이다.
 앞 절반과 뒤 절반의 같은 위치에 있는 경기가 자리를 바꾼 한 쌍이다.

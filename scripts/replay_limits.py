@@ -11,8 +11,8 @@ from lost_cities_jax.engine import current_hand_sorted
 from lost_cities_jax.match import match_legal_action_mask, match_reset_from, match_step_with_round
 from lost_cities_jax.match_eval import MATCH_SCAN_STEPS, match_bank
 from lost_cities_jax.match_obs import match_critic_observation, match_observation
-from lost_cities_jax.opponents import BOTS, bot_action
 from lost_cities_jax.match_ppo import create_match_train_state
+from lost_cities_jax.opponents import BOTS, opponent_actions
 from lost_cities_jax.ppo import load_config, mask_logits, restore_checkpoint
 from lost_cities_jax.types import (
     CARDS_PER_COLOR,
@@ -61,7 +61,7 @@ def main():
         mask = jax.vmap(match_legal_action_mask)(env)
         a = mask_logits(logits, mask).argmax(-1)
         if args.bot:
-            other = jax.vmap(bot_action, (0, None))(mask, BOTS.index(args.bot))
+            other = opponent_actions(env.round, mask, BOTS.index(args.bot))
             a = jnp.where(who == args.seat, a, other)
         new, _, _, board = jax.vmap(match_step_with_round)(env, a)
         card = jax.vmap(current_hand_sorted)(env.round)[
