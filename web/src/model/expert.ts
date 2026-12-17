@@ -1,12 +1,12 @@
 /** Browser implementation of lost_cities_jax.expert.expert_action. */
 import { cardColor, cardRank, isHandshake } from "../game/cards";
-import { boardScore, currentHandSorted, decodeAction, legalActionMask } from "../game/engine";
+import { boardScore, currentHandSorted, decodeAction, encodeAction, legalActionMask } from "../game/engine";
 import {
   DECK_DRAWS, DRAW_DECK, INITIAL_DEAL, LOC_DISCARD, LOC_P0_BOARD, LOC_P0_HAND,
   N_CARDS, N_COLORS, PLAY, type GameState,
 } from "../game/types";
 
-export function expertAction(s: GameState): number {
+export function expertAction(s: GameState, lowestFirst = false): number {
   const me = s.toMove;
   const other = 1 - me;
   const hand = currentHandSorted(s);
@@ -79,7 +79,8 @@ export function expertAction(s: GameState): number {
 
   let best = -1;
   let highest = -Infinity;
-  legalActionMask(s).forEach((valid, action) => {
+  const mask = legalActionMask(s);
+  mask.forEach((valid, action) => {
     if (!valid) return;
     const { handSlot, placeType, drawSource } = decodeAction(action);
     const place = placements[handSlot];
@@ -91,5 +92,18 @@ export function expertAction(s: GameState): number {
     }
   });
   if (best < 0) throw new Error("No legal Expert action");
+  if (lowestFirst) {
+    const { handSlot, placeType, drawSource } = decodeAction(best);
+    const chosen = hand[handSlot];
+    if (placeType === PLAY && !isHandshake(chosen)) {
+      // Sorted by color and rank. Keep the original expedition and draw source.
+      for (let i = 0; i < handSlot; i++) {
+        const action = encodeAction(i, PLAY, drawSource);
+        if (cardColor(hand[i]) === cardColor(chosen) && !isHandshake(hand[i]) && mask[action]) {
+          return action;
+        }
+      }
+    }
+  }
   return best;
 }

@@ -1,0 +1,15 @@
+{
+  "format": "coolrl-lost-cities-match-onnx-v1",
+  "codename": "ppo2000",
+  "model_file": "ppo2000.onnx",
+  "model_size_bytes": 3327042,
+  "model_sha256": "4b38f486daede5ae9572c6d1402d15fc91879319ffaa49bdcb80f0f7c5f7c482",
+  "source_checkpoint": "runs/curve/2026-12-17_214253_continuation/update2000",
+  "source_config": "borealis.yaml",
+  "observation_size": 501,
+  "action_size": 96,
+  "hidden_size": 512,
+  "num_layers": 3,
+  "dtype": "float32",
+  "validation_max_abs_error": 0.0001220703125
+}

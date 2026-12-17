@@ -745,6 +745,11 @@ button.card:disabled { cursor: default; }
   gap: 6px;
 }
 
+.menu-modes[aria-label="대전 상대"] {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+
 .menu-modes button {
   flex: 1;
   font-size: 10px;

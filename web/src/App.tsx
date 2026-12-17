@@ -29,13 +29,18 @@ import { useCardMotion } from "./ui/useCardMotion";
 /** One deal, or the classic three-round match decided on the summed total. */
 export type Mode = 1 | 3;
 
-const expert = new URLSearchParams(window.location.search).get("bot") === "expert";
-const MODE_KEY = expert ? "lost-cities.expert.mode" : "lost-cities.mode";
-const SAVE_KEY = expert ? "lost-cities.expert.game.v2" : SAVED_GAME_KEY;
+const opponents = { expert: "Expert v1", expert2: "Expert v2", ppo: "Borealis", ppo2000: "PPO 2000" };
+type Bot = keyof typeof opponents;
+const requestedBot = new URLSearchParams(window.location.search).get("bot");
+const bot: Bot = requestedBot && Object.hasOwn(opponents, requestedBot) ? requestedBot as Bot : "ppo";
+const expert = bot === "expert" || bot === "expert2";
+const modelName = opponents[bot].toUpperCase();
+const MODE_KEY = bot === "ppo" ? "lost-cities.mode" : `lost-cities.${bot}.mode`;
+const SAVE_KEY = bot === "ppo" ? SAVED_GAME_KEY : `lost-cities.${bot}.game.v2`;
 type Opponent = { action: (match: MatchState, seed: string) => number | Promise<number> };
-const expertBot: Opponent = { action: match => expertAction(match.round) };
+const expertBot: Opponent = { action: match => expertAction(match.round, bot === "expert2") };
 
-function switchOpponent(bot: "expert" | "ppo") {
+function switchOpponent(bot: Bot) {
   const url = new URL(window.location.href);
   url.searchParams.set("bot", bot);
   url.searchParams.delete("seed");
@@ -138,7 +143,7 @@ function App() {
   const [seedDraft, setSeedDraft] = useState("");
   const [resultOpen, setResultOpen] = useState(initial.resultOpen);
   const [policy, setPolicy] = useState<Opponent | null>(expert ? expertBot : null);
-  const [modelMessage, setModelMessage] = useState(expert ? "EXPERT" : "BOREALIS 불러오는 중");
+  const [modelMessage, setModelMessage] = useState(expert ? modelName : `${modelName} 불러오는 중`);
   const [thinking, setThinking] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [viewportWidth, setViewportWidth] = useState(() => window.innerWidth);
@@ -199,10 +204,10 @@ function App() {
   useEffect(() => {
     if (expert) return;
     let cancelled = false;
-    import("./model/policy").then(module => module.loadPolicy()).then((loaded) => {
+    import("./model/policy").then(module => module.loadPolicy(bot === "ppo2000" ? "ppo2000" : "borealis")).then((loaded) => {
       if (cancelled) return;
       setPolicy(loaded);
-      setModelMessage("BOREALIS");
+      setModelMessage(modelName);
     }).catch((error) => {
       console.error("Borealis failed to load", error);
       if (!cancelled) setModelMessage("모델 로드 실패 · 새로고침해 주세요");
@@ -388,10 +393,12 @@ function App() {
           <div className="menu-popover">
             <div className="opponent-label">대전 상대</div>
             <div className="menu-modes" role="group" aria-label="대전 상대">
-              <button className={expert ? "is-active" : ""} aria-pressed={expert}
-                onClick={() => expert ? setMenuOpen(false) : switchOpponent("expert")}>Expert</button>
-              <button className={!expert ? "is-active" : ""} aria-pressed={!expert}
-                onClick={() => !expert ? setMenuOpen(false) : switchOpponent("ppo")}>PPO</button>
+              {(Object.keys(opponents) as Bot[]).map(id => (
+                <button key={id} className={bot === id ? "is-active" : ""} aria-pressed={bot === id}
+                  onClick={() => bot === id ? setMenuOpen(false) : switchOpponent(id)}>
+                  {opponents[id]}
+                </button>
+              ))}
             </div>
             <button onClick={() => restart()}>새 게임</button>
             <button onClick={() => restart(seed)}>같은 시드로 다시</button>
