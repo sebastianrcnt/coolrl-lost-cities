@@ -1,0 +1,17 @@
+{
+  "validation_positions": 128,
+  "validation_max_probability_error": 1.6689300537109375e-06,
+  "format": "coolrl-lost-cities-match-onnx-v1",
+  "codename": "ppo500",
+  "model_file": "ppo500.onnx",
+  "model_size_bytes": 3327041,
+  "model_sha256": "e1fa63b7e122c75acf56725dece077884a9fcb3c5429542312d65c4843d50cb9",
+  "source_checkpoint": "runs/tmp/full/update500",
+  "source_config": "borealis.yaml",
+  "observation_size": 501,
+  "action_size": 96,
+  "hidden_size": 512,
+  "num_layers": 3,
+  "dtype": "float32",
+  "validation_max_abs_error": 1.71661376953125e-05
+}

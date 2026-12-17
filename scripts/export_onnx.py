@@ -38,7 +38,9 @@ def build_argparser() -> argparse.ArgumentParser:
     return parser
 
 
-def export_model(checkpoint: Path, config: Path, output: Path, codename: str) -> None:
+def export_model(
+    checkpoint: Path, config: Path, output: Path, codename: str, *, positions=None
+) -> None:
     try:
         import onnx
         from onnx import TensorProto, helper, numpy_helper
@@ -91,8 +93,12 @@ def export_model(checkpoint: Path, config: Path, output: Path, codename: str) ->
 
     # The exported graph has to agree with the trained one, not merely load.
     rng = np.random.default_rng(20260715)
-    sample = rng.normal(size=(8, MATCH_OBS_DIM)).astype(np.float32)
-    critic_stub = jnp.zeros((8, MATCH_CRITIC_OBS_DIM), dtype=jnp.float32)
+    sample = (
+        rng.normal(size=(8, MATCH_OBS_DIM)).astype(np.float32)
+        if positions is None
+        else positions[0]
+    )
+    critic_stub = jnp.zeros((len(sample), MATCH_CRITIC_OBS_DIM), dtype=jnp.float32)
     flax_model = MatchActorCritic(cfg.network.hidden_size, cfg.network.num_layers)
     expected, _ = flax_model.apply(params, jnp.asarray(sample), critic_stub)
     actual = ReferenceEvaluator(model).run(None, {"obs": sample})[0]
@@ -101,10 +107,22 @@ def export_model(checkpoint: Path, config: Path, output: Path, codename: str) ->
         np.argmax(actual, axis=1), np.argmax(np.asarray(expected), axis=1)
     )
 
+    extra = {}
+    if positions is not None:
+        mask = positions[1]
+        before = np.asarray(jax.nn.softmax(jnp.where(mask, expected, -jnp.inf)))
+        after = np.asarray(jax.nn.softmax(jnp.where(mask, actual, -jnp.inf)))
+        np.testing.assert_allclose(after, before, rtol=0, atol=2e-5)
+        extra = dict(
+            validation_positions=len(sample),
+            validation_max_probability_error=float(np.max(np.abs(after - before))),
+        )
+
     output.parent.mkdir(parents=True, exist_ok=True)
     onnx.save(model, output)
     model_bytes = output.read_bytes()
     manifest = {
+        **extra,
         "format": "coolrl-lost-cities-match-onnx-v1",
         "codename": codename,
         "model_file": output.name,

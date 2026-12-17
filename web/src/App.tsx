@@ -23,6 +23,7 @@ import {
 import { matchFromSeed, normalizeSeed, randomSeed } from "./game/random";
 import { parseSavedGame, SAVED_GAME_KEY, type SavedGame } from "./game/persistence";
 import { DRAW_DECK, N_CARDS, PLAY, type PlaceType } from "./game/types";
+import { opponentGroups, selectedOpponent } from "./model/catalog";
 import { expertV3Action } from "./model/expertV3";
 import { expertAction } from "./model/expert";
 import { useCardMotion } from "./ui/useCardMotion";
@@ -30,12 +31,10 @@ import { useCardMotion } from "./ui/useCardMotion";
 /** One deal, or the classic three-round match decided on the summed total. */
 export type Mode = 1 | 3;
 
-const opponents = { expert: "Expert v1", expert2: "Expert v2", expert3: "Expert v3", ppo: "Borealis", ppo2000: "PPO 2000" };
-type Bot = keyof typeof opponents;
-const requestedBot = new URLSearchParams(window.location.search).get("bot");
-const bot: Bot = requestedBot && Object.hasOwn(opponents, requestedBot) ? requestedBot as Bot : "ppo";
-const expert = bot.startsWith("expert");
-const modelName = opponents[bot].toUpperCase();
+const opponent = selectedOpponent(new URLSearchParams(window.location.search).get("bot"));
+const bot = opponent.id;
+const expert = !opponent.url;
+const modelName = opponent.name.toUpperCase();
 const MODE_KEY = bot === "ppo" ? "lost-cities.mode" : `lost-cities.${bot}.mode`;
 const SAVE_KEY = bot === "ppo" ? SAVED_GAME_KEY : `lost-cities.${bot}.game.v2`;
 type Opponent = { action: (match: MatchState, seed: string) => number | Promise<number> };
@@ -43,7 +42,7 @@ const expertBot: Opponent = {
   action: match => bot === "expert3" ? expertV3Action(match.round) : expertAction(match.round, bot === "expert2"),
 };
 
-function switchOpponent(bot: Bot) {
+function switchOpponent(bot: string) {
   const url = new URL(window.location.href);
   url.searchParams.set("bot", bot);
   url.searchParams.delete("seed");
@@ -205,14 +204,15 @@ function App() {
   );
 
   useEffect(() => {
-    if (expert) return;
+    const url = opponent.url;
+    if (!url) return;
     let cancelled = false;
-    import("./model/policy").then(module => module.loadPolicy(bot === "ppo2000" ? "ppo2000" : "borealis")).then((loaded) => {
+    import("./model/policy").then(module => module.loadPolicy(url)).then((loaded) => {
       if (cancelled) return;
       setPolicy(loaded);
       setModelMessage(modelName);
     }).catch((error) => {
-      console.error("Borealis failed to load", error);
+      console.error("Model failed to load", bot, error);
       if (!cancelled) setModelMessage("모델 로드 실패 · 새로고침해 주세요");
     });
     return () => { cancelled = true; };
@@ -399,10 +399,12 @@ function App() {
               id="opponent"
               className="opponent-select"
               value={bot}
-              onChange={event => switchOpponent(event.currentTarget.value as Bot)}
+              onChange={event => switchOpponent(event.currentTarget.value)}
             >
-              {Object.entries(opponents).map(([id, name]) => (
-                <option key={id} value={id}>{name}</option>
+              {Array.from(opponentGroups, ([group, entries]) => (
+                <optgroup key={group} label={group}>
+                  {entries.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+                </optgroup>
               ))}
             </select>
             <button onClick={() => restart()}>새 게임</button>

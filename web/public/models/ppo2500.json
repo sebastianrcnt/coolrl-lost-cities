@@ -1,0 +1,17 @@
+{
+  "validation_positions": 128,
+  "validation_max_probability_error": 1.8477439880371094e-06,
+  "format": "coolrl-lost-cities-match-onnx-v1",
+  "codename": "ppo2500",
+  "model_file": "ppo2500.onnx",
+  "model_size_bytes": 3327042,
+  "model_sha256": "b53f8ac8480876426b9e1d956ba2625f2fedce9b278b918c14cd660df063b1bc",
+  "source_checkpoint": "runs/ppo3000/2026-12-18_004645_continuation/update0500",
+  "source_config": "config.json",
+  "observation_size": 501,
+  "action_size": 96,
+  "hidden_size": 512,
+  "num_layers": 3,
+  "dtype": "float32",
+  "validation_max_abs_error": 5.340576171875e-05
+}

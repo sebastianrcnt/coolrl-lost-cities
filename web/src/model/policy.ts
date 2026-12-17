@@ -4,8 +4,6 @@ import { matchObservation } from "../game/matchObservation";
 
 import { sampleLegal, turnDraw } from "./sample";
 
-type Model = "borealis" | "ppo2000";
-
 export class Policy {
   constructor(private readonly session: ort.InferenceSession) {}
 
@@ -19,8 +17,7 @@ export class Policy {
   }
 }
 
-async function initializePolicy(model: Model): Promise<Policy> {
-  const url = `${import.meta.env.BASE_URL}models/${model}.onnx`;
+async function initializePolicy(url: string): Promise<Policy> {
   const create = async (provider: "webgpu" | "wasm") =>
     new Policy(await ort.InferenceSession.create(url, {
       executionProviders: [provider],
@@ -36,8 +33,12 @@ async function initializePolicy(model: Model): Promise<Policy> {
   return create("wasm");
 }
 
-const sessions: Partial<Record<Model, Promise<Policy>>> = {};
+const sessions = new Map<string, Promise<Policy>>();
 
-export function loadPolicy(model: Model): Promise<Policy> {
-  return sessions[model] ??= initializePolicy(model);
+export function loadPolicy(url: string): Promise<Policy> {
+  const existing = sessions.get(url);
+  if (existing) return existing;
+  const session = initializePolicy(url);
+  sessions.set(url, session);
+  return session;
 }

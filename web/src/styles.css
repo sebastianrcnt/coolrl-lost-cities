@@ -147,7 +147,7 @@ button:focus-visible { outline: 2px solid var(--gold); outline-offset: 4px; }
   position: absolute;
   top: 47px;
   right: 0;
-  width: 180px;
+  width: 236px;
   padding: 8px;
   display: grid;
   gap: 6px;

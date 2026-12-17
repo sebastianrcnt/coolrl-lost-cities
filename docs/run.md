@@ -79,6 +79,37 @@ npm run build
 변환기는 JAX와 ONNX의 출력과 1순위 행동을 비교한 뒤 ONNX와 JSON을 저장한다.
 **--output을 생략하면 웹 원본을 덮어쓴다.** 기준선이 바뀌지 않도록 실험 모델은 별도 경로에 둔다.
 
+## Expert v3 전용 추가 학습과 웹 선택기
+
+PPO 3000의 가중치와 옵티마이저에서 시작한다. 512개 게임에서 PPO의 자리를 절반씩 배정한다.
+1회마다 256턴씩 진행한다. PPO가 직접 고른 행동만 정책 학습에 사용하고 상대 턴도 가치 학습과 미래 보상 계산에 포함한다.
+
+```bash
+start=runs/ppo3000/2026-12-18_004645_continuation/update1000
+export CUDA_VISIBLE_DEVICES=GPU-92807059-a94b-5ed5-ad34-ad2eed0b9b46
+export JAX_PLATFORMS=cuda XLA_PYTHON_CLIENT_PREALLOCATE=false
+flock -n .compute.lock uv run --with 'jax[cuda12]' python scripts/train_expert_response.py \
+  --start "$start" --out runs/response-v3/train --updates 1000
+uv run --with 'jax[cuda12]' python scripts/eval_continuation.py \
+  --start "$start" --run runs/response-v3/train --out runs/response-v3/eval
+uv run --with 'jax[cuda12]' python scripts/eval_continuation.py \
+  --start "$start" --run runs/response-v3/train --seed 20270104 --sample-seed 20270105 \
+  --out runs/response-v3/confirm
+```
+
+평가 파일의 3010~4000은 옵티마이저 기준 누적 횟수다. 예를 들어 4000은 PPO 3000에서 Expert v3 상대 학습을 1,000회 더 한 모델이다.
+웹에서는 `?bot=ppo3000`과 `?bot=ppo3000-expert3-1000`으로 구분한다.
+
+이 장비에서 실험용 선택지까지 다시 만들려면 runs/ 아래의 학습 기록과 체크포인트가 필요하다.
+기본 학습 경로와 Expert v3 전용 최종 모델은 웹에 포함한다. 재학습, 시드·엔트로피 비교, 상대 전용 중간 모델은
+web/src/model/local/에 생성한다. 변환기는 실제 게임 상태 128개에서 JAX와 ONNX의 출력과 가능한 행동의 확률을 확인한다.
+브라우저는 선택한 모델만 내려받는다.
+
+```bash
+JAX_PLATFORMS=cpu OPENBLAS_NUM_THREADS=1 uv run --with onnx python scripts/export_web_collection.py
+cd web && npm test && npm run build
+```
+
 ## 자가대국에서 행동 통계 기록하기
 
 학습할 때마다 통계를 metrics.jsonl에 한 줄씩 저장한다. 한 라운드가 여러 학습 구간에 걸쳐 있으면 끝난 구간에서 한 번만 센다. 행동 비율은 해당 구간에서 실제로 진행한 턴만 센다. 여러 구간을 합칠 때는 각 구간의 횟수를 모두 더한 뒤 전체 횟수로 나눈다.

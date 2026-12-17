@@ -1,0 +1,17 @@
+{
+  "validation_positions": 128,
+  "validation_max_probability_error": 2.2649765014648438e-06,
+  "format": "coolrl-lost-cities-match-onnx-v1",
+  "codename": "ppo3000-expert3-1000",
+  "model_file": "ppo3000-expert3-1000.onnx",
+  "model_size_bytes": 3327055,
+  "model_sha256": "33b9eae8aa6dc543753adbedb3f09ecd9d43a4be6417c99f9f598e1437226487",
+  "source_checkpoint": "runs/response-v3/train/update1000",
+  "source_config": "config.json",
+  "observation_size": 501,
+  "action_size": 96,
+  "hidden_size": 512,
+  "num_layers": 3,
+  "dtype": "float32",
+  "validation_max_abs_error": 3.0517578125e-05
+}

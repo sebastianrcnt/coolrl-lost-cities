@@ -1,4 +1,4 @@
-"""Train one PPO player against a frozen stochastic actor."""
+"""Train one PPO player against a frozen actor or a fixed heuristic."""
 
 import jax
 import jax.numpy as jnp
@@ -22,7 +22,7 @@ from lost_cities_jax.ppo import (
 from lost_cities_jax.types import N_DRAW_SOURCES, N_PLACE_TYPES, PLAY
 
 
-def make_rollout(cfg):
+def make_rollout(cfg, *, opponent=None):
     batch = cfg.ppo.batch_games
     if batch % 2:
         raise ValueError("Need even batch to allocate seats evenly")
@@ -42,8 +42,12 @@ def make_rollout(cfg):
             logits, v = state.apply_fn(state.params, obs, critic)
             logits = mask_logits(logits, legal)
             move = jax.random.categorical(act_key, logits).astype(jnp.int32)
-            rival_logits = policy_logits(net, jax.vmap(match_observation)(env, 1 - seats), legal)
-            rival = jax.random.categorical(rival_key, rival_logits).astype(jnp.int32)
+            if opponent is None:
+                rival_obs = jax.vmap(match_observation)(env, 1 - seats)
+                rival_logits = policy_logits(net, rival_obs, legal)
+                rival = jax.random.categorical(rival_key, rival_logits).astype(jnp.int32)
+            else:
+                rival = jax.vmap(opponent)(env.round)
             own = env.round.to_move == seats
             action = jnp.where(own, move, rival)
             after, _, done = jax.vmap(match_step)(env, action)
@@ -77,8 +81,8 @@ def make_rollout(cfg):
     return run
 
 
-def make_update(cfg):
-    rollout = make_rollout(cfg)
+def make_update(cfg, *, opponent=None):
+    rollout = make_rollout(cfg, opponent=opponent)
 
     @jax.jit
     def update(state, net, env, rng):

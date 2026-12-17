@@ -1,0 +1,17 @@
+{
+  "validation_positions": 128,
+  "validation_max_probability_error": 3.248453140258789e-06,
+  "format": "coolrl-lost-cities-match-onnx-v1",
+  "codename": "ppo1750",
+  "model_file": "ppo1750.onnx",
+  "model_size_bytes": 3327042,
+  "model_sha256": "8a787c74039d70dabd17cbe6a7adff989d8bff85a6d9e33d54d47a0be4f90dd1",
+  "source_checkpoint": "runs/curve/2026-12-17_214253_continuation/update1750",
+  "source_config": "config.json",
+  "observation_size": 501,
+  "action_size": 96,
+  "hidden_size": 512,
+  "num_layers": 3,
+  "dtype": "float32",
+  "validation_max_abs_error": 2.288818359375e-05
+}

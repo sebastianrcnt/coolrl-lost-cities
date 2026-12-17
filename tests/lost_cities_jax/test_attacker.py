@@ -3,6 +3,7 @@ import jax.numpy as jnp
 import numpy as np
 
 from lost_cities_jax.attacker import challenge, make_rollout
+from lost_cities_jax.expert import expert_v3_action
 from lost_cities_jax.match import match_legal_action_mask
 from lost_cities_jax.match_obs import match_observation
 from lost_cities_jax.match_ppo import create_match_train_state, match_lead
@@ -44,3 +45,21 @@ def test_sampled_challenge_replays_and_reverses_sign_with_same_random_draws():
     reverse, _ = challenge(net, net, env, 1 - seats, key)
     assert done
     np.testing.assert_array_equal(x, -reverse)
+
+
+def test_expert_response_uses_expert_moves_only_on_opponent_turns():
+    cfg = load_config("configs/borealis.yaml")
+    cfg.ppo.batch_games = 4
+    cfg.ppo.rollout_steps = 2
+    learner = create_match_train_state(cfg, jax.random.PRNGKey(7))
+    initial, _ = paired_bank(901, 2)
+    # Put each deal in both seats so both roles are represented on the first turn.
+    initial = jax.tree.map(lambda x: x[jnp.array([0, 2, 1, 3])], initial)
+    run = make_rollout(cfg, opponent=expert_v3_action)
+    _, _, tr, _, _ = run(learner, None, initial, jax.random.PRNGKey(9))
+    fixed = initial.round.to_move != jnp.arange(4) % 2
+    assert fixed.any() and not fixed.all()
+    np.testing.assert_array_equal(tr.actor_mask[0], ~fixed)
+    np.testing.assert_array_equal(tr.actor_mask[1], fixed)
+    expected = jax.vmap(expert_v3_action)(initial.round)
+    np.testing.assert_array_equal(tr.action[0, fixed], expected[fixed])
