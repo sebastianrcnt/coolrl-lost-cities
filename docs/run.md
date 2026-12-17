@@ -40,6 +40,30 @@ run.seed를 바꾸고 --config로 지정한다. 새 실행의 로그는 업데�
 CLI의 Wilson 구간은 개별 경기를 기준으로 계산한다. 연구용 분석에서는 같은 카드 배치의
 두 결과를 묶어 불확실성을 추정한다. [기준선 결과](results/2026-12-17-self-play.md) 참고.
 
+## 2,000회에서 3,000회까지 이어 학습하기
+
+[기본 설정](../configs/borealis.yaml)을 복사해 run.seed를 20261218, run.checkpoint_every를 250으로 바꾼다.
+아래에서 C는 수정한 설정 파일, A는 새 학습 폴더다. 학습 시점은 재개 후 횟수로 저장하므로 update0250이 누적 2,250회, update1000이 누적 3,000회다.
+
+```bash
+export CUDA_VISIBLE_DEVICES=GPU-92807059-a94b-5ed5-ad34-ad2eed0b9b46
+export JAX_PLATFORMS=cuda XLA_PYTHON_CLIENT_PREALLOCATE=false
+start=runs/curve/2026-12-17_214253_continuation/update2000
+flock -n .compute.lock uv run --with 'jax[cuda12]' python scripts/train.py \
+  --config "$C" --resume "$start" --snapshots 250 500 750 1000
+uv run --with 'jax[cuda12]' python scripts/eval_continuation.py \
+  --start "$start" --run "$A" --out runs/ppo3000/eval
+uv run --with 'jax[cuda12]' python scripts/eval_continuation.py \
+  --start "$start" --run "$A" --seed 20270102 --sample-seed 20270103 --out runs/ppo3000/confirm
+uv run scripts/plot_continuation.py
+```
+
+평가 출력 폴더는 새 경로를 쓴다. 그래프는 위 두 폴더의 results.json을 읽는다.
+각 시점에서 Expert v3와 대전한 뒤 마지막 모델을 시작 모델과 직접 대전시킨다.
+각 라운드에서 자기 첫 10턴에 숫자 8~10을 원정에 놓은 횟수를 센다.
+same_positions는 시작 모델과 Expert v3의 첫 라운드에서 시작 모델이 만난 첫 10턴을 두 모델에 똑같이 보여 준 결과다.
+8~10 중 한 장 이상을 놓을 수 있던 턴에 한해 그중 어느 카드든 원정에 놓을 확률을 합산한 뒤 평균한다.
+
 ## 웹 정책 변환
 
 체크포인트에서 정책망만 추출한다. 웹에 포함된 ONNX로는 학습을 재개할 수 없다.

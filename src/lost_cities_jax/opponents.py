@@ -4,7 +4,7 @@ import jax
 import jax.numpy as jnp
 import numpy as np
 
-from lost_cities_jax.engine import expedition_scores
+from lost_cities_jax.engine import current_hand_sorted, expedition_scores
 from lost_cities_jax.expert import expert_action, expert_v2_action, expert_v3_action
 from lost_cities_jax.match import (
     match_legal_action_mask,
@@ -15,7 +15,15 @@ from lost_cities_jax.match import (
 from lost_cities_jax.match_eval import MATCH_SCAN_STEPS, match_bank
 from lost_cities_jax.match_obs import match_observation
 from lost_cities_jax.ppo import mask_logits
-from lost_cities_jax.types import DISCARD, HAND_SIZE, N_CARDS, N_DRAW_SOURCES, N_PLACE_TYPES, PLAY
+from lost_cities_jax.types import (
+    CARDS_PER_COLOR,
+    DISCARD,
+    HAND_SIZE,
+    N_CARDS,
+    N_DRAW_SOURCES,
+    N_PLACE_TYPES,
+    PLAY,
+)
 
 DEFAULT_BOTS = ("discard", "racer", "staller")
 SERIES_BOTS = (*DEFAULT_BOTS, "expert")
@@ -37,6 +45,10 @@ FIELDS = (
     "rival_first10_plays",
     "rival_initial_discards",
     "rival_negative",
+    "early_high_available",
+    "early_high_played",
+    "rival_early_high_available",
+    "rival_early_high_played",
 )
 
 
@@ -79,6 +91,15 @@ def paired_bank(seed, n):
     return jax.tree.map(lambda x: jnp.concatenate([x, x]), env), jnp.repeat(jnp.arange(2), n)
 
 
+def high_card_decision(hand, mask, action):
+    """Was any 8, 9 or 10 playable? Was one actually played (not discarded)?"""
+    stride = N_PLACE_TYPES * N_DRAW_SOURCES
+    high = (hand < N_CARDS) & (hand % CARDS_PER_COLOR >= 9)
+    available = (high & mask[::stride]).any()
+    played = high[action // stride] & (action // N_DRAW_SOURCES % N_PLACE_TYPES == PLAY)
+    return available, played
+
+
 def break_stall(action, idle, threshold):
     """Keep placement, taking the deck card instead of a discard after a dry spell."""
     return jnp.where(idle >= threshold, action - action % N_DRAW_SOURCES, action)
@@ -105,6 +126,10 @@ def evaluate(net, initial, seats, bot, key, threshold=None):
         rival = active & ~own
         played = act // N_DRAW_SOURCES % N_PLACE_TYPES == PLAY
         previous = env.round.step_count - counts[:, 0]
+        hands = jax.vmap(current_hand_sorted)(env.round)
+        available, high_play = jax.vmap(high_card_decision)(hands, mask, act)
+        early = own & (counts[:, 0] < 10)
+        rival_early = rival & (previous < 10)
         counts += jnp.stack(
             [
                 own,
@@ -115,6 +140,10 @@ def evaluate(net, initial, seats, bot, key, threshold=None):
                 rival & played & (previous < 5),
                 rival & played & (previous < 10),
                 rival & ~played & (counts[:, 3] == 0),
+                early & available,
+                early & high_play,
+                rival_early & available,
+                rival_early & high_play,
             ],
             1,
         )
@@ -129,8 +158,9 @@ def evaluate(net, initial, seats, bot, key, threshold=None):
                 scores[idx, seats].sum(1),
                 scores[idx, 1 - seats].sum(1),
                 (board.col_len[idx, 1 - seats] > 0).sum(1),
-                *counts[:, 3:].T,
+                *counts[:, 3:8].T,
                 (scores[idx, 1 - seats] < 0).sum(1),
+                *counts[:, 8:].T,
             ],
             1,
         ).astype(jnp.int32)
@@ -148,7 +178,7 @@ def evaluate(net, initial, seats, bot, key, threshold=None):
         (
             0,
             initial,
-            jnp.zeros((n, 8), jnp.int32),
+            jnp.zeros((n, 12), jnp.int32),
             jnp.zeros((n, 3, len(FIELDS)), jnp.int32),
             jnp.zeros(n, jnp.int32),
         ),
@@ -174,7 +204,13 @@ def summarize(history, lead):
         np.testing.assert_array_equal(
             data["rival_initial_discards"] >= n, data[f"rival_first{n}_plays"] == 0
         )
+    for prefix in ("", "rival_"):
+        available = data[prefix + "early_high_available"]
+        played = data[prefix + "early_high_played"]
+        assert np.all((0 <= played) & (played <= available) & (available <= 10))
     return dict(
+        early_high=float(data["early_high_played"].mean()),
+        rival_early_high=float(data["rival_early_high_played"].mean()),
         rival_discard=float(1 - data["rival_plays"].sum() / rival_turns.sum()),
         rival_first5_discard=float(1 - data["rival_first5_plays"].mean() / 5),
         rival_after10_discard=float(

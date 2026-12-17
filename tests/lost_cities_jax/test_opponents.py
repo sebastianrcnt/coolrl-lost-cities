@@ -10,6 +10,7 @@ from lost_cities_jax.opponents import (
     BOTS,
     bot_action,
     break_stall,
+    high_card_decision,
     opponent_actions,
     paired_bank,
     paired_estimate,
@@ -81,3 +82,15 @@ def test_v3_scores_all_three_wagers_equally():
         decks.append(hand + [card for card in range(60) if card not in hand])
     choices = jax.vmap(lambda d: expert_v3_action(reset_from_order(d)))(jnp.array(decks))
     np.testing.assert_array_equal(choices, jnp.repeat(choices[0], 3))
+
+
+def test_high_card_decision_counts_plays_only_and_respects_legality():
+    hand = jnp.array([2, 8, 9, 22, 35, 36, 48, 60])  # wager, 7, 8, 9, 10, wagers, padding
+    mask = jnp.ones(96, dtype=bool)
+    for slot in range(7):
+        for draw in (0, 5):
+            action = slot * 12 + draw
+            assert high_card_decision(hand, mask, action) == (True, 2 <= slot <= 4)
+            assert high_card_decision(hand, mask, action + 6) == (True, False)
+    blocked = mask.at[24:60].set(False)
+    assert high_card_decision(hand, blocked, 12) == (False, False)
