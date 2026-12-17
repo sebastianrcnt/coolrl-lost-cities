@@ -161,6 +161,21 @@ button:focus-visible { outline: 2px solid var(--gold); outline-offset: 4px; }
   color: #f0d9a6;
   font: 600 12px Arial, sans-serif;
 }
+.opponent-select {
+  width: 100%;
+  height: 38px;
+  margin-bottom: 4px;
+  padding: 0 8px;
+  color-scheme: dark;
+  border: 1px solid rgba(240, 217, 166, 0.45);
+  border-radius: 5px;
+  background: #1b2621;
+  color: #f0d9a6;
+  font: 600 13px Arial, sans-serif;
+  cursor: pointer;
+}
+.opponent-select:hover { border-color: var(--gold); }
+.opponent-select:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
 .menu-popover button {
   height: 36px;
   border: 1px solid rgba(255, 255, 255, 0.1);
@@ -743,15 +758,6 @@ button.card:disabled { cursor: default; }
 .menu-modes {
   display: flex;
   gap: 6px;
-}
-
-.menu-modes[aria-label="대전 상대"] {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-}
-
-.menu-modes[aria-label="대전 상대"] button:nth-child(3) {
-  grid-column: 1 / -1;
 }
 
 .menu-modes button {

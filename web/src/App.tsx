@@ -315,7 +315,7 @@ function App() {
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
-      if (event.target instanceof HTMLInputElement) return;
+      if (event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement) return;
       if (event.key === "Escape") undo();
       if (event.key === "ArrowLeft") undo();
       if (event.key === "ArrowRight") redo();
@@ -394,15 +394,17 @@ function App() {
         <button className="menu-button" onClick={() => setMenuOpen((open) => !open)}>메뉴</button>
         {menuOpen && (
           <div className="menu-popover">
-            <div className="opponent-label">대전 상대</div>
-            <div className="menu-modes" role="group" aria-label="대전 상대">
-              {(Object.keys(opponents) as Bot[]).map(id => (
-                <button key={id} className={bot === id ? "is-active" : ""} aria-pressed={bot === id}
-                  onClick={() => bot === id ? setMenuOpen(false) : switchOpponent(id)}>
-                  {opponents[id]}
-                </button>
+            <label className="opponent-label" htmlFor="opponent">대전 상대</label>
+            <select
+              id="opponent"
+              className="opponent-select"
+              value={bot}
+              onChange={event => switchOpponent(event.currentTarget.value as Bot)}
+            >
+              {Object.entries(opponents).map(([id, name]) => (
+                <option key={id} value={id}>{name}</option>
               ))}
-            </div>
+            </select>
             <button onClick={() => restart()}>새 게임</button>
             <button onClick={() => restart(seed)}>같은 시드로 다시</button>
             <div className="menu-modes" role="group" aria-label="게임 길이">
