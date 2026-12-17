@@ -1,0 +1,145 @@
+"""Fixed, observation-legal opponents and paired evaluation for three-round matches."""
+
+import jax
+import jax.numpy as jnp
+import numpy as np
+
+from lost_cities_jax.engine import expedition_scores
+from lost_cities_jax.match import (
+    match_legal_action_mask,
+    match_reset_from,
+    match_score,
+    match_step_with_round,
+)
+from lost_cities_jax.match_eval import MATCH_SCAN_STEPS, match_bank
+from lost_cities_jax.match_obs import match_observation
+from lost_cities_jax.ppo import mask_logits
+from lost_cities_jax.types import DISCARD, HAND_SIZE, N_CARDS, N_DRAW_SOURCES, N_PLACE_TYPES, PLAY
+
+BOTS = ("discard", "racer", "staller")
+FIELDS = ("length", "forced", "opened", "negative", "turns", "plays", "deck", "points", "rival")
+
+
+def bot_action(mask, bot):
+    """Pick placement first so changing the draw rule cannot change it."""
+    options = mask.reshape(HAND_SIZE, N_PLACE_TYPES, N_DRAW_SOURCES)
+    can_play = options[:, PLAY, 0]
+    slot = jnp.argmax(can_play)
+    placement = jnp.where((bot != 0) & can_play.any(), slot * N_PLACE_TYPES + PLAY, DISCARD)
+    piles = options.reshape(-1, N_DRAW_SOURCES)[placement, 1:]
+    source = jnp.where((bot == 2) & piles.any(), 1 + jnp.argmax(piles), 0)
+    return placement * N_DRAW_SOURCES + source
+
+
+def actor_weights(params):
+    layers = params["params"]
+    return tuple((layers[f"Dense_{i}"]["kernel"], layers[f"Dense_{i}"]["bias"]) for i in range(4))
+
+
+def policy_logits(net, x, mask):
+    for k, b in net[:-1]:
+        x = jax.nn.relu(x @ k + b)
+    return mask_logits(x @ net[-1][0] + net[-1][1], mask)
+
+
+def paired_bank(seed, n):
+    env = jax.vmap(match_reset_from)(*match_bank(seed, n))
+    return jax.tree.map(lambda x: jnp.concatenate([x, x]), env), jnp.repeat(jnp.arange(2), n)
+
+
+def break_stall(action, idle, threshold):
+    """Keep placement, taking the deck card instead of a discard after a dry spell."""
+    return jnp.where(idle >= threshold, action - action % N_DRAW_SOURCES, action)
+
+
+@jax.jit
+def evaluate(net, initial, seats, bot, key=None, threshold=None):
+    n = len(seats)
+    idx = jnp.arange(n)
+
+    def step(carry):
+        t, env, counts, history, idle = carry
+        active = ~env.done
+        who = env.round.to_move.astype(jnp.int32)
+        own = active & (who == seats)
+        mask = jax.vmap(match_legal_action_mask)(env)
+        logits = policy_logits(net, jax.vmap(match_observation)(env, who), mask)
+        choice = (
+            logits.argmax(-1)
+            if key is None
+            else jax.random.categorical(jax.random.fold_in(key, t), logits)
+        )
+        if threshold is not None:
+            choice = break_stall(choice, idle, threshold)
+        act = jnp.where(own, choice, jax.vmap(bot_action, (0, None))(mask, bot))
+        after, _, _, board = jax.vmap(match_step_with_round)(env, act)
+        ended = active & board.done
+        counts += jnp.stack(
+            [
+                own,
+                own & (act // N_DRAW_SOURCES % N_PLACE_TYPES == PLAY),
+                own & (act % N_DRAW_SOURCES == 0),
+            ],
+            1,
+        )
+        scores = jax.vmap(expedition_scores)(board)
+        row = jnp.stack(
+            [
+                board.step_count,
+                board.draw_ptr < N_CARDS,
+                (board.col_len[idx, seats] > 0).sum(1),
+                (scores[idx, seats] < 0).sum(1),
+                *counts.T,
+                scores[idx, seats].sum(1),
+                scores[idx, 1 - seats].sum(1),
+            ],
+            1,
+        ).astype(jnp.int32)
+        history += jnp.where(
+            (ended[:, None] & (env.round_idx[:, None] == jnp.arange(3)))[:, :, None],
+            row[:, None, :],
+            0,
+        )
+        idle = jnp.where(ended | (act % N_DRAW_SOURCES == 0), 0, idle + 1)
+        return t + 1, after, jnp.where(ended[:, None], 0, counts), history, idle
+
+    _, final, _, history, _ = jax.lax.while_loop(
+        lambda c: (c[0] < MATCH_SCAN_STEPS) & ~c[1].done.all(),
+        step,
+        (
+            0,
+            initial,
+            jnp.zeros((n, 3), jnp.int32),
+            jnp.zeros((n, 3, len(FIELDS)), jnp.int32),
+            jnp.zeros(n, jnp.int32),
+        ),
+    )
+    scores = jax.vmap(match_score)(final)
+    return history, scores[idx, seats] - scores[idx, 1 - seats], final.done.all()
+
+
+def paired_estimate(values):
+    means = np.asarray(values).reshape(2, -1).mean(0)
+    if len(means) < 2:
+        raise ValueError("At least two deals are required")
+    return [float(means.mean()), float(1.96 * means.std(ddof=1) / np.sqrt(len(means)))]
+
+
+def summarize(history, lead):
+    data = dict(zip(FIELDS, np.moveaxis(history, -1, 0), strict=True))
+    np.testing.assert_array_equal((data["points"] - data["rival"]).sum(1), lead)
+    assert np.all((data["length"] >= 44) & (data["length"] <= 400))
+    return dict(
+        lead=paired_estimate(lead),
+        win=float((lead > 0).mean()),
+        draw=int((lead == 0).sum()),
+        no_open=int((data["opened"] == 0).sum()),
+        five=float((data["opened"] == 5).mean()),
+        negative=float(data["negative"].mean()),
+        forced=int(data["forced"].sum()),
+        length=float(data["length"].mean()),
+        play=float(data["plays"].sum() / data["turns"].sum()),
+        deck=float(data["deck"].sum() / data["turns"].sum()),
+        points=float(data["points"].sum(1).mean()),
+        rival=float(data["rival"].sum(1).mean()),
+    )

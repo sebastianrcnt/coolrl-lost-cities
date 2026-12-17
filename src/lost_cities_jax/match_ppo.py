@@ -36,12 +36,13 @@ import jax
 import jax.numpy as jnp
 import optax
 
+from lost_cities_jax.behavior import behavior_metrics, sample_round
 from lost_cities_jax.match import (
     MatchState,
     match_legal_action_mask,
     match_reset,
     match_score,
-    match_step,
+    match_step_with_round,
 )
 from lost_cities_jax.match_obs import (
     MATCH_CRITIC_OBS_DIM,
@@ -200,7 +201,8 @@ def make_match_rollout_fn(cfg: JaxPPOConfig):
             actions = jnp.take_along_axis(sampled, to_move[None, :], axis=0)[0]
 
             before = jax.vmap(match_lead)(env)
-            next_env, _, _ = jax.vmap(match_step, in_axes=(0, 0))(env, actions)
+            next_env, _, _, board = jax.vmap(match_step_with_round)(env, actions)
+            sample = jax.vmap(sample_round)(board, active)
             after = jax.vmap(match_lead)(next_env)
 
             done = next_env.done
@@ -233,10 +235,10 @@ def make_match_rollout_fn(cfg: JaxPPOConfig):
             episode = _episode_end(next_env, terminal, episode_return)
             next_env = reset_done_matches(next_env, reset_key, batch)
             episode_return = jnp.where(done, 0.0, episode_return)
-            return (next_env, episode_return, key), (transition, episode)
+            return (next_env, episode_return, key), (transition, episode, sample)
 
         init_return = jnp.zeros((batch,), dtype=jnp.float32)
-        (next_env, _, rng), (transitions, episodes) = jax.lax.scan(
+        (next_env, _, rng), (transitions, episodes, samples) = jax.lax.scan(
             body, (env, init_return, rng), xs=None, length=cfg.ppo.rollout_steps
         )
 
@@ -249,7 +251,9 @@ def make_match_rollout_fn(cfg: JaxPPOConfig):
         _, last_value = state.apply_fn(state.params, final_obs, final_critic)
         last_value = last_value.reshape((N_SEATS * batch,))
 
-        return next_env, transitions, last_value, match_episode_metrics(transitions, episodes)
+        metrics = match_episode_metrics(transitions, episodes)
+        metrics.update(behavior_metrics(samples, transitions.action, transitions.actor_mask))
+        return next_env, transitions, last_value, metrics
 
     return rollout_fn
 
@@ -348,7 +352,9 @@ def make_match_train_iteration(cfg: JaxPPOConfig):
     return train_iteration
 
 
-def match_train(cfg: JaxPPOConfig, *, resume: Path | None = None) -> Path:
+def match_train(
+    cfg: JaxPPOConfig, *, resume: Path | None = None, snapshots: tuple[int, ...] = ()
+) -> Path:
     run_dir = _create_run_dir(cfg)
     _write_json(run_dir / "config.json", asdict(cfg))
     metrics_path = run_dir / "metrics.jsonl"
@@ -358,6 +364,8 @@ def match_train(cfg: JaxPPOConfig, *, resume: Path | None = None) -> Path:
     state = create_match_train_state(cfg, init_key)
     if resume:
         state = restore_checkpoint(resume, state)
+    if 0 in snapshots:
+        save_checkpoint(run_dir / "update0000", state, cfg)
 
     env = jax.jit(jax.vmap(match_reset))(jax.random.split(reset_key, cfg.ppo.batch_games))
     train_iteration = make_match_train_iteration(cfg)
@@ -395,6 +403,8 @@ def match_train(cfg: JaxPPOConfig, *, resume: Path | None = None) -> Path:
                 ),
                 flush=True,
             )
+        if update + 1 in snapshots:
+            save_checkpoint(run_dir / f"update{update + 1:04d}", state, cfg)
         if cfg.run.checkpoint_every and (update + 1) % cfg.run.checkpoint_every == 0:
             save_checkpoint(run_dir / "latest", state, cfg)
 

@@ -246,6 +246,11 @@ def _apply_legal_step(state: State, action: jax.Array) -> State:
 
 def board_score(state: State) -> jax.Array:
     """Score the currently played boards for both players."""
+    return expedition_scores(state).sum(axis=-1).astype(jnp.float32)
+
+
+def expedition_scores(state: State) -> jax.Array:
+    """Signed points by player and color, including wagers and bonuses."""
 
     card_ids = jnp.arange(N_CARDS, dtype=jnp.int32)
     colors = card_ids // CARDS_PER_COLOR
@@ -265,9 +270,9 @@ def board_score(state: State) -> jax.Array:
         base = (rank_sum - 20) * (1 + handshakes)
         bonus = jnp.where(length >= 8, 20, 0)
         color_score = jnp.where(length > 0, base + bonus, 0)
-        player_scores.append(jnp.sum(color_score))
+        player_scores.append(color_score)
 
-    return jnp.stack(player_scores).astype(jnp.float32)
+    return jnp.stack(player_scores)
 
 
 def score(state: State) -> jax.Array:

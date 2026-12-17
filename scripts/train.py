@@ -19,6 +19,14 @@ def main() -> None:
     mode.add_argument("--resume", type=Path)
     mode.add_argument("--eval", type=Path, nargs=2, metavar=("A", "B"))
     parser.add_argument("--matches", type=int, default=1024, help="deal sets per seat")
+    parser.add_argument("--eval-seed", type=int, default=20260717, help="Evaluation deal seed")
+    parser.add_argument(
+        "--snapshots",
+        nargs="+",
+        type=int,
+        default=[],
+        help="Updates to retain, including 0 for the initial model",
+    )
     args = parser.parse_args()
     cfg = load_config(args.config)
     if args.smoke:
@@ -34,9 +42,12 @@ def main() -> None:
             parser.error("--matches must be positive")
         template = create_match_train_state(cfg, jax.random.PRNGKey(0))
         a, b = (restore_checkpoint(path, template).params for path in args.eval)
-        print(json.dumps(head_to_head(cfg, a, b, matches=args.matches), indent=2))
+        result = head_to_head(cfg, a, b, matches=args.matches, seed=args.eval_seed)
+        print(json.dumps(result, indent=2))
         return
-    run = match_train(cfg, resume=args.resume)
+    if any(i < 0 or i > cfg.run.total_updates for i in args.snapshots):
+        parser.error("snapshot outside the training range")
+    run = match_train(cfg, resume=args.resume, snapshots=tuple(args.snapshots))
     print(f"Checkpoint: {run / 'latest'}")
 
 

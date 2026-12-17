@@ -105,6 +105,12 @@ def match_step(state: MatchState, action: jax.Array) -> tuple[MatchState, jax.Ar
     total. Intermediate rounds pay nothing: only the sum decides the match.
     """
 
+    next_state, reward, done, _ = match_step_with_round(state, action)
+    return next_state, reward, done
+
+
+def match_step_with_round(state: MatchState, action: jax.Array):
+    """Also expose the post-action board before a new round replaces it."""
     played, _, _ = step(state.round, action)
     round_over = played.done & ~state.done
     is_final_round = state.round_idx >= N_ROUNDS - 1
@@ -136,4 +142,4 @@ def match_step(state: MatchState, action: jax.Array) -> tuple[MatchState, jax.Ar
 
     total = state.carry + board_score(played).astype(jnp.int32)
     reward = jnp.where(finished, total.astype(jnp.float32), jnp.zeros((2,), dtype=jnp.float32))
-    return next_state, reward, next_state.done
+    return next_state, reward, next_state.done, played

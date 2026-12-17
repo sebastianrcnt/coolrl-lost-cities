@@ -12,32 +12,32 @@ uv run pytest -q
 uv run python scripts/train.py --smoke
 ```
 
-[기본 설정](../configs/borealis.yaml)은 512게임 × 256수 × 1,000회다. GPU 학습은
-공유 잠금을 사용한다. 여러 GPU가 있으면 먼저 CUDA_VISIBLE_DEVICES로 장치를 지정한다.
+[기본 설정](../configs/borealis.yaml)은 게임 512개를 동시에 진행해 각각 256턴씩 모은 뒤 학습하는 과정을 1,000회 반복한다. GPU 학습은
+GPU별로 잠금을 분리한다. 이 장비의 GPU 1은 .compute.lock, GPU 0은 .compute.gpu0.lock을 사용한다. 장치 번호는 nvidia-smi로 확인한다.
 
 ```bash
 tmux new -s borealis
-flock -n .compute.lock uv run --with 'jax[cuda12]' python scripts/train.py
+CUDA_VISIBLE_DEVICES=1 flock -n .compute.lock uv run --with 'jax[cuda12]' python scripts/train.py
 ```
 
 각 실행은 `runs/` 아래에 설정(config.json), 지표(metrics.jsonl), 최근 체크포인트(latest)를 남긴다.
-기본 학습기는 50회마다 latest를 교체한다. 중간 모델이 필요하면 다음 저장 전에 별도 경로에 보존한다.
+기본 학습기는 50회마다 latest를 교체한다. --snapshots 옵션으로 초기값과 중간 모델을 별도로 보존할 수 있다.
 
 ## 학습 재개와 비교
 
 A와 B는 같은 구조로 학습한 실제 실행 폴더명으로 바꾼다.
 
 ```bash
-flock -n .compute.lock uv run --with 'jax[cuda12]' python scripts/train.py --resume runs/A/latest
+CUDA_VISIBLE_DEVICES=1 flock -n .compute.lock uv run --with 'jax[cuda12]' python scripts/train.py --resume runs/A/latest
 uv run python scripts/train.py --eval runs/A/latest runs/B/latest --matches 4096
 ```
 
 재개하면 가중치와 옵티마이저를 복원하고 새 환경에서 설정된 횟수만큼 추가 학습한다.
-환경과 난수 상태는 복원하지 않는다. 다른 딜로 시작하려면 설정 파일을 복사해
+환경과 난수 상태는 복원하지 않는다. 다른 카드 배치로 시작하려면 설정 파일을 복사해
 run.seed를 바꾸고 --config로 지정한다. 새 실행의 로그는 업데이트 번호를 0부터 다시 센다.
 
---eval은 첫 모델 관점으로 4,096개 딜 세트를 자리 교대해 8,192매치를 평가한다.
-CLI의 Wilson 구간은 개별 매치를 기준으로 계산한다. 연구용 분석에서는 같은 딜의
+--eval은 첫 모델 관점으로 4,096가지 카드 배치마다 자리를 바꿔 두 번씩 총 8,192경기를 평가한다.
+CLI의 Wilson 구간은 개별 경기를 기준으로 계산한다. 연구용 분석에서는 같은 카드 배치의
 두 결과를 묶어 불확실성을 추정한다. [기준선 결과](results/2026-12-17-self-play.md) 참고.
 
 ## 웹 정책 변환
@@ -52,5 +52,103 @@ npm test
 npm run build
 ```
 
-변환기는 JAX와 ONNX의 출력과 최선 행동을 비교한 뒤 ONNX와 JSON을 저장한다.
+변환기는 JAX와 ONNX의 출력과 1순위 행동을 비교한 뒤 ONNX와 JSON을 저장한다.
 **--output을 생략하면 웹 원본을 덮어쓴다.** 기준선이 바뀌지 않도록 실험 모델은 별도 경로에 둔다.
+
+## 자가대국에서 행동 통계 기록하기
+
+학습할 때마다 통계를 metrics.jsonl에 한 줄씩 저장한다. 한 라운드가 여러 학습 구간에 걸쳐 있으면 끝난 구간에서 한 번만 센다. 행동 비율은 해당 구간에서 실제로 진행한 턴만 센다. 여러 구간을 합칠 때는 각 구간의 횟수를 모두 더한 뒤 전체 횟수로 나눈다.
+끝난 라운드가 없는 줄에 표시된 0은 비율 계산에서 제외한다.
+
+다음 예시는 저장소 루트에서 실행한다. A를 출력된 실행 폴더명으로 바꾼다.
+
+```bash
+CUDA_VISIBLE_DEVICES=1 flock -n .compute.lock uv run --with 'jax[cuda12]' python scripts/train.py \
+  --snapshots 0 1 2 5 10 15 20 25 30 40 50 75 100 150 200 250 500 750
+mkdir -p runs/A/eval
+uv run python scripts/eval_behavior.py runs/A/update* runs/A/latest > runs/A/eval/greedy.jsonl
+uv run python scripts/eval_behavior.py --sample-seed 20261220 runs/A/update* runs/A/latest > runs/A/eval/sampled.jsonl
+uv run python scripts/replay_limits.py runs/A/latest
+uv run scripts/plot_behavior.py --run runs/A --eval-dir runs/A/eval
+```
+
+평가에는 기본적으로 같은 512가지 카드 배치를 사용한다. 저장한 모델별로 결과를 JSON 한 줄에 출력한다.
+첫 평가 명령은 매 턴 1순위만 선택한다. 두 번째는 모델이 정한 확률대로 선택한다. opened_histogram의 인덱스
+0~5는 한 사람이 시작한 원정 개수다. forced_rounds는 덱에 카드가 남은 채 400턴 제한에 걸린 라운드 수다. rounds_completed는 끝난 라운드 전체를 센다.
+기존 max_steps_rate는 마지막 라운드만 대상으로 한다.
+
+replay_limits.py는 1순위만 선택했을 때 400턴 제한에 걸린 라운드를 다시 재생한다.
+마지막에 같은 행동이 세 번 이상 반복되면 주기와 마지막 한 주기의 카드 교환을 보여 준다.
+plot_behavior.py는 한글 글꼴이 필요하다. 문서의 그림을 다시 그릴 때 기존 PNG를 교체한다.
+기본 학습 그래프는 1,000회 학습 기록과 위의 초기 평가 시점을 사용한다.
+
+## 1순위만 선택할 때와 확률대로 선택할 때 비교하기
+
+앞에서 내보낸 ONNX 파일을 사용한다. 각 모델이 자기 자신과 대전할 때 행동 선택 방식만 바꿔 비교한다.
+버리기만 하는 상대와도 한 번 더 비교한다. 결과에서 discard가 true이면 버리기만 하는 상대다.
+win은 1순위만 선택한 쪽의 승률, no_open은 그쪽이 원정을 하나도 시작하지 않은 라운드 수다.
+
+```bash
+JAX_PLATFORMS=cpu uv run --with onnx python scripts/eval_action_choice.py \
+  web/public/models/borealis.onnx runs/A/borealis.onnx
+```
+
+## 엔트로피 계수 비교하기
+
+기본 설정을 복사해 run.total_updates를 150으로 바꾼다. run.seed는 20260716과 20260717,
+ppo.entropy_coef는 0, 0.01, 0.03을 조합한다. 같은 장치에서 한 번에 하나씩 총 여섯 번 학습한다.
+아래에서 C는 해당 조합의 설정 파일, A는 실험 모델, B는 같은 시드로 학습한 기본 모델(0.01)의 폴더다.
+
+```bash
+CUDA_VISIBLE_DEVICES=0 flock -n .compute.gpu0.lock uv run --with 'jax[cuda12]' python scripts/train.py \
+  --config C.yaml --snapshots 0 10 25 50 100
+JAX_PLATFORMS=cpu uv run python scripts/train.py --eval runs/A/latest runs/B/latest \
+  --matches 1024 --eval-seed 20261221
+```
+
+a_mean_lead는 실험 모델의 평균 점수에서 기본 모델의 평균 점수를 뺀 값이다.
+a_mean_lead_paired_ci95는 같은 카드 배치에서 자리를 바꿔 얻은 두 점수 차이를 먼저 평균한 뒤,
+1,024개 평균값의 표준오차에 1.96을 곱해 구한 95% 신뢰구간이다.
+
+## 낯선 상대와 대전하기
+
+아래 경로는 기준선 실험의 로컬 파일이다. 새 실험에는 비어 있는 출력 경로를 쓴다.
+GPU 번호는 CUDA와 nvidia-smi에서 다를 수 있다. 이 장비에서는 3060 Ti의 UUID로 지정한다.
+긴 작업은 tmux 세션에서 실행한다.
+
+```bash
+export CUDA_VISIBLE_DEVICES=GPU-6f065d8a-f148-1c17-de7b-6810d4a7277e
+export JAX_PLATFORMS=cuda XLA_PYTHON_CLIENT_PREALLOCATE=false
+base=runs/2026-12-17_201708_borealis
+continuation=runs/curve/2026-12-17_214253_continuation
+evaluate_opponents() {
+  flock -n .compute.gpu0.lock uv run --with 'jax[cuda12]' python scripts/eval_opponents.py \
+    --base "$base" --continuation "$continuation" "$@"
+}
+evaluate_opponents --early runs/tmp/full --out runs/robust/panel
+evaluate_opponents --seed 20261225 --out runs/robust/confirm
+evaluate_opponents --seed 20261227 --out runs/robust/control
+evaluate_opponents --seed 20261227 --break-after 8 --out runs/robust/deck
+uv run scripts/plot_opponents.py
+JAX_PLATFORMS=cpu uv run python scripts/replay_limits.py "$continuation/update2000" \
+  --bot staller --seed 20261224 --matches 128 --examples 2
+```
+
+results.json에는 평균과 95% 구간의 반너비가 들어 있다. 각 npz 파일의 history는 경기별 세 라운드 기록이고,
+fields는 각 열의 이름이다. lead는 AI의 경기 총점에서 상대의 총점을 뺀 값이다.
+앞 절반과 뒤 절반의 같은 위치에 있는 경기가 자리를 바꾼 한 쌍이다.
+
+## 고정된 상대에게 공격자 학습시키기
+
+위와 같은 장치 설정으로 실행한다. 먼저 --smoke 옵션을 붙여 별도 출력 경로에서 작은 실험으로 검증할 수 있다.
+실제 학습량은 공격자가 직접 행동한 턴으로 정한다. 각 모델 폴더의 config.json에 있는 기본 학습 횟수 대신
+protocol.json의 budgets와 metrics.jsonl의 total을 확인한다.
+
+```bash
+flock -n .compute.gpu0.lock uv run --with 'jax[cuda12]' python scripts/train_attackers.py \
+  --panel runs/robust/panel/results.json --out runs/robust/attackers
+```
+
+공격자는 매 턴 상대와의 점수 차이가 변한 만큼 보상을 받는다. 상대 차례도 미래 보상 계산에 포함하지만,
+공격자가 고른 행동만 행동 선택 학습에 사용한다. results.jsonl에는 평가 시점별 대전 기록이 쌓인다.
+로컬 문서 서버는 이 파일과 학습 기록에서 숫자만 읽어 공격자 실험 페이지에 표시한다.

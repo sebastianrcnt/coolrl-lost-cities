@@ -90,6 +90,9 @@ def head_to_head(
     wins = float((lead > 0).sum())
     ties = float((lead == 0).sum())
     low, high = _wilson(wins, games)
+    # One independent sample per deal, averaging both seat assignments.
+    paired = np.mean(leads, axis=0)
+    margin = 1.96 * paired.std(ddof=1) / math.sqrt(matches) if matches > 1 else None
     return {
         "matches": games,
         "a_win_rate": wins / games,
@@ -97,4 +100,9 @@ def head_to_head(
         "wilson_high": high,
         "ties": ties,
         "a_mean_lead": float(lead.mean()),
+        "a_mean_lead_paired_ci95": (
+            [float(paired.mean() - margin), float(paired.mean() + margin)]
+            if margin is not None
+            else None
+        ),
     }

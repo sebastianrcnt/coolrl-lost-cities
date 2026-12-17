@@ -1,0 +1,43 @@
+import jax
+import jax.numpy as jnp
+import numpy as np
+
+from lost_cities_jax.attacker import challenge, make_rollout
+from lost_cities_jax.match import match_legal_action_mask
+from lost_cities_jax.match_obs import match_observation
+from lost_cities_jax.match_ppo import create_match_train_state, match_lead
+from lost_cities_jax.opponents import actor_weights, paired_bank, policy_logits
+from lost_cities_jax.ppo import load_config
+
+
+def test_frozen_opponent_and_seat_relative_credits():
+    cfg = load_config("configs/borealis.yaml")
+    cfg.ppo.batch_games = 4
+    cfg.ppo.rollout_steps = 4
+    learner = create_match_train_state(cfg, jax.random.PRNGKey(7))
+    rival = create_match_train_state(cfg, jax.random.PRNGKey(8))
+    net = actor_weights(rival.params)
+    initial, _ = paired_bank(901, 2)
+    seats = jnp.arange(4) % 2
+    mover = initial.round.to_move
+    mask = jax.vmap(match_legal_action_mask)(initial)
+    expected = policy_logits(net, jax.vmap(match_observation)(initial, mover), mask).argmax(-1)
+    after, _, tr, _, _ = make_rollout(cfg)(learner, net, initial, jax.random.PRNGKey(9))
+    np.testing.assert_array_equal(tr.actor_mask[0], mover == seats)
+    np.testing.assert_array_equal(tr.actor_mask[0], ~tr.actor_mask[1])
+    np.testing.assert_array_equal(tr.action[0, mover != seats], expected[mover != seats])
+    assert mask[jnp.arange(4), tr.action[0]].all()
+    np.testing.assert_allclose(
+        tr.reward.sum(0) * cfg.reward.terminal_scale,
+        (1 - 2 * seats) * jax.vmap(match_lead)(after),
+        atol=1e-5,
+    )
+
+
+def test_same_network_challenge_reverses_sign_on_duplicate_deals():
+    cfg = load_config("configs/borealis.yaml")
+    net = actor_weights(create_match_train_state(cfg, jax.random.PRNGKey(11)).params)
+    env, seats = paired_bank(901, 3)
+    x, done = challenge(net, net, env, seats)
+    assert done
+    np.testing.assert_array_equal(x[:3], -x[3:])
