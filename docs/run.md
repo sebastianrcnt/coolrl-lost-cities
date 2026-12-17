@@ -153,6 +153,19 @@ results.json에는 평균과 95% 구간의 반너비가 들어 있다. 각 npz �
 fields는 각 열의 이름이다. lead는 AI의 경기 총점에서 상대의 총점을 뺀 값이다.
 앞 절반과 뒤 절반의 같은 위치에 있는 경기가 자리를 바꾼 한 쌍이다.
 
+## Expert v3 평가
+
+위의 evaluate_opponents 함수와 장치 설정을 사용한다. expert2는 v2, expert3는 v3, expert3_no_delay는 높은 숫자와 간격에 대한 감점만 제거한 대조군이다.
+승률은 각 npz의 lead가 음수인 경기의 비율이다. 웹 주소에 `?bot=expert3`을 붙이면 v3와 대전한다.
+
+```bash
+for bot in expert2 expert3 expert3_no_delay; do
+  evaluate_opponents --bot "$bot" --seed 20261231 --sample-seed 20270101 --out "runs/robust/$bot-final"
+done
+```
+
+별도 재학습 모델은 base를 runs/behavior/2026-12-17_224042_behavior로 바꾼 뒤 새 출력 경로에 실행하고 1,000회 결과만 사용한다.
+
 ## 고정된 상대에게 공격자 학습시키기
 
 위와 같은 장치 설정으로 실행한다. 먼저 --smoke 옵션을 붙여 별도 출력 경로에서 작은 실험으로 검증할 수 있다.

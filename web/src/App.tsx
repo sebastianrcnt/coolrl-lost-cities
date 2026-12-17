@@ -23,22 +23,25 @@ import {
 import { matchFromSeed, normalizeSeed, randomSeed } from "./game/random";
 import { parseSavedGame, SAVED_GAME_KEY, type SavedGame } from "./game/persistence";
 import { DRAW_DECK, N_CARDS, PLAY, type PlaceType } from "./game/types";
+import { expertV3Action } from "./model/expertV3";
 import { expertAction } from "./model/expert";
 import { useCardMotion } from "./ui/useCardMotion";
 
 /** One deal, or the classic three-round match decided on the summed total. */
 export type Mode = 1 | 3;
 
-const opponents = { expert: "Expert v1", expert2: "Expert v2", ppo: "Borealis", ppo2000: "PPO 2000" };
+const opponents = { expert: "Expert v1", expert2: "Expert v2", expert3: "Expert v3", ppo: "Borealis", ppo2000: "PPO 2000" };
 type Bot = keyof typeof opponents;
 const requestedBot = new URLSearchParams(window.location.search).get("bot");
 const bot: Bot = requestedBot && Object.hasOwn(opponents, requestedBot) ? requestedBot as Bot : "ppo";
-const expert = bot === "expert" || bot === "expert2";
+const expert = bot.startsWith("expert");
 const modelName = opponents[bot].toUpperCase();
 const MODE_KEY = bot === "ppo" ? "lost-cities.mode" : `lost-cities.${bot}.mode`;
 const SAVE_KEY = bot === "ppo" ? SAVED_GAME_KEY : `lost-cities.${bot}.game.v2`;
 type Opponent = { action: (match: MatchState, seed: string) => number | Promise<number> };
-const expertBot: Opponent = { action: match => expertAction(match.round, bot === "expert2") };
+const expertBot: Opponent = {
+  action: match => bot === "expert3" ? expertV3Action(match.round) : expertAction(match.round, bot === "expert2"),
+};
 
 function switchOpponent(bot: Bot) {
   const url = new URL(window.location.href);

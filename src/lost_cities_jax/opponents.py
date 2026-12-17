@@ -5,7 +5,7 @@ import jax.numpy as jnp
 import numpy as np
 
 from lost_cities_jax.engine import expedition_scores
-from lost_cities_jax.expert import expert_action
+from lost_cities_jax.expert import expert_action, expert_v2_action, expert_v3_action
 from lost_cities_jax.match import (
     match_legal_action_mask,
     match_reset_from,
@@ -18,7 +18,8 @@ from lost_cities_jax.ppo import mask_logits
 from lost_cities_jax.types import DISCARD, HAND_SIZE, N_CARDS, N_DRAW_SOURCES, N_PLACE_TYPES, PLAY
 
 DEFAULT_BOTS = ("discard", "racer", "staller")
-BOTS = (*DEFAULT_BOTS, "expert")
+SERIES_BOTS = (*DEFAULT_BOTS, "expert")
+BOTS = (*SERIES_BOTS, "expert2", "expert3", "expert3_no_delay")
 FIELDS = (
     "length",
     "forced",
@@ -52,6 +53,11 @@ def bot_action(mask, bot):
 
 def opponent_actions(boards, masks, bot):
     """Dispatch once per batch. Expert also needs the visible game state."""
+    if BOTS[bot] in ("expert3", "expert3_no_delay"):
+        delay = BOTS[bot] == "expert3"
+        return jax.vmap(lambda board: expert_v3_action(board, delay_high=delay))(boards)
+    if BOTS[bot] == "expert2":
+        return jax.vmap(expert_v2_action)(boards)
     if BOTS[bot] == "expert":
         return jax.vmap(expert_action)(boards)
     return jax.vmap(bot_action, (0, None))(masks, bot)

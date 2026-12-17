@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 
 from lost_cities_jax.engine import reset_from_order
-from lost_cities_jax.expert import expert_action
+from lost_cities_jax.expert import expert_action, expert_v2_action, expert_v3_action
 from lost_cities_jax.match import match_legal_action_mask
 from lost_cities_jax.opponents import (
     BOTS,
@@ -28,12 +28,13 @@ def test_expert_matches_original_openings():
     assert masks[jnp.arange(16), moves].all()
 
 
-def test_expert_cannot_see_hidden_cards():
+@pytest.mark.parametrize("policy", [expert_action, expert_v2_action, expert_v3_action])
+def test_expert_cannot_see_hidden_cards(policy):
     decks = jax.vmap(lambda k: jax.random.permutation(k, 60))(
         jax.random.split(jax.random.PRNGKey(912), 32)
     )
     other = decks.at[:, 8:].set(decks[:, 8:][:, ::-1])
-    choose = jax.vmap(lambda deck: expert_action(reset_from_order(deck)))
+    choose = jax.vmap(lambda deck: policy(reset_from_order(deck)))
     np.testing.assert_array_equal(choose(decks), choose(other))
 
 
@@ -59,8 +60,8 @@ def test_duplicate_deals_and_legal_moves():
     for a in jax.tree.leaves(env):
         np.testing.assert_array_equal(a[:8], a[8:])
     masks = jax.vmap(match_legal_action_mask)(env)
-    for i in range(3):
-        a = jax.vmap(bot_action, (0, None))(masks, i)
+    for i in range(len(BOTS)):
+        a = opponent_actions(env.round, masks, i)
         assert masks[jnp.arange(16), a].all()
 
 
@@ -69,3 +70,14 @@ def test_deals_are_independent_units():
     assert paired_estimate([1, 3, 1, 3]) == pytest.approx([2, 1.96])
     with pytest.raises(ValueError):
         paired_estimate([1, 2])
+
+
+def test_v3_scores_all_three_wagers_equally():
+    # Change only which copy of the red wager was dealt.
+    cards = [0, 6, 13, 19, 37, 45, 49, 59]
+    decks = []
+    for wager in range(3):
+        hand = [wager, *cards[1:]]
+        decks.append(hand + [card for card in range(60) if card not in hand])
+    choices = jax.vmap(lambda d: expert_v3_action(reset_from_order(d)))(jnp.array(decks))
+    np.testing.assert_array_equal(choices, jnp.repeat(choices[0], 3))

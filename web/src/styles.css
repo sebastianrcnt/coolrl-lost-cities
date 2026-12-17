@@ -750,6 +750,10 @@ button.card:disabled { cursor: default; }
   grid-template-columns: 1fr 1fr;
 }
 
+.menu-modes[aria-label="대전 상대"] button:nth-child(3) {
+  grid-column: 1 / -1;
+}
+
 .menu-modes button {
   flex: 1;
   font-size: 10px;

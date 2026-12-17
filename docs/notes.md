@@ -2,6 +2,7 @@
 
 [연구 요약](../README.md)에서 다룬 질문을 어떻게 검증했는지 정리했다.
 
+- [Expert v3](results/2026-12-18-expert-v3.md) · 높은 숫자를 늦게 내는 효과
 - [확률 선택 평가](results/2026-12-18-sampled.md) · 현재 웹과 같은 방식으로 다시 평가한 결과
 - [실험 계획](plans/01-robustness.md) · 결과를 보기 전에 정한 비교 기준
 - [추가 학습](results/2026-12-17-self-play.md) · 이전 모델과의 맞대결

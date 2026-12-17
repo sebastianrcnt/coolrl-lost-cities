@@ -191,6 +191,79 @@ def expert_action(state: State) -> jax.Array:
     return _argmax_legal(mask, scores)
 
 
+def expert_v2_action(state: State) -> jax.Array:
+    """Keep v1's expedition and draw, playing the lowest legal number first."""
+    action = expert_action(state)
+    hand = current_hand_sorted(state).astype(jnp.int32)
+    slot = action // (N_PLACE_TYPES * N_DRAW_SOURCES)
+    card = hand[slot]
+    lower = (
+        (hand // CARDS_PER_COLOR == card // CARDS_PER_COLOR)
+        & (hand % CARDS_PER_COLOR >= 3)
+        & (hand < card)
+        & legal_action_mask(state)[:: N_PLACE_TYPES * N_DRAW_SOURCES]
+    )
+    replace = (action // N_DRAW_SOURCES % N_PLACE_TYPES == PLAY) & lower.any()
+    first = jnp.argmax(lower) * N_PLACE_TYPES * N_DRAW_SOURCES + action % N_DRAW_SOURCES
+    return jnp.where(replace, first, action).astype(jnp.int32)
+
+
+def expert_v3_action(state: State, *, delay_high: bool = True) -> jax.Array:
+    """Reserve turns for cards in hand. All scores use units of 1/120 for exact JS parity."""
+    me = state.to_move.astype(jnp.int32)
+    hand = current_hand_sorted(state).astype(jnp.int32)
+    color = hand // CARDS_PER_COLOR
+    slot = hand % CARDS_PER_COLOR
+    rank = jnp.where(slot < 3, 0, slot - 1)
+    wager = rank == 0
+    remaining = N_CARDS - state.draw_ptr.astype(jnp.int32)
+    top = state.col_top[me].astype(jnp.int32)
+    opened = state.col_len[me] > 0
+    bets = state.col_hs[me].astype(jnp.int32)
+    playable = (rank > top[color]) | (wager & (top[color] == 0))
+    suit = jnp.arange(N_COLORS)
+    numbers = (color[:, None] == suit) & (playable & ~wager)[:, None]
+    sums = (numbers * rank[:, None]).sum(0)
+    counts = numbers.sum(0)
+    lowest = jnp.where(numbers, rank[:, None], 11).min(0)
+
+    # With both players drawing from deck, how many uncommitted turns remain?
+    spare = (remaining + 1) // 2 - (counts * opened).sum()
+    viable = sums * DECK_DRAWS >= 20 * DECK_DRAWS - 6 * remaining
+    ready = opened | (viable & (counts <= spare))
+    can_invest = (sums[color] * DECK_DRAWS >= 20 * DECK_DRAWS - 12 * remaining) & (
+        spare >= jnp.where(opened[color], 1, counts[color] + 1)
+    )
+
+    # Price the opportunity to fill gaps. The penalty disappears near the end.
+    gap = jnp.maximum(rank - top[color] - 1, 0)
+    time = jnp.clip(remaining - 4, 0, 24) if delay_high else 0
+    urgency = jnp.where(spare <= 0, 80, 0)
+    play = 120 * (27 + jnp.where(opened[color], urgency + 3 * bets[color], -4))
+    play -= 216 * rank + 5 * time * (8 * gap + 2 * rank)
+    play = jnp.where((lowest[color] == rank) & ready[color], play, -500 * 120)
+    play = jnp.where(wager & can_invest, 50 * 120, play)
+
+    # Prefer dead cards, unless handing them over helps the opponent.
+    rival_top = state.col_top[1 - me, color].astype(jnp.int32)
+    multiplier = 1 + state.col_hs[1 - me, color].astype(jnp.int32)
+    danger = jnp.where(rank > rival_top, rank * multiplier, 0)
+    danger += jnp.where(wager & (rival_top == 0), 5, 0)
+    keep = jnp.where(wager, 240 + 30 * sums[color], 168 * rank + 42 * sums[color])
+    discard = -480 * danger - jnp.where(playable, keep, -600)
+    discard -= jnp.where(opened[color] & playable & ~wager, 60 * 120, 0)
+
+    # Only pick up numbers for existing expeditions.
+    pile = state.pile[suit, jnp.maximum(state.pile_len - 1, 0)].astype(jnp.int32)
+    pile_slot = pile % CARDS_PER_COLOR
+    value = jnp.where(pile_slot < 3, 0, pile_slot - 1)
+    useful = (value > top) & opened & (remaining > 1)
+    draw = jnp.where(useful, 180 * value + 240, -30 * 120)
+    draws = jnp.concatenate([jnp.zeros(1, dtype=jnp.int32), draw])
+    scores = jnp.stack([play, discard], axis=1)[:, :, None] + draws
+    return _argmax_legal(legal_action_mask(state), scores.reshape(-1))
+
+
 def _hand_color_features(hand: jax.Array) -> tuple[jax.Array, jax.Array, jax.Array]:
     valid = hand < N_CARDS
     safe = jnp.clip(hand, 0, N_CARDS - 1)

@@ -12,6 +12,7 @@ from lost_cities_jax.opponents import (
     BOTS,
     DEFAULT_BOTS,
     FIELDS,
+    SERIES_BOTS,
     actor_weights,
     evaluate,
     paired_bank,
@@ -29,7 +30,7 @@ def main():
     p.add_argument("--out", type=Path, required=True)
     source = p.add_mutually_exclusive_group(required=True)
     source.add_argument(
-        "--series", type=Path, help="All snapshots in a fresh run vs all bots, sampled PPO"
+        "--series", type=Path, help="All snapshots in a fresh run vs original four bots, sampled PPO"
     )
     source.add_argument("--base", type=Path)
     p.add_argument("--continuation", type=Path)
@@ -53,7 +54,7 @@ def main():
         paths.update({u: args.early / f"update{u}" for u in (50, 500)})
         paths.update({u: args.continuation / f"update{u}" for u in (1250, 1500, 1750)})
     args.out.mkdir(parents=True, exist_ok=False)
-    bots = (args.bot,) if args.bot else (BOTS if args.series else DEFAULT_BOTS)
+    bots = (args.bot,) if args.bot else (SERIES_BOTS if args.series else DEFAULT_BOTS)
     template = create_match_train_state(cfg, jax.random.PRNGKey(0))
     env, seats = paired_bank(args.seed, args.deals)
     refs = {}
