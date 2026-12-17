@@ -21,7 +21,8 @@ def test_frozen_opponent_and_seat_relative_credits():
     seats = jnp.arange(4) % 2
     mover = initial.round.to_move
     mask = jax.vmap(match_legal_action_mask)(initial)
-    expected = policy_logits(net, jax.vmap(match_observation)(initial, mover), mask).argmax(-1)
+    logits = policy_logits(net, jax.vmap(match_observation)(initial, mover), mask)
+    expected = jax.random.categorical(jax.random.split(jax.random.PRNGKey(9), 4)[3], logits)
     after, _, tr, _, _ = make_rollout(cfg)(learner, net, initial, jax.random.PRNGKey(9))
     np.testing.assert_array_equal(tr.actor_mask[0], mover == seats)
     np.testing.assert_array_equal(tr.actor_mask[0], ~tr.actor_mask[1])
@@ -34,10 +35,12 @@ def test_frozen_opponent_and_seat_relative_credits():
     )
 
 
-def test_same_network_challenge_reverses_sign_on_duplicate_deals():
+def test_sampled_challenge_replays_and_reverses_sign_with_same_random_draws():
     cfg = load_config("configs/borealis.yaml")
     net = actor_weights(create_match_train_state(cfg, jax.random.PRNGKey(11)).params)
     env, seats = paired_bank(901, 3)
-    x, done = challenge(net, net, env, seats)
+    key = jax.random.PRNGKey(19)
+    x, done = challenge(net, net, env, seats, key)
+    reverse, _ = challenge(net, net, env, 1 - seats, key)
     assert done
-    np.testing.assert_array_equal(x[:3], -x[3:])
+    np.testing.assert_array_equal(x, -reverse)

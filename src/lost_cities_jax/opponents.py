@@ -79,7 +79,7 @@ def break_stall(action, idle, threshold):
 
 
 @jax.jit(static_argnames=("bot",))
-def evaluate(net, initial, seats, bot, key=None, threshold=None):
+def evaluate(net, initial, seats, bot, key, threshold=None):
     n = len(seats)
     idx = jnp.arange(n)
 
@@ -90,11 +90,7 @@ def evaluate(net, initial, seats, bot, key=None, threshold=None):
         own = active & (who == seats)
         mask = jax.vmap(match_legal_action_mask)(env)
         logits = policy_logits(net, jax.vmap(match_observation)(env, who), mask)
-        choice = (
-            logits.argmax(-1)
-            if key is None
-            else jax.random.categorical(jax.random.fold_in(key, t), logits)
-        )
+        choice = jax.random.categorical(jax.random.fold_in(key, t), logits)
         if threshold is not None:
             choice = break_stall(choice, idle, threshold)
         act = jnp.where(own, choice, opponent_actions(env.round, mask, bot))

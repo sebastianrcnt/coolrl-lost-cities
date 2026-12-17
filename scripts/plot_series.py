@@ -12,17 +12,17 @@ from plot_behavior import axis, figure, gray, ink, label, rust, save, teal
 
 
 def main():
-    results = json.loads(Path("runs/robust/series/results.json").read_text())
+    results = json.loads(Path("runs/robust/series-sample/results.json").read_text())
     steps = sorted(map(int, results["paths"]))
 
     def values(bot, key):
-        return np.array([results["scores"][f"{u}_first_{bot}"][key] for u in steps])
+        return np.array([results["scores"][f"{u}_sample_{bot}"][key] for u in steps])
 
     x = np.log1p(steps)
     ticks = [0, 2, 5, 10, 25, 50, 100, 250, 500, 1000]
     fig = figure(
         "어떤 상대부터 이기기 시작했을까?",
-        "상대별 승률 (%)  ·  점 하나는 8,192경기  ·  초반을 넓게 표시",
+        "확률 선택 · 상대별 승률 (%)  ·  점 하나는 8,192경기  ·  초반을 넓게 표시",
         6,
     )
     ax = axis(fig, 0.16, 0.73, (0, x[-1]), (-3, 104), np.log1p(ticks), [0, 25, 50, 75, 100])
@@ -57,25 +57,25 @@ def main():
         color=gray,
         fontsize=11.5,
     )
-    save(fig, "series")
+    save(fig, "series_sample")
     fig = figure(
         "Expert를 상대로 본전은 언제 찾았을까?",
-        "경기당 평균 점수  ·  두 선의 차이가 PPO의 평균 점수 차이",
+        "확률 선택 · 경기당 평균 점수  ·  두 선의 차이가 PPO의 평균 점수 차이",
         5.6,
     )
     ax = axis(
-        fig, 0.17, 0.78, (0, 1000), (-60, 54), [0, 100, 250, 500, 750, 1000], [-50, -25, 0, 25, 50]
+        fig, 0.17, 0.78, (0, 1000), (-85, 54), [0, 100, 250, 500, 750, 1000], [-75, -50, -25, 0, 25, 50]
     )
     ax.axhline(0, color=ink, lw=1, ls="--")
     use = np.array(steps) >= 50
     for key, c, name, marker in [("rival", rust, "Expert", "s"), ("points", teal, "PPO", "o")]:
         y = values("expert", key)
         ax.plot(np.array(steps)[use], y[use], marker=marker, lw=2.5, ms=5, color=c, clip_on=False)
-        label(ax, 1000, y[-1], f"{name}  {y[-1]:.1f}점", color=c, ha="right", dy=-21 if key == "points" else 9)
+        label(ax, 1000, y[-1], f"{name}  {y[-1]:.1f}점", color=c, ha="right", dy=12)
     ax.axvspan(250, 500, color=teal, alpha=0.07)
     ax.text(375, -33, "250~500회 사이에\n평균 점수 역전", ha="center", color=teal, fontsize=12)
     fig.text(0.5, 0.035, "누적 학습 횟수  ·  50회부터 표시", ha="center", color=gray)
-    save(fig, "expert_scores")
+    save(fig, "expert_scores_sample")
 
 
 if __name__ == "__main__":

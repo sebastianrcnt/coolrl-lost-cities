@@ -66,27 +66,26 @@ npm run build
 CUDA_VISIBLE_DEVICES=1 flock -n .compute.lock uv run --with 'jax[cuda12]' python scripts/train.py \
   --snapshots 0 1 2 5 10 15 20 25 30 40 50 75 100 150 200 250 500 750
 mkdir -p runs/A/eval
-uv run python scripts/eval_behavior.py runs/A/update* runs/A/latest > runs/A/eval/greedy.jsonl
 uv run python scripts/eval_behavior.py --sample-seed 20261220 runs/A/update* runs/A/latest > runs/A/eval/sampled.jsonl
 uv run python scripts/replay_limits.py runs/A/latest
 uv run scripts/plot_behavior.py --run runs/A --eval-dir runs/A/eval
 ```
 
 평가에는 기본적으로 같은 512가지 카드 배치를 사용한다. 저장한 모델별로 결과를 JSON 한 줄에 출력한다.
-첫 평가 명령은 매 턴 1순위만 선택한다. 두 번째는 모델이 정한 확률대로 선택한다. opened_histogram의 인덱스
+웹과 모든 PPO 학습·평가는 가능한 행동 중 모델이 정한 확률대로 선택한다. 평가에서 난수 시드를 고정하면 결과를 재현할 수 있다. opened_histogram의 인덱스
 0~5는 한 사람이 시작한 원정 개수다. forced_rounds는 덱에 카드가 남은 채 400턴 제한에 걸린 라운드 수다. rounds_completed는 끝난 라운드 전체를 센다.
 기존 max_steps_rate는 마지막 라운드만 대상으로 한다.
 
-replay_limits.py는 1순위만 선택했을 때 400턴 제한에 걸린 라운드를 다시 재생한다.
+replay_limits.py는 확률대로 선택했을 때 400턴 제한에 걸린 라운드를 다시 재생한다.
 마지막에 같은 행동이 세 번 이상 반복되면 주기와 마지막 한 주기의 카드 교환을 보여 준다.
 plot_behavior.py는 한글 글꼴이 필요하다. 문서의 그림을 다시 그릴 때 기존 PNG를 교체한다.
 기본 학습 그래프는 1,000회 학습 기록과 위의 초기 평가 시점을 사용한다.
 
-## 1순위만 선택할 때와 확률대로 선택할 때 비교하기
+## ONNX 모델로 자가대국과 버리기만 하는 상대 평가하기
 
-앞에서 내보낸 ONNX 파일을 사용한다. 각 모델이 자기 자신과 대전할 때 행동 선택 방식만 바꿔 비교한다.
+앞에서 내보낸 ONNX 파일을 사용한다. 각 모델이 자기 자신과 대전한다.
 버리기만 하는 상대와도 한 번 더 비교한다. 결과에서 discard가 true이면 버리기만 하는 상대다.
-win은 1순위만 선택한 쪽의 승률, no_open은 그쪽이 원정을 하나도 시작하지 않은 라운드 수다.
+win은 평가 대상 PPO의 승률, no_open은 그쪽이 원정을 하나도 시작하지 않은 라운드 수다.
 
 ```bash
 JAX_PLATFORMS=cpu uv run --with onnx python scripts/eval_action_choice.py \
@@ -125,11 +124,10 @@ evaluate_opponents() {
   flock -n .compute.gpu0.lock uv run --with 'jax[cuda12]' python scripts/eval_opponents.py \
     --base "$base" --continuation "$continuation" "$@"
 }
-evaluate_opponents --early runs/tmp/full --out runs/robust/panel
-evaluate_opponents --seed 20261225 --out runs/robust/confirm
-evaluate_opponents --seed 20261227 --out runs/robust/control
-evaluate_opponents --seed 20261227 --break-after 8 --out runs/robust/deck
-uv run scripts/plot_opponents.py
+evaluate_opponents --early runs/tmp/full --out runs/robust/panel-sample
+evaluate_opponents --seed 20261225 --out runs/robust/confirm-sample
+evaluate_opponents --seed 20261227 --out runs/robust/control-sample
+evaluate_opponents --seed 20261227 --break-after 8 --out runs/robust/deck-sample
 JAX_PLATFORMS=cpu uv run python scripts/replay_limits.py "$continuation/update2000" \
   --bot staller --seed 20261224 --matches 128 --examples 2
 ```
@@ -138,17 +136,17 @@ JAX_PLATFORMS=cpu uv run python scripts/replay_limits.py "$continuation/update20
 [Expert](../src/lost_cities_jax/expert.py)만 상대하려면 위 함수로 다음 명령을 실행한다.
 
 ```bash
-evaluate_opponents --bot expert --out runs/robust/expert
+evaluate_opponents --bot expert --out runs/robust/expert-sample
 ```
 
-[학습 단계별 승률](results/2026-12-18-series.md)은 한 학습 실행의 모든 저장 시점에서 네 봇을 상대한다.
-위 장치 설정을 사용하고 출력 경로는 새로 지정한다. 마지막 명령은 기존 학습의 Expert 결과를 별도로 재현한다.
+[확률 선택 평가](results/2026-12-18-sampled.md)은 한 학습 실행의 모든 저장 시점에서 네 봇을 상대한다.
+위 장치 설정을 사용하고 출력 경로는 새로 지정한다. 마지막 명령은 기존 학습 모델도 Expert 상대로 확률 선택으로 평가한다.
 
 ```bash
 flock -n .compute.gpu0.lock uv run --with 'jax[cuda12]' python scripts/eval_opponents.py \
-  --series runs/behavior/2026-12-17_224042_behavior --out runs/robust/series
+  --series runs/behavior/2026-12-17_224042_behavior --out runs/robust/series-sample
 uv run scripts/plot_series.py
-evaluate_opponents --early runs/tmp/full --bot expert --out runs/robust/expert-history
+evaluate_opponents --early runs/tmp/full --bot expert --out runs/robust/expert-history-sample
 ```
 
 results.json에는 평균과 95% 구간의 반너비가 들어 있다. 각 npz 파일의 history는 경기별 세 라운드 기록이고,
@@ -163,9 +161,9 @@ protocol.json의 budgets와 metrics.jsonl의 total을 확인한다.
 
 ```bash
 flock -n .compute.gpu0.lock uv run --with 'jax[cuda12]' python scripts/train_attackers.py \
-  --panel runs/robust/panel/results.json --out runs/robust/attackers
+  --panel runs/robust/panel-sample/results.json --out runs/robust/attackers-sample
 ```
 
 공격자는 매 턴 상대와의 점수 차이가 변한 만큼 보상을 받는다. 상대 차례도 미래 보상 계산에 포함하지만,
 공격자가 고른 행동만 행동 선택 학습에 사용한다. results.jsonl에는 평가 시점별 대전 기록이 쌓인다.
-로컬 문서 서버는 이 파일과 학습 기록에서 숫자만 읽어 공격자 실험 페이지에 표시한다.
+고정 상대와 공격자 모두 확률대로 선택한다. 로컬 문서 서버의 기존 공격자 실험 페이지는 변경 전 실행 기록을 표시한다.

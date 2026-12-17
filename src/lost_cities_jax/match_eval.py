@@ -60,7 +60,8 @@ def head_to_head(
     @jax.jit
     def run(env: MatchState, a_seat: jax.Array):
         def body(carry, _):
-            env, _unused = carry
+            env, key = carry
+            key, action_key = jax.random.split(key)
             to_move = env.round.to_move.astype(jnp.int32)
             obs = jax.vmap(match_observation)(env, to_move)
             critic = jax.vmap(match_critic_observation)(env, to_move)
@@ -68,14 +69,13 @@ def head_to_head(
 
             logits_a, _ = model.apply(params_a, obs, critic)
             logits_b, _ = model.apply(params_b, obs, critic)
-            act_a = jnp.argmax(mask_logits(logits_a, mask), axis=-1).astype(jnp.int32)
-            act_b = jnp.argmax(mask_logits(logits_b, mask), axis=-1).astype(jnp.int32)
-
-            action = jnp.where(to_move == a_seat, act_a, act_b)
+            logits = jnp.where((to_move == a_seat)[:, None], logits_a, logits_b)
+            action = jax.random.categorical(action_key, mask_logits(logits, mask))
             env, _, _ = jax.vmap(match_step, in_axes=(0, 0))(env, action)
-            return (env, _unused), None
+            return (env, key), None
 
-        (env, _), _ = jax.lax.scan(body, (env, jnp.int32(0)), xs=None, length=MATCH_SCAN_STEPS)
+        key = jax.random.fold_in(jax.random.PRNGKey(seed), a_seat[0])
+        (env, _), _ = jax.lax.scan(body, (env, key), xs=None, length=MATCH_SCAN_STEPS)
         return env
 
     leads = []
@@ -94,6 +94,8 @@ def head_to_head(
     paired = np.mean(leads, axis=0)
     margin = 1.96 * paired.std(ddof=1) / math.sqrt(matches) if matches > 1 else None
     return {
+        "action_selection": "sample",
+        "seed": seed,
         "matches": games,
         "a_win_rate": wins / games,
         "wilson_low": low,

@@ -1,4 +1,4 @@
-"""Evaluate frozen policies on the same complete matches with greedy or sampled play."""
+"""Evaluate frozen policies on the same complete matches with sampled play."""
 
 import argparse
 import json
@@ -17,7 +17,7 @@ from lost_cities_jax.types import N_DRAW_SOURCES, N_PLACE_TYPES, PLAY
 
 
 @jax.jit
-def evaluate(state, initial, sampling_key=None):
+def evaluate(state, initial, sampling_key):
     def body(carry):
         t, env, totals = carry
         who = env.round.to_move.astype(jnp.int32)
@@ -26,10 +26,7 @@ def evaluate(state, initial, sampling_key=None):
         logits, _ = state.apply_fn(state.params, obs, critic)
         mask = jax.vmap(match_legal_action_mask)(env)
         masked = mask_logits(logits, mask)
-        if sampling_key is None:
-            actions = masked.argmax(axis=-1)
-        else:
-            actions = jax.random.categorical(jax.random.fold_in(sampling_key, t), masked)
+        actions = jax.random.categorical(jax.random.fold_in(sampling_key, t), masked)
         after, _, _, board = jax.vmap(match_step_with_round)(env, actions)
         active = ~env.done
         stats = behavior_metrics(jax.vmap(sample_round)(board, active), actions, active)
@@ -53,11 +50,11 @@ def main():
     parser.add_argument("checkpoints", nargs="+", type=Path)
     parser.add_argument("--matches", type=int, default=512)
     parser.add_argument("--seed", type=int, default=20261219)
-    parser.add_argument("--sample-seed", type=int, help="Sample actions instead of taking argmax")
+    parser.add_argument("--sample-seed", type=int, default=20261220)
     args = parser.parse_args()
     if args.matches < 1:
         parser.error("--matches must be positive")
-    key = None if args.sample_seed is None else jax.random.PRNGKey(args.sample_seed)
+    key = jax.random.PRNGKey(args.sample_seed)
     initial = jax.vmap(match_reset_from)(*match_bank(args.seed, args.matches))
     cfg = load_config(args.checkpoints[0].parent / "config.json")
     template = create_match_train_state(cfg, jax.random.PRNGKey(0))

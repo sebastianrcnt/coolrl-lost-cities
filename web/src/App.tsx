@@ -32,7 +32,7 @@ export type Mode = 1 | 3;
 const expert = new URLSearchParams(window.location.search).get("bot") === "expert";
 const MODE_KEY = expert ? "lost-cities.expert.mode" : "lost-cities.mode";
 const SAVE_KEY = expert ? "lost-cities.expert.game.v2" : SAVED_GAME_KEY;
-type Opponent = { action: (match: MatchState) => number | Promise<number> };
+type Opponent = { action: (match: MatchState, seed: string) => number | Promise<number> };
 const expertBot: Opponent = { action: match => expertAction(match.round) };
 
 function switchOpponent(bot: "expert" | "ppo") {
@@ -228,7 +228,7 @@ function App() {
     const timer = window.setTimeout(async () => {
       setThinking(true);
       try {
-        const action = await policy.action(match);
+        const action = await policy.action(match, seed);
         if (generation.current !== currentGeneration) return;
         pushFrame({
           state: matchStep(match, action),
@@ -243,7 +243,7 @@ function App() {
       }
     }, 620);
     return () => window.clearTimeout(timer);
-  }, [policy, rivalSuspended, match, state.toMove]);
+  }, [policy, rivalSuspended, match, seed, state.toMove]);
 
   /** Deal the next round from the round-complete pause. */
   function advanceRound() {

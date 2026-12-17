@@ -24,11 +24,12 @@ from lost_cities_jax.ppo import load_config, restore_checkpoint
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--seed", type=int, default=20261224)
+    p.add_argument("--sample-seed", type=int, default=20261226)
     p.add_argument("--deals", type=int, default=4096)
     p.add_argument("--out", type=Path, required=True)
     source = p.add_mutually_exclusive_group(required=True)
     source.add_argument(
-        "--series", type=Path, help="All snapshots in a fresh run vs all bots, top choice only"
+        "--series", type=Path, help="All snapshots in a fresh run vs all bots, sampled PPO"
     )
     source.add_argument("--base", type=Path)
     p.add_argument("--continuation", type=Path)
@@ -58,6 +59,8 @@ def main():
     refs = {}
     results = {
         "seed": args.seed,
+        "sample_seed": args.sample_seed,
+        "action_selection": "sample",
         "deals": args.deals,
         "paths": {u: str(v) for u, v in paths.items()},
         "scores": {},
@@ -66,33 +69,30 @@ def main():
         state = restore_checkpoint(path, template)
         assert int(state.step) == u * cfg.ppo.minibatches * cfg.ppo.epochs
         net = actor_weights(state.params)
-        modes = ["first", "sample"] if not args.series and u in (1000, 2000) else ["first"]
-        if args.break_after is not None:
-            modes = [f"deck{args.break_after}"]
-        for mode in modes:
-            key = jax.random.PRNGKey(20261226) if mode == "sample" else None
-            for name in bots:
-                i = BOTS.index(name)
-                label = f"{u}_{mode}_{name}"
-                h, x, done = jax.device_get(evaluate(net, env, seats, i, key, args.break_after))
-                assert done
-                stats = summarize(h, x)
-                stats["win_margin"] = paired_estimate(x > 0)[1]
-                stats["per_expedition"] = (
-                    stats["points"] / (3 * stats["opened"]) if stats["opened"] else None
+        mode = "sample" if args.break_after is None else f"sample_deck{args.break_after}"
+        key = jax.random.PRNGKey(args.sample_seed)
+        for name in bots:
+            i = BOTS.index(name)
+            label = f"{u}_{mode}_{name}"
+            h, x, done = jax.device_get(evaluate(net, env, seats, i, key, args.break_after))
+            assert done
+            stats = summarize(h, x)
+            stats["win_margin"] = paired_estimate(x > 0)[1]
+            stats["per_expedition"] = (
+                stats["points"] / (3 * stats["opened"]) if stats["opened"] else None
+            )
+            if i == 0:
+                assert stats["rival_opened"] == 0 and np.all(
+                    h[:, :, FIELDS.index("rival")] == 0
                 )
-                if i == 0:
-                    assert stats["rival_opened"] == 0 and np.all(
-                        h[:, :, FIELDS.index("rival")] == 0
-                    )
-                if u == 1000:
-                    refs[mode, i] = x
-                if u == 2000 and (mode, i) in refs:
-                    stats["change"] = paired_estimate(x - refs[mode, i])
-                np.savez_compressed(args.out / f"{label}.npz", history=h, lead=x, fields=FIELDS)
-                results["scores"][label] = stats
-                print(label, stats["lead"], stats.get("change"), stats["forced"], flush=True)
-                (args.out / "results.json").write_text(json.dumps(results, indent=2) + "\n")
+            if u == 1000:
+                refs[mode, i] = x
+            if u == 2000 and (mode, i) in refs:
+                stats["change"] = paired_estimate(x - refs[mode, i])
+            np.savez_compressed(args.out / f"{label}.npz", history=h, lead=x, fields=FIELDS)
+            results["scores"][label] = stats
+            print(label, stats["lead"], stats.get("change"), stats["forced"], flush=True)
+            (args.out / "results.json").write_text(json.dumps(results, indent=2) + "\n")
 
 
 if __name__ == "__main__":

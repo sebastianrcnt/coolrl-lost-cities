@@ -1,4 +1,4 @@
-"""Train one PPO player against a frozen deterministic actor."""
+"""Train one PPO player against a frozen stochastic actor."""
 
 import jax
 import jax.numpy as jnp
@@ -36,15 +36,14 @@ def make_rollout(cfg):
     def run(state, net, env, rng):
         def step(carry, _):
             env, key = carry
-            key, act_key, reset_key = jax.random.split(key, 3)
+            key, act_key, reset_key, rival_key = jax.random.split(key, 4)
             obs, critic = views(env)
             legal = jax.vmap(match_legal_action_mask)(env)
             logits, v = state.apply_fn(state.params, obs, critic)
             logits = mask_logits(logits, legal)
             move = jax.random.categorical(act_key, logits).astype(jnp.int32)
-            rival = policy_logits(net, jax.vmap(match_observation)(env, 1 - seats), legal).argmax(
-                -1
-            )
+            rival_logits = policy_logits(net, jax.vmap(match_observation)(env, 1 - seats), legal)
+            rival = jax.random.categorical(rival_key, rival_logits).astype(jnp.int32)
             own = env.round.to_move == seats
             action = jnp.where(own, move, rival)
             after, _, done = jax.vmap(match_step)(env, action)
@@ -101,7 +100,7 @@ def make_update(cfg):
 
 
 @jax.jit
-def challenge(attacker, target, env, seats):
+def challenge(attacker, target, env, seats, key):
     from lost_cities_jax.match_eval import MATCH_SCAN_STEPS
 
     def step(pair):
@@ -109,11 +108,12 @@ def challenge(attacker, target, env, seats):
         who = s.round.to_move.astype(jnp.int32)
         obs = jax.vmap(match_observation)(s, who)
         legal = jax.vmap(match_legal_action_mask)(s)
-        move = jnp.where(
-            who == seats,
-            policy_logits(attacker, obs, legal).argmax(-1),
-            policy_logits(target, obs, legal).argmax(-1),
+        logits = jnp.where(
+            (who == seats)[:, None],
+            policy_logits(attacker, obs, legal),
+            policy_logits(target, obs, legal),
         )
+        move = jax.random.categorical(jax.random.fold_in(key, t), logits)
         return t + 1, jax.vmap(match_step)(s, move)[0]
 
     _, s = jax.lax.while_loop(

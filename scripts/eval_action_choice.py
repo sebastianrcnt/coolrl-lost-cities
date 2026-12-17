@@ -1,4 +1,4 @@
-"""Compare the same ONNX policy under two action rules, then test discard-only play."""
+"""Evaluate sampled ONNX policies against themselves and discard-only play."""
 
 import argparse
 import json
@@ -25,7 +25,7 @@ N = 512
 
 @jax.jit
 def play(net, seat, discard, initial):
-    key = jax.random.PRNGKey(20261223)
+    key = jax.random.fold_in(jax.random.PRNGKey(20261223), seat)
 
     def step(pair):
         t, s, zeros = pair
@@ -34,12 +34,10 @@ def play(net, seat, discard, initial):
         for k, b in net[:-1]:
             x = jax.nn.relu(x @ k + b)
         logits = mask_logits(x @ net[-1][0] + net[-1][1], jax.vmap(match_legal_action_mask)(s))
-        other = jnp.where(
-            discard,
-            DISCARD * N_DRAW_SOURCES + DRAW_DECK,
-            jax.random.categorical(jax.random.fold_in(key, t), logits),
+        sampled = jax.random.categorical(jax.random.fold_in(key, t), logits)
+        action = jnp.where(
+            discard & (who != seat), DISCARD * N_DRAW_SOURCES + DRAW_DECK, sampled
         )
-        action = jnp.where(who == seat, logits.argmax(-1), other)
         after, _, _, board = jax.vmap(match_step_with_round)(s, action)
         zero = board.done & ~s.done & (board.col_len[:, seat, :].sum(-1) == 0)
         return t + 1, after, zeros + zero
@@ -79,6 +77,7 @@ def main():
                 json.dumps(
                     dict(
                         path=str(path),
+                        action_selection="sample",
                         discard=discard,
                         win=float((x > 0).mean()),
                         draw=int((x == 0).sum()),

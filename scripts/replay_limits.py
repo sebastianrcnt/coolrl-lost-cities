@@ -1,4 +1,4 @@
-"""Replay greedy self-play and report repeated card exchanges at the round limit."""
+"""Replay sampled self-play and report repeated card exchanges at the round limit."""
 
 import argparse
 from pathlib import Path
@@ -39,6 +39,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("checkpoint", type=Path)
     parser.add_argument("--seed", type=int, default=20261219)
+    parser.add_argument("--sample-seed", type=int, default=20261220)
     parser.add_argument("--matches", type=int, default=512)
     parser.add_argument("--bot", choices=BOTS)
     parser.add_argument("--seat", type=int, choices=(0, 1), default=0)
@@ -53,13 +54,15 @@ def main():
     )
     initial = jax.vmap(match_reset_from)(*match_bank(args.seed, args.matches))
 
-    def step(env, _):
+    key = jax.random.PRNGKey(args.sample_seed)
+
+    def step(env, t):
         who = env.round.to_move.astype(jnp.int32)
         obs = jax.vmap(match_observation)(env, who)
         critic = jax.vmap(match_critic_observation)(env, who)
         logits, _ = state.apply_fn(state.params, obs, critic)
         mask = jax.vmap(match_legal_action_mask)(env)
-        a = mask_logits(logits, mask).argmax(-1)
+        a = jax.random.categorical(jax.random.fold_in(key, t), mask_logits(logits, mask))
         if args.bot:
             other = opponent_actions(env.round, mask, BOTS.index(args.bot))
             a = jnp.where(who == args.seat, a, other)
@@ -86,7 +89,7 @@ def main():
             axis=-1,
         )
 
-    _, rows = jax.lax.scan(step, initial, None, length=MATCH_SCAN_STEPS)
+    _, rows = jax.lax.scan(step, initial, jnp.arange(MATCH_SCAN_STEPS))
     x = np.asarray(rows)
     limited = np.argwhere((x[:, :, 1] == 1) & (x[:, :, 2] == MAX_STEPS) & (x[:, :, 3] > 0))
     print(f"{args.matches}경기 중 {len(limited)}개 라운드가 {MAX_STEPS}턴 제한에 걸렸습니다.")

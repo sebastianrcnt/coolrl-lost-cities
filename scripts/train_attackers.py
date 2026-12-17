@@ -49,6 +49,7 @@ def main():
     (root / "protocol.json").write_text(
         json.dumps(
             dict(
+                action_selection="sample",
                 paths=paths,
                 seeds=seeds,
                 budgets=budgets,
@@ -102,7 +103,10 @@ def main():
                 for eval_seed, (initial, seats) in banks.items():
                     for opponent, fixed in targets.items():
                         margins, done = jax.device_get(
-                            challenge(actor_weights(state.params), fixed, initial, seats)
+                            challenge(
+                                actor_weights(state.params), fixed, initial, seats,
+                                jax.random.PRNGKey(eval_seed),
+                            )
                         )
                         assert done
                         np.save(folder / f"{budget}-{eval_seed}-{opponent}.npy", margins)

@@ -248,7 +248,8 @@ if __name__ == "__main__":
     if args.run is None:
         (args.run,) = ROOT.glob("*_behavior")
     profit(args.run)
-    early(args.eval_dir)
+    if (args.eval_dir / "greedy.jsonl").is_file():  # Historical two-mode comparison only.
+        early(args.eval_dir)
     if Path("runs/curve/evaluation.json").is_file():
         curve()
     if (args.eval_dir / "paired.jsonl").is_file():
