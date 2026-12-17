@@ -141,6 +141,16 @@ JAX_PLATFORMS=cpu uv run python scripts/replay_limits.py "$continuation/update20
 evaluate_opponents --bot expert --out runs/robust/expert
 ```
 
+[학습 단계별 승률](results/2026-12-18-series.md)은 한 학습 실행의 모든 저장 시점에서 네 봇을 상대한다.
+위 장치 설정을 사용하고 출력 경로는 새로 지정한다. 마지막 명령은 기존 학습의 Expert 결과를 별도로 재현한다.
+
+```bash
+flock -n .compute.gpu0.lock uv run --with 'jax[cuda12]' python scripts/eval_opponents.py \
+  --series runs/behavior/2026-12-17_224042_behavior --out runs/robust/series
+uv run scripts/plot_series.py
+evaluate_opponents --early runs/tmp/full --bot expert --out runs/robust/expert-history
+```
+
 results.json에는 평균과 95% 구간의 반너비가 들어 있다. 각 npz 파일의 history는 경기별 세 라운드 기록이고,
 fields는 각 열의 이름이다. lead는 AI의 경기 총점에서 상대의 총점을 뺀 값이다.
 앞 절반과 뒤 절반의 같은 위치에 있는 경기가 자리를 바꾼 한 쌍이다.

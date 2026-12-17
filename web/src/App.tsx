@@ -23,13 +23,25 @@ import {
 import { matchFromSeed, normalizeSeed, randomSeed } from "./game/random";
 import { parseSavedGame, SAVED_GAME_KEY, type SavedGame } from "./game/persistence";
 import { DRAW_DECK, N_CARDS, PLAY, type PlaceType } from "./game/types";
-import { loadPolicy, type Policy } from "./model/policy";
+import { expertAction } from "./model/expert";
 import { useCardMotion } from "./ui/useCardMotion";
 
 /** One deal, or the classic three-round match decided on the summed total. */
 export type Mode = 1 | 3;
 
-const MODE_KEY = "lost-cities.mode";
+const expert = new URLSearchParams(window.location.search).get("bot") === "expert";
+const MODE_KEY = expert ? "lost-cities.expert.mode" : "lost-cities.mode";
+const SAVE_KEY = expert ? "lost-cities.expert.game.v2" : SAVED_GAME_KEY;
+type Opponent = { action: (match: MatchState) => number | Promise<number> };
+const expertBot: Opponent = { action: match => expertAction(match.round) };
+
+function switchOpponent(bot: "expert" | "ppo") {
+  const url = new URL(window.location.href);
+  url.searchParams.set("bot", bot);
+  url.searchParams.delete("seed");
+  url.searchParams.delete("rounds");
+  window.location.assign(url);
+}
 
 function loadMode(): Mode {
   const requested = new URLSearchParams(window.location.search).get("rounds");
@@ -107,7 +119,7 @@ function publishSeed(seed: string): void {
 function initialGame(): Pick<SavedGame, "seed" | "frames" | "cursor" | "resultOpen" | "mode"> {
   const requested = new URLSearchParams(window.location.search).get("seed");
   const mode = loadMode();
-  const saved = parseSavedGame(window.localStorage.getItem(SAVED_GAME_KEY));
+  const saved = parseSavedGame(window.localStorage.getItem(SAVE_KEY));
   const requestedSeed = requested === null ? null : normalizeSeed(requested);
   // A saved game only resumes into the mode it was played in.
   if (saved && saved.mode === mode && (requestedSeed === null || requestedSeed === saved.seed)) {
@@ -125,8 +137,8 @@ function App() {
   const [cursor, setCursor] = useState(initial.cursor);
   const [seedDraft, setSeedDraft] = useState("");
   const [resultOpen, setResultOpen] = useState(initial.resultOpen);
-  const [policy, setPolicy] = useState<Policy | null>(null);
-  const [modelMessage, setModelMessage] = useState("BOREALIS 불러오는 중");
+  const [policy, setPolicy] = useState<Opponent | null>(expert ? expertBot : null);
+  const [modelMessage, setModelMessage] = useState(expert ? "EXPERT" : "BOREALIS 불러오는 중");
   const [thinking, setThinking] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [viewportWidth, setViewportWidth] = useState(() => window.innerWidth);
@@ -153,7 +165,7 @@ function App() {
   }, [undoEnabled]);
   useEffect(() => {
     const saved: SavedGame = { version: 2, seed, mode, frames, cursor, resultOpen };
-    window.localStorage.setItem(SAVED_GAME_KEY, JSON.stringify(saved));
+    window.localStorage.setItem(SAVE_KEY, JSON.stringify(saved));
   }, [cursor, frames, mode, resultOpen, seed]);
 
   useEffect(() => {
@@ -185,8 +197,9 @@ function App() {
   );
 
   useEffect(() => {
+    if (expert) return;
     let cancelled = false;
-    loadPolicy().then((loaded) => {
+    import("./model/policy").then(module => module.loadPolicy()).then((loaded) => {
       if (cancelled) return;
       setPolicy(loaded);
       setModelMessage("BOREALIS");
@@ -373,6 +386,13 @@ function App() {
         <button className="menu-button" onClick={() => setMenuOpen((open) => !open)}>메뉴</button>
         {menuOpen && (
           <div className="menu-popover">
+            <div className="opponent-label">대전 상대</div>
+            <div className="menu-modes" role="group" aria-label="대전 상대">
+              <button className={expert ? "is-active" : ""} aria-pressed={expert}
+                onClick={() => expert ? setMenuOpen(false) : switchOpponent("expert")}>Expert</button>
+              <button className={!expert ? "is-active" : ""} aria-pressed={!expert}
+                onClick={() => !expert ? setMenuOpen(false) : switchOpponent("ppo")}>PPO</button>
+            </div>
             <button onClick={() => restart()}>새 게임</button>
             <button onClick={() => restart(seed)}>같은 시드로 다시</button>
             <div className="menu-modes" role="group" aria-label="게임 길이">

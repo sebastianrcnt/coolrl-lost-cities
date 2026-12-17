@@ -23,6 +23,7 @@ PAGES = {
     "/docs/results/2026-12-17-self-play.md": "기준선 결과",
     "/docs/results/2026-12-17-behavior.md": "행동 통계",
     "/docs/results/2026-12-17-opponents.md": "상대별 결과",
+    "/docs/results/2026-12-18-series.md": "학습 단계별 승률",
     "/docs/results/2026-12-18-expert.md": "Expert와의 대전",
     ATTACKERS: "진행 상황",
     "/docs/run.md": "실행 가이드",
@@ -30,7 +31,7 @@ PAGES = {
 }
 FIGURES = {
     f"/docs/results/figures/{name}.png"
-    for name in ("stall", "scaling", "profit", "sweep", "opponents", "stall_rule")
+    for name in ("stall", "scaling", "profit", "sweep", "opponents", "stall_rule", "series", "expert_scores")
 }
 STYLE = """
 *{box-sizing:border-box}

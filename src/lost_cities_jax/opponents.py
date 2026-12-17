@@ -30,6 +30,12 @@ FIELDS = (
     "points",
     "rival",
     "rival_opened",
+    "rival_plays",
+    "rival_deck",
+    "rival_first5_plays",
+    "rival_first10_plays",
+    "rival_initial_discards",
+    "rival_negative",
 )
 
 
@@ -94,11 +100,19 @@ def evaluate(net, initial, seats, bot, key=None, threshold=None):
         act = jnp.where(own, choice, opponent_actions(env.round, mask, bot))
         after, _, _, board = jax.vmap(match_step_with_round)(env, act)
         ended = active & board.done
+        rival = active & ~own
+        played = act // N_DRAW_SOURCES % N_PLACE_TYPES == PLAY
+        previous = env.round.step_count - counts[:, 0]
         counts += jnp.stack(
             [
                 own,
-                own & (act // N_DRAW_SOURCES % N_PLACE_TYPES == PLAY),
+                own & played,
                 own & (act % N_DRAW_SOURCES == 0),
+                rival & played,
+                rival & (act % N_DRAW_SOURCES == 0),
+                rival & played & (previous < 5),
+                rival & played & (previous < 10),
+                rival & ~played & (counts[:, 3] == 0),
             ],
             1,
         )
@@ -109,10 +123,12 @@ def evaluate(net, initial, seats, bot, key=None, threshold=None):
                 board.draw_ptr < N_CARDS,
                 (board.col_len[idx, seats] > 0).sum(1),
                 (scores[idx, seats] < 0).sum(1),
-                *counts.T,
+                *counts[:, :3].T,
                 scores[idx, seats].sum(1),
                 scores[idx, 1 - seats].sum(1),
                 (board.col_len[idx, 1 - seats] > 0).sum(1),
+                *counts[:, 3:].T,
+                (scores[idx, 1 - seats] < 0).sum(1),
             ],
             1,
         ).astype(jnp.int32)
@@ -130,7 +146,7 @@ def evaluate(net, initial, seats, bot, key=None, threshold=None):
         (
             0,
             initial,
-            jnp.zeros((n, 3), jnp.int32),
+            jnp.zeros((n, 8), jnp.int32),
             jnp.zeros((n, 3, len(FIELDS)), jnp.int32),
             jnp.zeros(n, jnp.int32),
         ),
@@ -150,7 +166,21 @@ def summarize(history, lead):
     data = dict(zip(FIELDS, np.moveaxis(history, -1, 0), strict=True))
     np.testing.assert_array_equal((data["points"] - data["rival"]).sum(1), lead)
     assert np.all((data["length"] >= 44) & (data["length"] <= 400))
+    rival_turns = data["length"] - data["turns"]
+    assert np.all((rival_turns >= 10) & (data["rival_plays"] <= rival_turns))
+    for n in (5, 10):
+        np.testing.assert_array_equal(
+            data["rival_initial_discards"] >= n, data[f"rival_first{n}_plays"] == 0
+        )
     return dict(
+        rival_discard=float(1 - data["rival_plays"].sum() / rival_turns.sum()),
+        rival_first5_discard=float(1 - data["rival_first5_plays"].mean() / 5),
+        rival_after10_discard=float(
+            1 - (data["rival_plays"] - data["rival_first10_plays"]).sum() / (rival_turns - 10).sum()
+        ),
+        rival_no_open=float((data["rival_opened"] == 0).mean()),
+        rival_deck=float(data["rival_deck"].sum() / rival_turns.sum()),
+        rival_negative=float(data["rival_negative"].mean()),
         lead=paired_estimate(lead),
         win=float((lead > 0).mean()),
         draw=int((lead == 0).sum()),
