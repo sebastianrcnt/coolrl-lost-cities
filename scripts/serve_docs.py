@@ -17,12 +17,13 @@ from markdown_it import MarkdownIt
 ROOT = Path(__file__).resolve().parents[1]
 ATTACKERS = "/docs/results/2026-12-17-attackers.md"
 PAGES = {
-    "/README.md": "연구 개요",
+    "/README.md": "연구 요약",
+    "/docs/notes.md": "실험 기록",
     "/docs/plans/01-robustness.md": "실험 계획",
     "/docs/results/2026-12-17-self-play.md": "기준선 결과",
     "/docs/results/2026-12-17-behavior.md": "행동 통계",
     "/docs/results/2026-12-17-opponents.md": "상대별 결과",
-    ATTACKERS: "공격자 실험",
+    ATTACKERS: "진행 상황",
     "/docs/run.md": "실행 가이드",
     "/AGENTS.md": "작업 지침",
 }
@@ -47,6 +48,8 @@ h1{font-size:clamp(29px,5vw,46px);margin:0 0 22px}
 h2{margin:2em 0 .7em;padding-top:1.15em;border-top:1px solid #d6deda;font-size:1.4em}
 a{color:#006b62;text-underline-offset:3px}
 li+li{margin-top:.45em}
+details{border-top:1px solid #d6deda;margin-top:24px;padding-block:15px}
+summary{cursor:pointer;color:#006b62;font-weight:700}
 ul,ol{padding-left:1.4em}
 table{display:block;overflow:auto;border-collapse:collapse;font-size:.9em;margin:1.7em 0}
 th,td{padding:10px 14px;border-bottom:1px solid #d4dfdb;min-width:7em}
@@ -114,17 +117,24 @@ def attacker_status(folder):
             lines.append(
                 f"| {model:,}회 | {init} | {stage} | {v.get(1000, '대기')} | {v.get(2000, '대기')} |"
             )
-    return "\n".join(lines)
+    finals = [
+        r
+        for r in rows
+        if r["budget"] == 131072000 and r["eval_seed"] == 20261224 and r["opponent"] == r["target"]
+    ]
+    summary = f"**{state} · 여섯 번 중 {len(rows) // 8}번의 실험을 마쳤습니다.**"
+    if finals:
+        wins = sum(r["attacker_lead"][0] > 0 for r in finals)
+        summary += f"\n\n최종 평가를 받은 AI {len(finals)}개 중 연습 상대에게 평균 점수로 앞선 AI는 {wins}개입니다."
+    return summary, "\n".join(lines)
 
 
 def render(path):
     md = MarkdownIt("commonmark", {"html": False}).enable("table")
     source = (ROOT / path[1:]).read_text(encoding="utf-8")
     if path == ATTACKERS:
-        source = source.replace(
-            "## 무엇을 비교하나",
-            attacker_status(ROOT / "runs/robust/attackers") + "\n\n## 무엇을 비교하나",
-        )
+        summary, tables = attacker_status(ROOT / "runs/robust/attackers")
+        source = source.replace("## 무엇을 비교하나", summary + "\n\n## 무엇을 비교하나")
     tokens = md.parse(source)
     for token in tokens:
         for item in token.children or []:
@@ -132,9 +142,20 @@ def render(path):
                 target = urljoin(path, item.attrGet("href"))
                 item.attrs = {"href": target} if target in PAGES else {}
     body = md.renderer.render(tokens, md.options, {})
+    if path == ATTACKERS:
+        intro, method = body.split("<h2>", 1)
+        body = (
+            intro
+            + "<details><summary>학습 진행률과 대전 결과 보기</summary>"
+            + md.render(tables)
+            + "</details><details><summary>실험 방법과 표 읽는 법</summary><h2>"
+            + method
+            + "</details>"
+        )
     menu = "".join(
         f'<a href="{url}"' + (' aria-current="page"' if url == path else "") + f">{label}</a>"
         for url, label in PAGES.items()
+        if url in ("/README.md", "/docs/notes.md", ATTACKERS)
     )
     return f"""<!doctype html><html lang="ko"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
