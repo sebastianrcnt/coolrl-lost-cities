@@ -1,0 +1,15 @@
+{
+  "format": "coolrl-lost-cities-match-onnx-v1",
+  "codename": "borealis",
+  "model_file": "borealis.onnx",
+  "model_size_bytes": 3327043,
+  "model_sha256": "13a25243de1c0c4f27dcac348b072cc6ea8ffd283dc033b877a37099fd809415",
+  "source_checkpoint": "runs/jax-ppo-match/2026-07-15_031529_match-scaled/latest",
+  "source_config": "match-selfplay.yaml",
+  "observation_size": 501,
+  "action_size": 96,
+  "hidden_size": 512,
+  "num_layers": 3,
+  "dtype": "float32",
+  "validation_max_abs_error": 9.1552734375e-05
+}

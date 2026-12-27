@@ -1,5 +1,7 @@
 # Does Self-Play Alone Produce Robust Policies?
 
+이전 프로젝트 전체는 [Borealis 이전 버전](legacy/pre-borealis/README.md)에 보존했다. 현재 학습과 테스트는 저장소 루트에서 실행한다.
+
 **자기 자신과만 연습한 AI는 약점을 노리는 상대에게도 강할까?**
 
 로스트 시티에서는 상대의 손패가 보이지 않는다. 매 턴 가능한 미래를 얼마나 멀리 계산해야 할까?

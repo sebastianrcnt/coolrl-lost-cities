@@ -31,5 +31,9 @@ where = ["src"]
 include = ["lost_cities_jax*"]
 
 [tool.ruff]
+extend-exclude = ["legacy/pre-borealis"]
 line-length = 100
 target-version = "py311"
+
+[tool.pytest.ini_options]
+norecursedirs = ["legacy/pre-borealis", "runs", "web", ".*", "build", "dist"]

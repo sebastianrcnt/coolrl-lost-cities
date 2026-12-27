@@ -1,0 +1,35 @@
+run:
+  artifact_root: /mnt/2tbhdd/coolrl-lost-cities-artifacts/gates-1-2-smoke
+  report_path: /mnt/2tbhdd/coolrl-lost-cities-artifacts/gates-1-2-smoke/report.md
+  summary_path: /mnt/2tbhdd/coolrl-lost-cities-artifacts/gates-1-2-smoke/summary.jsonl
+  shuffle_bank_seed: 20260704
+  gpu_budget_hours: 1.0
+
+target:
+  config: /mnt/2tbhdd/coolrl-lost-cities-artifacts/league/2026-07-05_052325_jax-ppo-league-v1/main_ppo_config.json
+  checkpoint: /mnt/2tbhdd/coolrl-lost-cities-artifacts/league/2026-07-05_052325_jax-ppo-league-v1/snapshots/cycle_01_update_000500
+
+gate1:
+  games: 2
+  batch_games: 2
+  delta_games: 2
+  delta_target_events: 2
+  delta_pairs: 2
+  delta_batch_events: 1
+
+gate2:
+  eval_games: 2
+  pass_threshold: 0.55
+  exploiters:
+    - name: long_random_smoke
+      config: configs/jax_ppo/gates-1-2-exploiter-smoke.yaml
+
+repair:
+  max_cycles: 1
+  league_template: configs/jax_ppo/league-smoke.yaml
+  experiment_name: jax-ppo-gates-1-2-repair-smoke
+  artifact_subdir: gate2c
+  evaluation_games: 2
+  evaluation_batch_games: 2
+  guard_expert_ci_low: -1000.0
+  guard_max_steps_rate: 1.0
