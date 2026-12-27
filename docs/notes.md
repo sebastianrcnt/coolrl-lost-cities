@@ -2,6 +2,15 @@
 
 [연구 요약](../README.md)에서 다룬 질문을 어떻게 검증했는지 정리했다.
 
+**최신 연구** · [원정을 몇 개 열어야 강할까?](results/2026-12-18-openstudy.md) · [비교 계획](plans/archive/02-opening-study.md) · [측정 방법과 재현](results/2026-12-18-openstudy-methods.md)
+
+아래 이전 실험들은 정책망 입력 중 다섯 값에 상대 비공개 손패의 색별 점수를 추론할 단서가 있던 시기에 진행했다. 최신 연구에서는 관측을 고치고 핵심 모델을 다시 학습했다.
+
+- [초기 원정 성향 비교](results/2026-12-18-initialization.md) · 초기 조건을 바꾼 뒤 자유롭게 학습한 결과
+- [자가대국 보상 비교](results/2026-12-18-rewards.md) · 매 턴 점수 차이, 최종 점수 차이, 최종 승패
+- [원정 개시 제한](results/2026-12-18-openings.md) · 개수를 제한할 때와 시작할 카드를 고를 때의 차이
+- [PPO 3000의 선택 온도](results/2026-12-18-temperature.md) · 다섯 색을 모두 여는 이유가 확률 선택일까?
+- [Expert v4 전용과 혼합 학습](results/2026-12-18-v4.md) · 처음부터 상대를 다르게 배정한 결과
 - [Expert v3 전용 학습](results/2026-12-18-response.md) · 한 상대만 연습했을 때의 효과
 - [PPO 3000](results/2026-12-18-ppo3000.md) · 추가 학습 후 승률과 초반 카드 선택의 변화
 - [Expert v3](results/2026-12-18-expert-v3.md) · 높은 숫자를 늦게 내는 효과

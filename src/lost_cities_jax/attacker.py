@@ -11,7 +11,7 @@ from lost_cities_jax.match_ppo import (
     match_ppo_update,
     reset_done_matches,
 )
-from lost_cities_jax.opponents import policy_logits
+from lost_cities_jax.opponents import actor_weights, policy_logits
 from lost_cities_jax.ppo import (
     action_log_prob,
     categorical_entropy,
@@ -22,11 +22,14 @@ from lost_cities_jax.ppo import (
 from lost_cities_jax.types import N_DRAW_SOURCES, N_PLACE_TYPES, PLAY
 
 
-def make_rollout(cfg, *, opponent=None):
+def make_rollout(cfg, *, opponent=None, half_self_play=False):
     batch = cfg.ppo.batch_games
     if batch % 2:
         raise ValueError("Need even batch to allocate seats evenly")
+    if half_self_play and (opponent is None or batch % 4):
+        raise ValueError("Mixed training needs a fixed opponent and equal seats in both halves")
     seats = jnp.arange(batch) % 2
+    split = batch // 2 if half_self_play else batch
 
     def views(env):
         return jax.vmap(match_observation)(env, seats), jax.vmap(match_critic_observation)(
@@ -47,7 +50,15 @@ def make_rollout(cfg, *, opponent=None):
                 rival_logits = policy_logits(net, rival_obs, legal)
                 rival = jax.random.categorical(rival_key, rival_logits).astype(jnp.int32)
             else:
-                rival = jax.vmap(opponent)(env.round)
+                # Fixed lanes keep the same opponent type across resets and update boundaries.
+                boards = jax.tree.map(lambda x: x[:split], env.round)
+                rival = jax.vmap(opponent)(boards)
+                if half_self_play:
+                    other = jax.tree.map(lambda x: x[split:], env)
+                    obs2 = jax.vmap(match_observation)(other, 1 - seats[split:])
+                    logits2 = policy_logits(actor_weights(state.params), obs2, legal[split:])
+                    sampled = jax.random.categorical(rival_key, logits2).astype(jnp.int32)
+                    rival = jnp.concatenate([rival, sampled])
             own = env.round.to_move == seats
             action = jnp.where(own, move, rival)
             after, _, done = jax.vmap(match_step)(env, action)
@@ -81,8 +92,8 @@ def make_rollout(cfg, *, opponent=None):
     return run
 
 
-def make_update(cfg, *, opponent=None):
-    rollout = make_rollout(cfg, opponent=opponent)
+def make_update(cfg, *, opponent=None, half_self_play=False):
+    rollout = make_rollout(cfg, opponent=opponent, half_self_play=half_self_play)
 
     @jax.jit
     def update(state, net, env, rng):
@@ -98,6 +109,13 @@ def make_update(cfg, *, opponent=None):
             lead=leads.sum() / jnp.maximum(1, tr.done.sum()),
             entropy=masked_mean(tr.entropy, tr.actor_mask.astype(jnp.float32)),
         )
+        if half_self_play:
+            mid = cfg.ppo.batch_games // 2
+            for name, lanes in (("expert", slice(None, mid)), ("self", slice(mid, None))):
+                n = tr.done[:, lanes].sum()
+                metrics[name + "_matches"] = n
+                metrics[name + "_lead"] = leads[:, lanes].sum() / jnp.maximum(n, 1)
+                metrics[name + "_turns"] = tr.actor_mask[:, lanes].sum()
         return state, env, rng, metrics
 
     return update

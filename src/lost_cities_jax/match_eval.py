@@ -55,7 +55,7 @@ def head_to_head(
     """
 
     decks, coins = match_bank(seed, matches)
-    model = MatchActorCritic(cfg.network.hidden_size, cfg.network.num_layers)
+    model = MatchActorCritic(cfg.network.hidden_size, cfg.network.num_layers, cfg.network.card_head)
 
     @jax.jit
     def run(env: MatchState, a_seat: jax.Array):
@@ -66,6 +66,12 @@ def head_to_head(
             obs = jax.vmap(match_observation)(env, to_move)
             critic = jax.vmap(match_critic_observation)(env, to_move)
             mask = jax.vmap(match_legal_action_mask)(env)
+            if cfg.ppo.opening_limit is not None:
+                from lost_cities_jax.opponents import restrict_openings
+
+                mask = jax.vmap(restrict_openings, (0, 0, None))(
+                    env.round, mask, cfg.ppo.opening_limit
+                )
 
             logits_a, _ = model.apply(params_a, obs, critic)
             logits_b, _ = model.apply(params_b, obs, critic)

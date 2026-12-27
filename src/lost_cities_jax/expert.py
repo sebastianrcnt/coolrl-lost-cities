@@ -7,6 +7,7 @@ from dataclasses import dataclass
 import jax
 import jax.numpy as jnp
 
+from lost_cities_jax.action_review import review_action
 from lost_cities_jax.engine import board_score, current_hand_sorted, legal_action_mask
 from lost_cities_jax.types import (
     CARDS_PER_COLOR,
@@ -208,19 +209,14 @@ def expert_v2_action(state: State) -> jax.Array:
     return jnp.where(replace, first, action).astype(jnp.int32)
 
 
-def expert_v3_action(state: State, *, delay_high: bool = True) -> jax.Array:
-    """Reserve turns for cards in hand. All scores use units of 1/120 for exact JS parity."""
-    me = state.to_move.astype(jnp.int32)
-    hand = current_hand_sorted(state).astype(jnp.int32)
-    color = hand // CARDS_PER_COLOR
-    slot = hand % CARDS_PER_COLOR
-    rank = jnp.where(slot < 3, 0, slot - 1)
+def expert_v4_action(state: State) -> jax.Array:
+    """Preserve v3 except for strictly better placements on its final deck draw."""
+    return review_action(state, expert_v3_action(state)).corrected
+
+
+def expert_play_conditions(color, rank, playable, opened, remaining):
+    """Return number sums, spare turns and per-card eligibility before v3/v4 scoring."""
     wager = rank == 0
-    remaining = N_CARDS - state.draw_ptr.astype(jnp.int32)
-    top = state.col_top[me].astype(jnp.int32)
-    opened = state.col_len[me] > 0
-    bets = state.col_hs[me].astype(jnp.int32)
-    playable = (rank > top[color]) | (wager & (top[color] == 0))
     suit = jnp.arange(N_COLORS)
     numbers = (color[:, None] == suit) & (playable & ~wager)[:, None]
     sums = (numbers * rank[:, None]).sum(0)
@@ -235,14 +231,33 @@ def expert_v3_action(state: State, *, delay_high: bool = True) -> jax.Array:
         spare >= jnp.where(opened[color], 1, counts[color] + 1)
     )
 
+    eligible = jnp.where(wager, can_invest, (lowest[color] == rank) & ready[color])
+    return sums, spare, eligible
+
+
+def expert_v3_action(state: State, *, delay_high: bool = True) -> jax.Array:
+    """Reserve turns for cards in hand. All scores use units of 1/120 for exact JS parity."""
+    me = state.to_move.astype(jnp.int32)
+    hand = current_hand_sorted(state).astype(jnp.int32)
+    color = hand // CARDS_PER_COLOR
+    slot = hand % CARDS_PER_COLOR
+    rank = jnp.where(slot < 3, 0, slot - 1)
+    wager = rank == 0
+    remaining = N_CARDS - state.draw_ptr.astype(jnp.int32)
+    top = state.col_top[me].astype(jnp.int32)
+    opened = state.col_len[me] > 0
+    bets = state.col_hs[me].astype(jnp.int32)
+    playable = (rank > top[color]) | (wager & (top[color] == 0))
+    suit = jnp.arange(N_COLORS)
+    sums, spare, eligible = expert_play_conditions(color, rank, playable, opened, remaining)
+
     # Price the opportunity to fill gaps. The penalty disappears near the end.
     gap = jnp.maximum(rank - top[color] - 1, 0)
     time = jnp.clip(remaining - 4, 0, 24) if delay_high else 0
     urgency = jnp.where(spare <= 0, 80, 0)
     play = 120 * (27 + jnp.where(opened[color], urgency + 3 * bets[color], -4))
     play -= 216 * rank + 5 * time * (8 * gap + 2 * rank)
-    play = jnp.where((lowest[color] == rank) & ready[color], play, -500 * 120)
-    play = jnp.where(wager & can_invest, 50 * 120, play)
+    play = jnp.where(eligible, jnp.where(wager, 50 * 120, play), -500 * 120)
 
     # Prefer dead cards, unless handing them over helps the opponent.
     rival_top = state.col_top[1 - me, color].astype(jnp.int32)

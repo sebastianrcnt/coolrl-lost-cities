@@ -3,8 +3,8 @@ import jax.numpy as jnp
 import numpy as np
 
 from lost_cities_jax.attacker import challenge, make_rollout
-from lost_cities_jax.expert import expert_v3_action
-from lost_cities_jax.match import match_legal_action_mask
+from lost_cities_jax.expert import expert_v3_action, expert_v4_action
+from lost_cities_jax.match import match_legal_action_mask, match_step
 from lost_cities_jax.match_obs import match_observation
 from lost_cities_jax.match_ppo import create_match_train_state, match_lead
 from lost_cities_jax.opponents import actor_weights, paired_bank, policy_logits
@@ -63,3 +63,26 @@ def test_expert_response_uses_expert_moves_only_on_opponent_turns():
     np.testing.assert_array_equal(tr.actor_mask[1], fixed)
     expected = jax.vmap(expert_v3_action)(initial.round)
     np.testing.assert_array_equal(tr.action[0, fixed], expected[fixed])
+
+
+def test_mixed_rollout_uses_current_policy_and_v4_in_separate_lanes():
+    cfg = load_config("configs/borealis.yaml")
+    cfg.ppo.batch_games = 8
+    cfg.ppo.rollout_steps = 2
+    learner = create_match_train_state(cfg, jax.random.PRNGKey(7))
+    env, _ = paired_bank(901, 4)
+    key = jax.random.PRNGKey(9)
+    run = make_rollout(cfg, opponent=expert_v4_action, half_self_play=True)
+    _, _, tr, _, _ = run(learner, None, env, key)
+    for t in range(2):
+        key, _, _, rival_key = jax.random.split(key, 4)
+        fixed = jax.vmap(expert_v4_action)(jax.tree.map(lambda x: x[:4], env.round))
+        other = jax.tree.map(lambda x: x[4:], env)
+        obs = jax.vmap(match_observation)(other, 1 - jnp.arange(4) % 2)
+        logits = policy_logits(actor_weights(learner.params), obs, tr.legal_mask[t, 4:])
+        sampled = jax.random.categorical(rival_key, logits)
+        expected = jnp.concatenate([fixed, sampled])
+        rivals = env.round.to_move != jnp.arange(8) % 2
+        np.testing.assert_array_equal(tr.actor_mask[t], ~rivals)
+        np.testing.assert_array_equal(tr.action[t, rivals], expected[rivals])
+        env = jax.vmap(match_step)(env, tr.action[t])[0]

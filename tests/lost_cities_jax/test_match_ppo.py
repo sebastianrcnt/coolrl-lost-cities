@@ -5,7 +5,7 @@ import jax.numpy as jnp
 import numpy as np
 import pytest
 
-from lost_cities_jax.match import match_reset, match_score, match_step
+from lost_cities_jax.match import match_reset, match_reset_from, match_score, match_step
 from lost_cities_jax.match_obs import (
     MATCH_CRITIC_OBS_DIM,
     MATCH_OBS_DIM,
@@ -16,6 +16,7 @@ from lost_cities_jax.match_ppo import (
     create_match_train_state,
     make_match_rollout_fn,
     make_match_train_iteration,
+    match_reward,
 )
 from lost_cities_jax.ppo import JaxPPOConfig
 from lost_cities_jax.types import LOC_P0_HAND, N_CARDS
@@ -56,6 +57,19 @@ def test_the_critic_sees_the_opponents_hand_and_the_actor_does_not():
     assert critic.shape == (MATCH_CRITIC_OBS_DIM,)
 
 
+@pytest.mark.parametrize("viewer", [0, 1])
+def test_hidden_hand_and_deck_swap_is_invisible_to_actor(viewer):
+    orders = np.tile(np.arange(N_CARDS), (3, 1))
+    a = match_reset_from(orders.copy(), [viewer, 0, 0])
+    hidden = 8 * (1 - viewer) + 5
+    orders[0, [hidden, 22]] = orders[0, [22, hidden]]
+    b = match_reset_from(orders, [viewer, 0, 0])
+    np.testing.assert_array_equal(match_observation(a, viewer), match_observation(b, viewer))
+    assert not np.array_equal(
+        match_critic_observation(a, viewer), match_critic_observation(b, viewer)
+    )
+
+
 def test_privileged_input_cannot_move_the_policy_logits():
     cfg = _cfg()
     state = create_match_train_state(cfg, jax.random.PRNGKey(1))
@@ -76,8 +90,10 @@ def test_privileged_input_cannot_move_the_policy_logits():
 # --- the match reward ------------------------------------------------------
 
 
-def test_reward_is_zero_sum():
+@pytest.mark.parametrize("mode", ["dense_margin", "terminal_margin", "terminal_win"])
+def test_reward_is_zero_sum(mode):
     cfg = _cfg()
+    cfg.reward.mode = mode
     state = create_match_train_state(cfg, jax.random.PRNGKey(3))
     env = jax.jit(jax.vmap(match_reset))(
         jax.random.split(jax.random.PRNGKey(4), cfg.ppo.batch_games)
@@ -89,7 +105,22 @@ def test_reward_is_zero_sum():
     reward = np.asarray(transitions.reward)  # (T, 2 * batch)
     seat0, seat1 = reward[:, : cfg.ppo.batch_games], reward[:, cfg.ppo.batch_games :]
     assert np.allclose(seat0, -seat1)
+    if mode != "dense_margin":
+        assert (reward[~np.asarray(transitions.done)] == 0).all()
+        assert np.any(reward != 0)
+    if mode == "terminal_win":
+        assert np.isin(reward, [-1, 0, 1]).all()
     assert float(metrics["matches_completed"]) > 0
+
+
+def test_terminal_payoffs_use_final_lead_only():
+    cfg = _cfg().reward
+    after = jnp.array([100.0, -25.0, 0.0, 40.0])
+    terminal = jnp.array([True, True, True, False])
+    cfg.mode = "terminal_win"
+    np.testing.assert_array_equal(match_reward(12.0, after, True, terminal, cfg), [1, -1, 0, 0])
+    cfg.mode = "terminal_margin"
+    np.testing.assert_array_equal(match_reward(12.0, after, True, terminal, cfg), [2, -0.5, 0, 0])
 
 
 def test_the_dense_reward_telescopes_to_the_match_total():

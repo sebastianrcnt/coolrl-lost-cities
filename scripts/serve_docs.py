@@ -20,11 +20,19 @@ PAGES = {
     "/README.md": "연구 요약",
     "/docs/notes.md": "실험 기록",
     "/docs/plans/01-robustness.md": "실험 계획",
+    "/docs/plans/archive/02-opening-study.md": "원정 실험 계획",
+    "/docs/results/2026-12-18-openstudy.md": "원정 수와 승률",
+    "/docs/results/2026-12-18-openstudy-methods.md": "원정 실험 재현",
     "/docs/results/2026-12-17-self-play.md": "기준선 결과",
     "/docs/results/2026-12-17-behavior.md": "행동 통계",
     "/docs/results/2026-12-17-opponents.md": "상대별 결과",
     "/docs/results/2026-12-18-sampled.md": "확률 선택 평가",
     "/docs/results/2026-12-18-series.md": "학습 단계별 승률",
+    "/docs/results/2026-12-18-initialization.md": "초기 원정 성향 비교",
+    "/docs/results/2026-12-18-rewards.md": "자가대국 보상 비교",
+    "/docs/results/2026-12-18-openings.md": "원정 개시 제한",
+    "/docs/results/2026-12-18-temperature.md": "행동 선택 온도",
+    "/docs/results/2026-12-18-v4.md": "Expert v4 학습",
     "/docs/results/2026-12-18-response.md": "Expert v3 전용 학습",
     "/docs/results/2026-12-18-ppo3000.md": "PPO 3000",
     "/docs/results/2026-12-18-expert-v3.md": "Expert v3",
@@ -36,7 +44,8 @@ PAGES = {
 FIGURES = {
     f"/docs/results/figures/{name}.png"
     for name in ("stall", "scaling", "profit", "sweep", "opponents", "stall_rule", "series", "expert_scores",
-                 "series_sample", "expert_scores_sample", "continuation")
+                 "series_sample", "expert_scores_sample", "continuation", "rewards", "initialization",
+                 "opening_learning", "opening_bias", "opening_sweep")
 }
 STYLE = """
 *{box-sizing:border-box}

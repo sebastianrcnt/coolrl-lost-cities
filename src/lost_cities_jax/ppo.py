@@ -32,6 +32,7 @@ class RunConfig:
 class NetworkConfig:
     hidden_size: int = 512
     num_layers: int = 3
+    card_head: str = "none"
 
 
 @dataclass
@@ -47,11 +48,13 @@ class PPOHyperConfig:
     learning_rate: float = 3.0e-4
     epochs: int = 4
     minibatches: int = 32
+    opening_limit: int | None = None
 
 
 @dataclass
 class RewardConfig:
     terminal_scale: float = 50.0
+    mode: str = "dense_margin"
 
 
 @dataclass

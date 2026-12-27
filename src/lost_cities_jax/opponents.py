@@ -4,8 +4,15 @@ import jax
 import jax.numpy as jnp
 import numpy as np
 
+from lost_cities_jax.card_head import CardActor, card_delta
 from lost_cities_jax.engine import current_hand_sorted, expedition_scores
-from lost_cities_jax.expert import expert_action, expert_v2_action, expert_v3_action
+from lost_cities_jax.expert import (
+    expert_action,
+    expert_play_conditions,
+    expert_v2_action,
+    expert_v3_action,
+    expert_v4_action,
+)
 from lost_cities_jax.match import (
     match_legal_action_mask,
     match_reset_from,
@@ -27,7 +34,7 @@ from lost_cities_jax.types import (
 
 DEFAULT_BOTS = ("discard", "racer", "staller")
 SERIES_BOTS = (*DEFAULT_BOTS, "expert")
-BOTS = (*SERIES_BOTS, "expert2", "expert3", "expert3_no_delay")
+BOTS = (*SERIES_BOTS, "expert2", "expert3", "expert3_no_delay", "expert4")
 FIELDS = (
     "length",
     "forced",
@@ -65,6 +72,8 @@ def bot_action(mask, bot):
 
 def opponent_actions(boards, masks, bot):
     """Dispatch once per batch. Expert also needs the visible game state."""
+    if BOTS[bot] == "expert4":
+        return jax.vmap(expert_v4_action)(boards)
     if BOTS[bot] in ("expert3", "expert3_no_delay"):
         delay = BOTS[bot] == "expert3"
         return jax.vmap(lambda board: expert_v3_action(board, delay_high=delay))(boards)
@@ -77,13 +86,18 @@ def opponent_actions(boards, masks, bot):
 
 def actor_weights(params):
     layers = params["params"]
-    return tuple((layers[f"Dense_{i}"]["kernel"], layers[f"Dense_{i}"]["bias"]) for i in range(4))
+    base = tuple((layers[f"Dense_{i}"]["kernel"], layers[f"Dense_{i}"]["bias"]) for i in range(4))
+    return CardActor(base, layers["card_head"]) if "card_head" in layers else base
 
 
 def policy_logits(net, x, mask):
+    delta = 0.0
+    if isinstance(net, CardActor):
+        delta = card_delta(net.head, x)
+        net = net.base
     for k, b in net[:-1]:
         x = jax.nn.relu(x @ k + b)
-    return mask_logits(x @ net[-1][0] + net[-1][1], mask)
+    return mask_logits(x @ net[-1][0] + net[-1][1] + delta, mask)
 
 
 def paired_bank(seed, n):
@@ -105,8 +119,22 @@ def break_stall(action, idle, threshold):
     return jnp.where(idle >= threshold, action - action % N_DRAW_SOURCES, action)
 
 
+def restrict_openings(board, mask, limit):
+    """Restrict only first placements. Zero selects Expert's opening conditions."""
+    hand = current_hand_sorted(board)
+    color, slot = divmod(hand, CARDS_PER_COLOR)
+    rank = jnp.where(slot < 3, 0, slot - 1)
+    top = board.col_top[board.to_move, color]
+    opened = board.col_len[board.to_move] > 0
+    playable = (rank > top) | ((rank == 0) & (top == 0))
+    _, _, eligible = expert_play_conditions(color, rank, playable, opened, N_CARDS - board.draw_ptr)
+    allowed = opened[color] | jnp.where(limit == 0, eligible, opened.sum() < limit)
+    options = mask.reshape(HAND_SIZE, N_PLACE_TYPES, N_DRAW_SOURCES)
+    return options.at[:, PLAY, :].set(options[:, PLAY, :] & allowed[:, None]).reshape(-1)
+
+
 @jax.jit(static_argnames=("bot",))
-def evaluate(net, initial, seats, bot, key, threshold=None):
+def evaluate(net, initial, seats, bot, key, threshold=None, *, temperature=1.0, opening_limit=None):
     n = len(seats)
     idx = jnp.arange(n)
 
@@ -116,8 +144,16 @@ def evaluate(net, initial, seats, bot, key, threshold=None):
         who = env.round.to_move.astype(jnp.int32)
         own = active & (who == seats)
         mask = jax.vmap(match_legal_action_mask)(env)
-        logits = policy_logits(net, jax.vmap(match_observation)(env, who), mask)
-        choice = jax.random.categorical(jax.random.fold_in(key, t), logits)
+        policy_mask = mask
+        if opening_limit is not None:
+            policy_mask = jax.vmap(restrict_openings, (0, 0, None))(env.round, mask, opening_limit)
+        logits = policy_logits(net, jax.vmap(match_observation)(env, who), policy_mask)
+        # Zero is the deterministic control for temperature experiments only.
+        choice = jax.lax.cond(
+            temperature == 0,
+            lambda: jnp.argmax(logits, axis=-1),
+            lambda: jax.random.categorical(jax.random.fold_in(key, t), logits / temperature),
+        )
         if threshold is not None:
             choice = break_stall(choice, idle, threshold)
         act = jnp.where(own, choice, opponent_actions(env.round, mask, bot))

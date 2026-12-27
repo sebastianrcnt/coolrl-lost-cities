@@ -7,7 +7,7 @@ type Opponent = {
 
 const bundled = (name: string) => `${import.meta.env.BASE_URL}models/${name}.onnx`;
 const catalog: Opponent[] = [
-  ...[1, 2, 3].map(version => ({
+  ...[1, 2, 3, 4].map(version => ({
     id: version === 1 ? "expert" : `expert${version}`,
     name: `Expert v${version}`,
     group: "규칙 기반",

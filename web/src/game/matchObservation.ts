@@ -80,9 +80,8 @@ function livePoints(state: MatchState, viewer: number, subject: number): number[
       out[color][0] += rank;
     } else if (loc === LOC_DISCARD) {
       out[color][1] += rank;
-    } else if (loc === LOC_DECK || (inSubjectHand && !isMine && !round.handPublic[card])) {
-      // Cards in the *other* player's hidden hand are unseen to the viewer too,
-      // but the subject cannot reach them, so they are deliberately excluded.
+    } else if (loc === LOC_DECK || (loc === LOC_P0_HAND + 1 - viewer && !round.handPublic[card])) {
+      // Both subjects share the viewer's unknown pool. Never expose deck-only sums.
       out[color][2] += rank;
     }
   }

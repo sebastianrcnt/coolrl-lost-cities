@@ -24,6 +24,7 @@ import { matchFromSeed, normalizeSeed, randomSeed } from "./game/random";
 import { parseSavedGame, SAVED_GAME_KEY, type SavedGame } from "./game/persistence";
 import { DRAW_DECK, N_CARDS, PLAY, type PlaceType } from "./game/types";
 import { opponentGroups, selectedOpponent } from "./model/catalog";
+import { expertV4Action } from "./model/expertV4";
 import { expertV3Action } from "./model/expertV3";
 import { expertAction } from "./model/expert";
 import { useCardMotion } from "./ui/useCardMotion";
@@ -39,7 +40,11 @@ const MODE_KEY = bot === "ppo" ? "lost-cities.mode" : `lost-cities.${bot}.mode`;
 const SAVE_KEY = bot === "ppo" ? SAVED_GAME_KEY : `lost-cities.${bot}.game.v2`;
 type Opponent = { action: (match: MatchState, seed: string) => number | Promise<number> };
 const expertBot: Opponent = {
-  action: match => bot === "expert3" ? expertV3Action(match.round) : expertAction(match.round, bot === "expert2"),
+  action: ({ round }) => {
+    if (bot === "expert4") return expertV4Action(round);
+    if (bot === "expert3") return expertV3Action(round);
+    return expertAction(round, bot === "expert2");
+  },
 };
 
 function switchOpponent(bot: string) {

@@ -16,10 +16,8 @@ with its own seat-relative view, value and reward; the actor mask keeps the
 policy loss on the seat that actually moved, while the critic learns from both.
 Folding the seat axis into the batch keeps each seat's GAE chain independent.
 
-**Reward is the match total, paid densely.** Each ply pays the points by which it
-moved the running match difference; at gamma=1 that telescopes to the final total
-difference, so the objective is exactly the rulebook's -- score more across the
-three rounds.
+**Reward.** Dense margin sums to the scaled final lead at gamma=1.
+Terminal margin pays that lead once. Terminal win pays only its sign.
 
 """
 
@@ -37,6 +35,7 @@ import jax.numpy as jnp
 import optax
 
 from lost_cities_jax.behavior import behavior_metrics, sample_round
+from lost_cities_jax.card_head import CardHead
 from lost_cities_jax.match import (
     MatchState,
     match_legal_action_mask,
@@ -91,6 +90,7 @@ class MatchActorCritic(nn.Module):
 
     hidden_size: int = 512
     num_layers: int = 3
+    card_head: str = "none"
 
     @nn.compact
     def __call__(self, obs: jax.Array, critic_obs: jax.Array) -> tuple[jax.Array, jax.Array]:
@@ -103,11 +103,15 @@ class MatchActorCritic(nn.Module):
         for _ in range(self.num_layers):
             v = nn.relu(nn.Dense(self.hidden_size)(v))
         value = nn.Dense(1)(v)
+        if self.card_head != "none":
+            if self.card_head not in ("opened", "context"):
+                raise ValueError("Unknown card head")
+            logits = logits + CardHead(self.card_head == "opened", name="card_head")(obs)
         return logits, jnp.squeeze(value, axis=-1)
 
 
 def create_match_train_state(cfg: JaxPPOConfig, rng: jax.Array) -> TrainState:
-    model = MatchActorCritic(cfg.network.hidden_size, cfg.network.num_layers)
+    model = MatchActorCritic(cfg.network.hidden_size, cfg.network.num_layers, cfg.network.card_head)
     params = model.init(
         rng,
         jnp.zeros((1, MATCH_OBS_DIM), dtype=jnp.float32),
@@ -118,6 +122,17 @@ def create_match_train_state(cfg: JaxPPOConfig, rng: jax.Array) -> TrainState:
         optax.adam(cfg.ppo.learning_rate),
     )
     return TrainState.create(apply_fn=model.apply, params=params, tx=tx)
+
+
+def match_reward(before, after, active, terminal, cfg):
+    """Seat zero reward, with terminal set only at the end of the third round."""
+    if cfg.mode == "dense_margin":
+        return jnp.where(active, (after - before) / cfg.terminal_scale, 0.0)
+    if cfg.mode == "terminal_margin":
+        return jnp.where(terminal, after / cfg.terminal_scale, 0.0)
+    if cfg.mode == "terminal_win":
+        return jnp.where(terminal, jnp.sign(after), 0.0)
+    raise ValueError(f"Unknown reward mode: {cfg.mode}")
 
 
 def match_lead(env: MatchState) -> jax.Array:
@@ -177,6 +192,9 @@ def match_episode_metrics(transitions: MatchTransition, episodes: EpisodeEnd) ->
 
 def make_match_rollout_fn(cfg: JaxPPOConfig):
     batch = cfg.ppo.batch_games
+    limit = cfg.ppo.opening_limit
+    if limit is not None and limit not in (3, 4):
+        raise ValueError("Training caps must be 3 or 4")
     seats = jnp.arange(N_SEATS, dtype=jnp.int32)
 
     @jax.jit
@@ -187,6 +205,10 @@ def make_match_rollout_fn(cfg: JaxPPOConfig):
 
             obs, critic_obs = _seat_views(env, seats)
             legal = jax.vmap(match_legal_action_mask)(env)
+            if limit is not None:
+                from lost_cities_jax.opponents import restrict_openings
+
+                legal = jax.vmap(restrict_openings, (0, 0, None))(env.round, legal, limit)
             legal_both = jnp.broadcast_to(legal, (N_SEATS, batch, N_ACTIONS))
 
             logits, value = state.apply_fn(state.params, obs, critic_obs)
@@ -207,11 +229,7 @@ def make_match_rollout_fn(cfg: JaxPPOConfig):
 
             done = next_env.done
             terminal = active & done
-            # Every ply pays the points by which it moved the match total. At
-            # gamma=1 that telescopes to the final total difference, so the
-            # objective is exactly "score more across the three rounds" -- just
-            # handed out densely instead of once, 150 plies later.
-            reward0 = jnp.where(active, (after - before) / cfg.reward.terminal_scale, 0.0)
+            reward0 = match_reward(before, after, active, terminal, cfg.reward)
             # Zero-sum: seat 1 sees exactly the negation.
             reward = jnp.stack([reward0, -reward0], axis=0)
 

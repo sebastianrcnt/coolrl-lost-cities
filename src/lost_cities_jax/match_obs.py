@@ -85,9 +85,10 @@ def _live_points(state, viewer: jax.Array, subject: jax.Array) -> jax.Array:
 
     in_hand = subject_hand & (is_mine | state.hand_public)
     in_discard = loc == LOC_DISCARD
-    unseen = (loc == LOC_DECK) | (subject_hand & ~is_mine & ~state.hand_public)
-    # Cards in the *other* player's hidden hand are unseen to the viewer too, but
-    # they are not reachable by the subject, so they are deliberately excluded.
+    # Both totals must use the same unknown pool. A deck-only sum would reveal
+    # points held by the opponent even if all individual cards were masked.
+    hidden_opponent = (loc == LOC_P0_HAND + 1 - viewer) & ~state.hand_public
+    unseen = (loc == LOC_DECK) | hidden_opponent
 
     def by_color(mask: jax.Array) -> jax.Array:
         weighted = jnp.where(mask & above_top, ranks, 0.0)

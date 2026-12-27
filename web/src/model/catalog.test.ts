@@ -17,6 +17,7 @@ describe("opponent menu", () => {
     expect(selectedOpponent("ppo3000").url).toMatch(/\/models\/ppo3000\.onnx$/);
     expect(selectedOpponent("ppo3000-expert3-1000").url).toMatch(/\/models\/ppo3000-expert3-1000\.onnx$/);
     expect(selectedOpponent("ppo2000").url).toMatch(/\/models\/ppo2000\.onnx$/);
+    expect(selectedOpponent("expert4").name).toBe("Expert v4");
     expect(selectedOpponent("expert3").url).toBeUndefined();
   });
 });

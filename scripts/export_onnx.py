@@ -49,6 +49,8 @@ def export_model(
         raise SystemExit("onnx is required; run with `uv run --with onnx ...`") from exc
 
     cfg = load_config(config)
+    if cfg.network.card_head != "none" or cfg.ppo.opening_limit is not None:
+        raise ValueError("This exporter supports only the unrestricted base MLP")
     state = restore_checkpoint(checkpoint, create_match_train_state(cfg, jax.random.PRNGKey(0)))
     params = state.params
     dense = params["params"]
