@@ -400,7 +400,7 @@ function App() {
   return (
     <main className="app-shell">
       <section className="score-plaque score-plaque--rival" aria-label={`상대 점수 ${scores[1]}`}>
-        <div><strong>{lan ? recordStatus : "상대"}</strong><small>{modelMessage}</small></div><b>{scores[1]}</b>
+        <div><strong>상대 점수</strong><small>{modelMessage}</small></div><b>{scores[1]}</b>
       </section>
 
       <div className="opponent-hand" aria-label="상대 손패">
@@ -412,6 +412,7 @@ function App() {
       </div>
 
       <div className="menu-wrap">
+        {lan && <span className="record-status" role="status">{recordStatus}</span>}
         <button className="menu-button" onClick={() => setMenuOpen((open) => !open)}>메뉴</button>
         {menuOpen && (
           <div className="menu-popover">
@@ -481,7 +482,9 @@ function App() {
               {round + 1}
             </span>
           ))}
-          <em>누적 {match.carry[0]} : {match.carry[1]}</em>
+          <em title={`이전 라운드 합계 ${match.carry[0]} : ${match.carry[1]}`}>
+            나 {scores[0]} · 상대 {scores[1]}
+          </em>
         </div>
       )}
 

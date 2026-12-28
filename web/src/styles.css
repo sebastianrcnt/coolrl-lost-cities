@@ -129,6 +129,12 @@ button:focus-visible { outline: 2px solid var(--gold); outline-offset: 4px; }
 .opponent-hand .card:first-child { margin-left: 0; }
 
 .menu-wrap { position: absolute; top: 16px; right: 24px; z-index: 20; }
+.record-status {
+  margin-right: 14px;
+  color: #cfccbb;
+  font-size: 12px;
+  white-space: nowrap;
+}
 .menu-button {
   width: 92px;
   height: 39px;
