@@ -210,6 +210,12 @@ tmux new-session -d -s ppo-rates 'MODELS=2 SAME_SEED=1 LEARNING_RATES=0.0003,0.0
 tmux new-session -d -s entropy 'MODELS=3 SAME_SEED=1 ENTROPY_COEFS=0,0.05,0.2 SAVE_EVERY=250 bash cuda/run.sh 1000 0'
 ```
 
+`GAE_LAMBDAS`는 모델별 GAE λ를 0 이상 1 이하로 지정한다. 생략하면 각 모델에 0.97을 사용한다. λ=0은 한 턴의 TD 오차만 사용하고, λ=1은 경기 종료 또는 수집 구간 끝까지 TD 오차를 누적한다. 구간 끝에서 경기가 진행 중이면 마지막 가치 추정치를 쓴다. 적용값은 `config.log`의 `gae_lambda`에서 확인한다. λ는 체크포인트에 저장되지 않으므로 재개할 때 다시 지정한다.
+
+```bash
+tmux new-session -d -s gae 'MODELS=3 SAME_SEED=1 GAE_LAMBDAS=0.90,0.97,1.00 SAVE_EVERY=250 REPEAT=1 bash cuda/run.sh 1000 0'
+```
+
 모델이 여러 개면 `state.bin.0`, `state.bin.1`처럼 각각 v2로 저장한다. 중간 저장은 `state.bin.update50.0`과 같은 형식이다. 파일 하나를 선택해 기본 단일 모델 모드로 재개할 수 있다. **학습률은 체크포인트에 저장되지 않으므로 재개할 때 기존 값을 직접 지정한다.** TRACE와 재개 및 warm-start는 단일 모델로 실행한다. REPEAT는 모든 모델의 최종 파일을 비교한다.
 
 ```bash

@@ -206,6 +206,7 @@ __global__ void store_values(Sample *data, const float *values) {
     data[i].value[1] = values[2 * i + 1];
   }
 }
+__constant__ float gae_lambdas[Models];
 __global__ void gae(Sample *data, const float *last) {
   data += model_id() * N;
   last += model_id() * 2 * B;
@@ -216,7 +217,8 @@ __global__ void gae(Sample *data, const float *last) {
     float v = last[2 * i + p], a = 0;
     for (int t = T - 1; t >= 0; t--) {
       auto &s = data[t * B + i];
-      a = (1 - 2 * p) * s.reward - s.value[p] + (s.done ? 0 : v + .97f * a);
+      a = (1 - 2 * p) * s.reward - s.value[p] +
+          (s.done ? 0 : v + gae_lambdas[model_id()] * a);
       v = s.value[p];
       s.target[p] = v + a;
       if (s.mover == p)

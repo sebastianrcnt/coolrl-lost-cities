@@ -161,9 +161,12 @@ int main(int argc, char **argv) try {
     }
     checkpoint::check(values.peek() == EOF, name);
   };
-  float rates[Models], entropy[Models];
+  float rates[Models], entropy[Models], lambdas[Models];
   read_values("LEARNING_RATES", rates, .0003f, false);
   read_values("ENTROPY_COEFS", entropy, .01f, true);
+  read_values("GAE_LAMBDAS", lambdas, .97f, true);
+  for (float lambda : lambdas)
+    checkpoint::check(lambda <= 1.f, "GAE_LAMBDAS must be in [0, 1]");
 #ifdef PPO_BEST_FINISH
   fprintf(stderr, "best_finish=1\n");
 #endif
@@ -189,6 +192,7 @@ int main(int argc, char **argv) try {
 #endif
   CHECK(cudaMemcpyToSymbol(learning_rates, rates, sizeof(rates)));
   CHECK(cudaMemcpyToSymbol(entropy_coefs, entropy, sizeof(entropy)));
+  CHECK(cudaMemcpyToSymbol(gae_lambdas, lambdas, sizeof(lambdas)));
   if (updates < 1)
     return 2;
   cublasHandle_t handle;
@@ -279,8 +283,8 @@ int main(int argc, char **argv) try {
   checkpoint::check(every >= 0, "SAVE_EVERY must be nonnegative");
   CHECK(cudaDeviceSynchronize());
   for (int i = 0; i < Models; i++)
-    fprintf(stderr, "model=%d seed=%u learning_rate=%.9g entropy_coef=%.9g\n",
-            i, model_seed(i), rates[i], entropy[i]);
+    fprintf(stderr, "model=%d seed=%u learning_rate=%.9g entropy_coef=%.9g gae_lambda=%.9g\n",
+            i, model_seed(i), rates[i], entropy[i], lambdas[i]);
 #ifdef BIDI_VARIABLE
   Graph rollouts[3], epochs[3];
 #else
