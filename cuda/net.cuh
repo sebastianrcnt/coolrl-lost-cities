@@ -116,7 +116,7 @@ __host__ __device__ constexpr int shadow(int i) {
 #endif
 // Align each packed parameter slab. Checkpoints omit the inter-model padding.
 #include "card_dims.cuh"
-static_assert(PPO_CARD_HEAD >= 0 && PPO_CARD_HEAD <= 4);
+static_assert(PPO_CARD_HEAD >= 0 && PPO_CARD_HEAD <= 5);
 constexpr bool use_cards = PPO_CARD_HEAD != 0, use_attention = PPO_CARD_HEAD == 2;
 constexpr int card_copies = PPO_CARD_HEAD == 3 ? 8 : 1;
 #ifdef PPO_BIDI

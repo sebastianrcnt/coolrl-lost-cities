@@ -13,6 +13,7 @@ from lost_cities_jax.card_head import (
     CardActor,
     CardIdActor,
     CardInputActor,
+    SplitCardActor,
 )
 from lost_cities_jax.match_obs import MATCH_CRITIC_OBS_DIM, MATCH_OBS_DIM
 from lost_cities_jax.types import N_ACTIONS, N_CARDS, N_DRAW_SOURCES, N_PLACE_TYPES
@@ -23,6 +24,7 @@ def load_native(path: Path):
     raw = path.read_bytes()
     card_input = raw.startswith(b"LCPPO00X")
     card_id = raw.startswith(b"LCPPO00I")
+    split = raw.startswith(b"LCPPO00S")
     outputs = N_CARDS * N_PLACE_TYPES * N_DRAW_SOURCES if card_id else N_ACTIONS
     actor = (MATCH_OBS_DIM + (128 if card_input else 0), 512, 512, 512, outputs)
     critic = (MATCH_CRITIC_OBS_DIM, 512, 512, 512, 1)
@@ -34,11 +36,14 @@ def load_native(path: Path):
     payload = 4 + 3 * count * 4
     header = struct.Struct("<8s8I")
     standard = raw.startswith(b"LCPPO002")
-    if (standard or minimal or card_input or card_id) and len(raw) >= header.size:
+    if (standard or minimal or card_input or card_id or split) and len(raw) >= header.size:
         _, params, games, turns, minibatch, epochs, game_bytes, _, rng_bytes = header.unpack_from(
             raw
         )
-        if standard and params - base_count in (610, 610 + 4 * 32 * 32, 8 * 610, RAW_CARD_WEIGHTS):
+        if split or standard:
+            sizes = (610,) if split else (0, 610, 610 + 4 * 32 * 32, 8 * 610, RAW_CARD_WEIGHTS)
+            if params - base_count not in sizes:
+                raise ValueError(f"Incompatible native checkpoint for {path}")
             count = params
             payload = 4 + 3 * count * 4
         if (
@@ -79,7 +84,8 @@ def load_native(path: Path):
         width = RAW_CARD_DIM if len(card) == RAW_CARD_WEIGHTS else 16
         hidden = width * 32
         out = hidden + 32
-        net = CardActor(
+        actor_type = SplitCardActor if split else CardActor
+        net = actor_type(
             net,
             {
                 "shared": {"kernel": card[:hidden].reshape(width, 32), "bias": card[hidden:out]},

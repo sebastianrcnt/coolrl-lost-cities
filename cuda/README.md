@@ -165,7 +165,18 @@ tmux new-session -d -s raw-head 'CARD_HEAD=4 SAVE_EVERY=250 bash cuda/run.sh 100
 tmux new-session -d -s raw-check 'CARD_HEAD=4 bash cuda/check_card.sh runs/tmp/실행폴더/state.bin'
 ```
 
-재개 시 같은 `CARD_HEAD` 값을 사용한다. v2 파일의 파라미터 수로 모델을 구별하며 구조가 다르면 재개를 거부한다. `check_card.sh`는 저장된 512개 게임으로 CUDA 특징과 로짓, 셔플된 미니배치 로짓, 해당 모델의 모든 카드 헤드 파라미터 기울기를 JAX와 대조한다. GPU 잠금이 풀린 뒤 실행된다.
+재개 시 같은 `CARD_HEAD` 값을 사용한다. 체크포인트 태그와 파라미터 수로 모델을 구별하며 구조가 다르면 재개를 거부한다. `check_card.sh`는 저장된 512개 게임으로 CUDA 특징과 로짓, 셔플된 미니배치 로짓, 해당 모델의 모든 카드 헤드 파라미터 기울기를 JAX와 대조한다. GPU 잠금이 풀린 뒤 실행된다.
+
+### 카드 배치와 인출을 분리한 정책
+
+`CARD_HEAD=5`는 공유 헤드가 손패 8장 × 내기·버리기 중 하나를 정하고 MLP가 그 선택에 따른 인출처를 정한다. 배치 a와 인출처 d의 결합 확률은 P(a) × P(d | a)다. MLP의 96개 출력을 배치별로 묶어 합법 인출처에만 log-softmax를 적용한 뒤 헤드 점수를 더한다. 따라서 인출 가능한 더미가 많아도 해당 배치의 확률이 커지지 않는다. 학습은 결합 분포에서 샘플링하고 기존 PPO 확률비와 엔트로피를 사용한다. 역전파에서 헤드는 배치별 기울기 합을 받고 MLP는 조건부 log-softmax를 거친 기울기를 받는다.
+
+파라미터 수는 공유 보정형과 같고 체크포인트 태그는 `LCPPO00S`다. 재개할 때 `CARD_HEAD=5`와 `--resume`을 사용한다. JAX의 `policy_logits`는 결합 로짓을 반환한다. 96개 중 최댓값을 고르는 것과 배치, 인출 순으로 각각 최댓값을 고르는 것은 서로 다른 평가다.
+
+```bash
+tmux new-session -d -s split 'CARD_HEAD=5 REPEAT=1 SAVE_EVERY=250 bash cuda/run.sh 1000 0'
+tmux new-session -d -s split-check 'CARD_HEAD=5 bash cuda/check_card.sh runs/tmp/실행폴더/state.bin'
+```
 
 ### 손패 셀프 어텐션
 

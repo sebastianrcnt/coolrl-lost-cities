@@ -228,6 +228,9 @@ int main(int argc, char **argv) try {
       critic(handle, opt, na, 681, 1, 2 * M, rng, 2 * N * CStride);
 #endif
   ActiveHead head;
+#if PPO_CARD_HEAD == 5
+  float *draw_prob = alloc<float>(Models * M * 96);
+#endif
 #ifdef PPO_CARD_ID
   static_assert(!use_cards && actor_features == 501);
   float *policy = alloc<float>(Models * M * 96);
@@ -243,7 +246,8 @@ int main(int argc, char **argv) try {
   if constexpr (use_cards) {
     head.init(opt, rng);
     fprintf(stderr, "card_head=%s parameters=%d\n",
-            use_attention ? "attention" : (card_copies == 8 ? "unshared" : card_dim == 49 ? "raw" : "context"),
+            PPO_CARD_HEAD == 5 ? "split" : use_attention ? "attention" :
+            (card_copies == 8 ? "unshared" : card_dim == 49 ? "raw" : "context"),
             head_weights);
   }
 #ifdef PPO_RESTARTS
@@ -346,6 +350,9 @@ int main(int argc, char **argv) try {
         TRACE_BUF("observe.critic", views + t * B * 2 * CStride,
                   B * 2 * CStride);
         actor.forward(B);
+#if PPO_CARD_HEAD == 5
+        cards::conditional_draw<B><<<grid_for(B * 16 / 128), 128>>>(policy, s, nullptr, nullptr);
+#endif
 #ifndef PPO_BIDI
         if constexpr (use_cards)
           head.apply(actor, t);
@@ -398,6 +405,10 @@ int main(int argc, char **argv) try {
           TRACE_BUF("gather.actor", actor.input[0], M * AStride);
           TRACE_BUF("gather.critic", critic.input[0], 2 * M * CStride);
           actor.forward(M);
+#if PPO_CARD_HEAD == 5
+          cards::conditional_draw<M><<<grid_for(M * 16 / 128), 128>>>(
+              policy, data, order + k, draw_prob);
+#endif
 #ifndef PPO_BIDI
           if constexpr (use_cards)
             head.train(actor, order + k);
@@ -416,9 +427,13 @@ int main(int argc, char **argv) try {
           TRACE_BUF("loss.actor", actor.output_grad, M * actor_outputs);
           TRACE_BUF("loss.critic", critic.output_grad, 2 * M);
           TRACE_BUF("loss.values", losses, M);
+#if PPO_CARD_HEAD == 5
+          head.gradient(actor);
+          cards::draw_backward<<<grid_for(M * 16 / 128), 128>>>(policy_grad, draw_prob);
+#endif
           actor.backward(M);
 #ifndef PPO_BIDI
-          if constexpr (use_cards)
+          if constexpr (use_cards && PPO_CARD_HEAD != 5)
             head.gradient(actor);
 #endif
           critic.backward(2 * M);

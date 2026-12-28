@@ -5,13 +5,12 @@
 
 static_assert(Models == 1 && use_cards);
 
-__global__ void features(Game *games, float *views, float *context) {
+__global__ void features(Game *games, float *views, float *context, Sample *data) {
   __shared__ float v[2][681];
-  __shared__ unsigned char mask[96];
   int i = blockIdx.x;
   Game &game = games[i];
   if (threadIdx.x < 32)
-    game.legal(mask, context + i * hand_dim);
+    game.legal(data[i].mask, context + i * hand_dim);
   game.observe(v);
   for (int j = threadIdx.x; j < 501; j += blockDim.x)
     views[i * 501 + j] = v[game.turn][j];
@@ -35,7 +34,8 @@ int main(int argc, char **argv) {
   checkpoint::restore(argv[1], opt, games, rng, seed, false);
   auto obs = alloc<float>(B * 501);
   auto context = alloc<float>(B * hand_dim);
-  features<<<B, 128>>>(games, obs, context);
+  auto data = alloc<Sample>(B);
+  features<<<B, 128>>>(games, obs, context, data);
   float *w = opt.w + base_weights;
   auto logits = alloc<float>(B * 96);
   if constexpr (use_attention)
@@ -76,5 +76,32 @@ int main(int argc, char **argv) {
   write_buffer(f, train, M * 96);
   write_buffer(f, dz, M * 96);
   write_buffer(f, opt.g + base_weights, head_weights);
+#if PPO_CARD_HEAD == 5
+  // Identical synthetic draw logits in rollout and shuffled training order.
+  std::vector<Sample> samples(B);
+  CHECK(cudaMemcpy(samples.data(), data, B * sizeof(Sample), cudaMemcpyDeviceToHost));
+  std::vector<float> mask(B * 96), raw(B * 96), shuffled(M * 96);
+  for (int j = 0; j < B * 96; ++j) {
+    mask[j] = samples[j / 96].mask[j % 96];
+    raw[j] = (int(rng() % 2001) - 1000) * .01f;
+  }
+  for (int j = 0; j < M * 96; ++j) {
+    int k = order[j / 96] * 96 + j % 96;
+    shuffled[j] = raw[k];
+    dy[j] *= mask[k];
+  }
+  auto prob = alloc<float>(M * 96);
+  CHECK(cudaMemcpy(logits, raw.data(), raw.size() * sizeof(float), cudaMemcpyHostToDevice));
+  CHECK(cudaMemcpy(train, shuffled.data(), shuffled.size() * sizeof(float), cudaMemcpyHostToDevice));
+  CHECK(cudaMemcpy(dz, dy.data(), dy.size() * sizeof(float), cudaMemcpyHostToDevice));
+  cards::conditional_draw<B><<<B * 16 / 128, 128>>>(logits, data, nullptr, nullptr);
+  cards::conditional_draw<M><<<M * 16 / 128, 128>>>(train, data, idx, prob);
+  cards::draw_backward<<<M * 16 / 128, 128>>>(dz, prob);
+  f.write(reinterpret_cast<const char *>(mask.data()), mask.size() * sizeof(float));
+  f.write(reinterpret_cast<const char *>(raw.data()), raw.size() * sizeof(float));
+  write_buffer(f, logits, B * 96);
+  write_buffer(f, train, M * 96);
+  write_buffer(f, dz, M * 96);
+#endif
   f.close();
 }

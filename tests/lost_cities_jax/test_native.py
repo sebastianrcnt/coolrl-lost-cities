@@ -2,12 +2,42 @@
 
 import struct
 
+import jax
 import jax.numpy as jnp
 import numpy as np
 import pytest
 
+from lost_cities_jax.card_head import SplitCardActor, conditional_draw_logits
 from lost_cities_jax.native import load_native
 from lost_cities_jax.opponents import policy_logits
+
+
+def test_native_split_marginal(tmp_path):
+    count = 1_706_593 + 610
+    state = np.zeros(3 * count, dtype="<f4")
+    # Three legal placements, with respectively one, two and three draw choices.
+    # The MLP heavily favors the second placement, which must not change its mass.
+    bias = (501 + 1) * 512 + 2 * 513 * 512 + 512 * 96
+    state[bias + 6 : bias + 8] = [100, 100 + np.log(3)]
+    state[count - 2] = np.log(2)  # play twice as likely as discard
+    path = tmp_path / "split.bin"
+    header = struct.pack("<8s8Ii", b"LCPPO00S", count, 512, 256, 4096, 4, 1168, 0, 3, 128)
+    path.write_bytes(header + state.tobytes() + bytes(512 * 1168) + b"rng")
+    net, step = load_native(path)
+    assert isinstance(net, SplitCardActor) and step == 128
+    mask = jnp.zeros((1, 96), bool).at[0, jnp.array([0, 6, 7, 12, 13, 14])].set(True)
+    logits = policy_logits(net, jnp.zeros((1, 501)), mask)
+    p = jax.nn.softmax(logits).reshape(16, 6)
+    np.testing.assert_allclose(p.sum(1)[:3], [0.4, 0.2, 0.4], atol=1e-6)
+    np.testing.assert_allclose(p[1, :2], [0.05, 0.15], atol=1e-6)
+    assert not p[3:].any()
+
+
+def test_draw_gradient_with_empty_and_singleton_groups():
+    mask = jnp.array([True] + [False] * 11 + [True, False, True, False, False, False])
+    weights = jnp.arange(18.0)
+    grad = jax.grad(lambda x: (conditional_draw_logits(x, mask) * weights).sum())(jnp.zeros(18))
+    np.testing.assert_allclose(grad, [0.0] * 12 + [-1, 0, 1, 0, 0, 0])
 
 
 def test_native_actor_layout(tmp_path):

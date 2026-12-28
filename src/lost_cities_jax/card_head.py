@@ -45,6 +45,24 @@ class CardActor(NamedTuple):
     head: dict
 
 
+class SplitCardActor(NamedTuple):
+    """The head selects placement and the base selects a conditional draw."""
+
+    base: tuple
+    head: dict
+
+
+def conditional_draw_logits(logits, mask):
+    """Normalize each placement separately, including empty groups in finished games."""
+    shape = (*logits.shape[:-1], -1, N_DRAW_SOURCES)
+    legal = mask.reshape(shape)
+    draws = jnp.where(legal, logits.reshape(shape), -jnp.inf)
+    # Avoid an all -inf log-softmax for an illegal placement.
+    draws = jnp.where(legal.any(axis=-1, keepdims=True), draws, 0.0)
+    logp = jax.nn.log_softmax(draws, axis=-1)
+    return jnp.where(legal, logp, 0.0).reshape(logits.shape)
+
+
 def card_features(obs, minimal=False):
     """Align already visible card and color information with the eight action slots."""
     shape = obs.shape[:-1]

@@ -3,6 +3,51 @@
 
 // FP32 residual on the actor. Layout matches Flax [card_dim,32], [32], [32,2], [2].
 namespace cards {
+// One thread per placement. Adding the card score after this log-softmax
+// makes the placement marginal independent of both draw logits and pile count.
+template <int rows>
+__global__ void conditional_draw(float *z, const Sample *data, const int *order,
+                                 float *prob) {
+  int group = blockIdx.x * blockDim.x + threadIdx.x;
+  int row = group / 16, id = model_id();
+  int src = order ? order[id * N + row] : row;
+  const auto *mask = data[id * N + src].mask + (group % 16) * 6;
+  int offset = (id * rows * 16 + group) * 6;
+  z += offset;
+  // Deck draw is legal for every legal placement.
+  if (!mask[0]) {
+    if (prob)
+      for (int d = 0; d < 6; ++d)
+        prob[offset + d] = 0;
+    return;
+  }
+  float peak = z[0], sum = 0, e[6];
+  for (int d = 1; d < 6; ++d)
+    if (mask[d])
+      peak = fmaxf(peak, z[d]);
+  for (int d = 0; d < 6; ++d) {
+    e[d] = mask[d] ? expf(z[d] - peak) : 0;
+    sum += e[d];
+  }
+  float norm = logf(sum);
+  for (int d = 0; d < 6; ++d) {
+    z[d] = mask[d] ? (z[d] - peak) - norm : 0;
+    if (prob)
+      prob[offset + d] = e[d] / sum;
+  }
+}
+
+// The head consumes the unmodified joint gradient first. Backpropagate
+// through log-softmax only on the MLP branch, including PPO entropy.
+__global__ void draw_backward(float *g, const float *prob) {
+  int offset = (model_id() * M * 16 + blockIdx.x * blockDim.x + threadIdx.x) * 6;
+  float sum = 0;
+  for (int d = 0; d < 6; ++d)
+    sum += g[offset + d];
+  for (int d = 0; d < 6; ++d)
+    g[offset + d] -= prob[offset + d] * sum;
+}
+
 constexpr int h_bias = card_dim * 32, out = h_bias + 32, bias = out + 64;
 static_assert(bias + 2 == card_weights);
 constexpr int tile = 32, chunks = M * 8 / tile;

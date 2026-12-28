@@ -9,8 +9,10 @@ from lost_cities_jax.card_head import (
     CardActor,
     CardIdActor,
     CardInputActor,
+    SplitCardActor,
     card_delta,
     card_features,
+    conditional_draw_logits,
     slot_logits,
 )
 from lost_cities_jax.engine import current_hand_sorted, expedition_scores
@@ -114,12 +116,16 @@ def policy_logits(net, x, mask, *, state=None, who=None):
     if isinstance(net, CardInputActor):
         x = jnp.concatenate([x, card_features(x).reshape(*x.shape[:-1], 128)], axis=-1)
         net = net.base
-    if isinstance(net, CardActor):
+    split = isinstance(net, SplitCardActor)
+    if isinstance(net, (CardActor, SplitCardActor)):
         delta = card_delta(net.head, x)
         net = net.base
     for k, b in net[:-1]:
         x = jax.nn.relu(x @ k + b)
-    logits = x @ net[-1][0] + net[-1][1] + delta
+    logits = x @ net[-1][0] + net[-1][1]
+    if split:
+        logits = conditional_draw_logits(logits, mask)
+    logits = logits + delta
     if card_obs is not None:
         logits = slot_logits(card_obs, logits)
     return mask_logits(logits, mask)

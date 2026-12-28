@@ -37,7 +37,11 @@ case "$bidi" in
     fi ;;
   *) echo "BIDI must be off, original or fused" >&2; exit 2 ;;
 esac
-[[ "$card" =~ ^[01234]$ ]] || { echo "CARD_HEAD must be 0, 1, 2, 3 or 4" >&2; exit 2; }
+[[ "$card" =~ ^[0-5]$ ]] || { echo "CARD_HEAD must be 0 through 5" >&2; exit 2; }
+if [[ "$card" == 5 && "$mode" == --warm-start ]]; then
+  echo "Split policies require a typed checkpoint. Use --resume." >&2
+  exit 2
+fi
 [[ "$models" =~ ^[1-8]$ ]] || { echo "MODELS must be 1..8" >&2; exit 2; }
 if [[ $models != 1 && ( -n $mode || ${TRACE:-0} == 1 ) ]]; then
   echo "Use MODELS=1 for trace, resume or warm-start." >&2

@@ -7,12 +7,20 @@ import jax
 import jax.numpy as jnp
 import numpy as np
 
-from lost_cities_jax.card_head import RAW_CARD_DIM, card_delta, card_features, raw_card_features
+from lost_cities_jax.card_head import (
+    RAW_CARD_DIM,
+    SplitCardActor,
+    card_delta,
+    card_features,
+    conditional_draw_logits,
+    raw_card_features,
+)
 from lost_cities_jax.native import load_native
 
 
 def check(path, data):
     net, _ = load_native(path)
+    order = (np.arange(4096) * 31 + 7) % 512
     with data.open("rb") as f:
 
         def read(*shape):
@@ -25,11 +33,26 @@ def check(path, data):
         train = read(4096, 96)
         dz = read(4096, 96)
         gradients = read(sum(w.size for w in jax.tree.leaves(net.head)))
+        if isinstance(net, SplitCardActor):
+            mask = read(512, 96).astype(bool)
+            raw, rollout = read(512, 96), read(512, 96)
+            draw, grad_draw = read(4096, 96), read(4096, 96)
+            np.testing.assert_allclose(draw, rollout[order], atol=2e-6)
+            ref, backward = jax.vjp(
+                lambda x: conditional_draw_logits(x, mask[order]), jnp.asarray(raw[order])
+            )
+            (grad_ref,) = backward(dz * mask[order])
+            np.testing.assert_allclose(draw[mask[order]], np.asarray(ref)[mask[order]], atol=3e-6)
+            np.testing.assert_allclose(grad_draw, grad_ref, atol=1e-9)
+            print(
+                "Draw max errors:",
+                np.max(abs((draw - ref) * mask[order])),
+                np.max(abs(grad_draw - grad_ref)),
+            )
         assert not f.read(1)
 
     reference = raw_card_features if width == RAW_CARD_DIM else card_features
     np.testing.assert_allclose(features, reference(obs), atol=2e-7)
-    order = (np.arange(4096) * 31 + 7) % 512
     np.testing.assert_array_equal(train, logits[order])
     expected = card_delta(net.head, obs)
     np.testing.assert_allclose(logits, expected, rtol=1e-5, atol=2e-5)
