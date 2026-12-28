@@ -22,7 +22,7 @@ async function post(endpoint: string, body: string) {
 export const lanPolicy = {
   async action(match: MatchState, seed: string) {
     const obs = Array.from(matchObservation(match, match.round.toMove));
-    const response = await post("/api/logits", JSON.stringify(obs));
+    const response = await post("/api/5000/logits", JSON.stringify(obs));
     const logits = await response.json();
     return sampleLegal(logits, matchLegalActionMask(match),
       turnDraw(seed, match.roundIdx, match.round.stepCount));
@@ -35,7 +35,7 @@ export function recordMove(game: string, seed: string, before: MatchState, after
   const { handSlot, placeType, drawSource } = decodeAction(action);
   const id = newId();
   const data = {
-    id, game, seed, time: new Date().toISOString(), mode: before.totalRounds,
+    id, game, seed, updates: 5000, time: new Date().toISOString(), mode: before.totalRounds,
     actions: [...actions, action], round: before.roundIdx + 1, turn: round.stepCount + 1,
     player: round.toMove, action, card: currentHandSorted(round)[handSlot], placeType, drawSource,
     drawn: drawSource === 0 ? round.deckOrder[round.drawPtr] : round.piles[drawSource - 1].at(-1),
@@ -54,7 +54,8 @@ export async function flushMoves(status: (message: string) => void) {
       if (!key) break;
       const body = localStorage.getItem(key);
       if (!body) continue;
-      const result = await (await post("/api/move", body)).json();
+      const endpoint = JSON.parse(body).updates === 5000 ? "/api/5000/move" : "/api/move";
+      const result = await (await post(endpoint, body)).json();
       if (!result.saved) throw new Error("Move was not saved");
       localStorage.removeItem(key);
       status("기보 저장됨");

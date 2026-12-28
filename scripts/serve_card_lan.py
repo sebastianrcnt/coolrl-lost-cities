@@ -1,4 +1,4 @@
-"""Serve the dedicated Card Head PPO1000 LAN build and keep move records off the web root."""
+"""Serve Card Head PPO5000 and optionally finish games in existing PPO1000 tabs."""
 
 import argparse
 import hashlib
@@ -49,25 +49,32 @@ def save_move(root: Path, data: dict, model: str) -> None:
         Path(stream.name).unlink()
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--bind", required=True)
-    parser.add_argument("--port", type=int, default=8791)
-    parser.add_argument("--site", type=Path, required=True)
-    parser.add_argument("--checkpoint", type=Path, required=True)
-    parser.add_argument("--records", type=Path, default=Path("runs/records/card060-1000"))
-    args = parser.parse_args()
-    model = hashlib.sha256(args.checkpoint.read_bytes()).hexdigest()
-    net, step = load_native(args.checkpoint)
-    if not isinstance(net, CardActor) or step != 128000:
-        raise ValueError("Expected a Card Head PPO1000 checkpoint")
-    host = f"{args.bind}:{args.port}"
+def load_policy(path: Path, updates: int):
+    model = hashlib.sha256(path.read_bytes()).hexdigest()
+    net, step = load_native(path)
+    if not isinstance(net, CardActor) or step != 128 * updates:
+        raise ValueError(f"Expected a Card Head PPO{updates} checkpoint")
 
     @jax.jit
     def infer(obs):
         return policy_logits(net, obs, jnp.ones((1, 96), bool))[0]
 
     infer(jnp.zeros((1, 501), jnp.float32)).block_until_ready()
+    return model, infer
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--bind", required=True)
+    parser.add_argument("--port", type=int, default=8791)
+    parser.add_argument("--site", type=Path, required=True)
+    parser.add_argument("--checkpoint", type=Path, required=True)
+    parser.add_argument("--records", type=Path, default=Path("runs/records/card060-5000"))
+    parser.add_argument("--legacy-checkpoint", type=Path)
+    args = parser.parse_args()
+    model, infer = load_policy(args.checkpoint, 5000)
+    legacy = load_policy(args.legacy_checkpoint, 1000) if args.legacy_checkpoint else None
+    host = f"{args.bind}:{args.port}"
 
     class Handler(BaseHTTPRequestHandler):
         def reply(self, body, mime):
@@ -102,14 +109,23 @@ def main():
                 if not 0 < size <= 32768:
                     return self.send_error(413)
                 data = json.loads(self.rfile.read(size))
-                if self.path == "/api/move":
-                    save_move(args.records, data, model)
+                if self.path in ("/api/move", "/api/5000/move"):
+                    # Both versions may flush the same browser's offline queue.
+                    if not isinstance(data, dict):
+                        return self.send_error(400)
+                    if data.get("updates") == 5000:
+                        save_move(args.records, data, model)
+                    elif legacy and "updates" not in data and self.path == "/api/move":
+                        save_move(Path("runs/records/card060-1000"), data, legacy[0])
+                    else:
+                        return self.send_error(409)
                     result = {"saved": True}
-                elif self.path == "/api/logits":
+                elif self.path == "/api/5000/logits" or (legacy and self.path == "/api/logits"):
                     obs = np.asarray(data, dtype=np.float32)
                     if obs.shape != (501,) or not np.isfinite(obs).all():
                         return self.send_error(400)
-                    result = np.asarray(infer(obs[None])).tolist()
+                    policy = infer if self.path == "/api/5000/logits" else legacy[1]
+                    result = np.asarray(policy(obs[None])).tolist()
                 else:
                     return self.send_error(404)
             except (ValueError, KeyError, TypeError, OverflowError, RecursionError):
