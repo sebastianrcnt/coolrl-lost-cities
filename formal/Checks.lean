@@ -49,3 +49,8 @@ end Checks
 #print axioms LostCities.Absolute.Example.seven
 #print axioms LostCities.Absolute.Example.eight
 #print axioms LostCities.Absolute.Example.only_ten
+#print axioms LostCities.First.no_first
+#print axioms LostCities.First.sixteen
+#print axioms LostCities.First.reversal
+#print axioms LostCities.First.Clock.witness
+#print axioms LostCities.First.Clock.stock_range

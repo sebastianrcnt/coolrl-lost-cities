@@ -79,14 +79,17 @@ theorem safe_book (h : Hand) (j : Color) : 0 ≤ valuation h j (book h) := by
   have zero : valuation h j m = 0 := by rw [valuation,eq];rfl
   exact zero.symm.trans_le (optimal_book h j m)
 
-def request (h : Hand) (n : ℕ) : Move :=
-  if hn : n < 8 then ⟨⟨n,hn⟩,takeIt h (book h) (schedule h (book h) n) ⟨n,hn⟩,none⟩
+section
+variable (pick : Hand → Mask)
+
+def requestBy (h : Hand) (n : ℕ) : Move :=
+  if hn : n < 8 then ⟨⟨n,hn⟩,takeIt h (pick h) (schedule h (pick h) n) ⟨n,hn⟩,none⟩
   else ⟨0,false,none⟩
 
-def baseline : Plan := fun i =>
+def byHand : Plan := fun i =>
   match i.starts i.round with
   | none => ⟨0,false,none⟩
-  | some h => request h (i.ply.val / 2)
+  | some h => requestBy pick h (i.ply.val / 2)
 
 private def elapsed (p : Bool) (n : ℕ) (b : Board) :=
   (400 - n + if b.actor = p then 0 else 1) / 2
@@ -97,7 +100,7 @@ private structure Ready (p : Bool) (h : Hand) (n : ℕ) (b : Board) : Prop where
   clock : n ≤ 400
   stock : n ≤ 356 + b.stock.length
   slots : ∀ i : Fin 8, elapsed p n b ≤ i.val → b.hand p i = h i
-  fields : b.cols p = schedule h (book h) (elapsed p n b)
+  fields : b.cols p = schedule h (pick h) (elapsed p n b)
 
 variable {p : Bool} {h : Hand} {n : ℕ} {b : Board}
 
@@ -105,8 +108,8 @@ private theorem ticking (r : Round) (a : Move) (h : n+1 ≤ 356 + b.stock.length
     n ≤ 356 + (step b r (turn n) a).stock.length := by
   cases e : (resolve b a).source <;> simp [step,e,drawFrom] <;> omega
 
-private theorem rival (r : Round) (a : Move) (z : Ready p h (n+1) b) (ne : b.actor ≠ p) :
-    Ready p h n (step b r (turn n) a) := by
+private theorem rival (r : Round) (a : Move) (z : Ready pick p h (n+1) b) (ne : b.actor ≠ p) :
+    Ready pick p h n (step b r (turn n) a) := by
   have alt : (!b.actor) = p := by cases e : b.actor <;> cases p <;> simp [e] at ne ⊢
   have eq : elapsed p n (step b r (turn n) a) = elapsed p (n+1) b := by
     have := z.clock
@@ -118,10 +121,10 @@ private theorem rival (r : Round) (a : Move) (z : Ready p h (n+1) b) (ne : b.act
   · rw [eq,← z.fields]
     simp only [step];split <;> simp [Ne.symm ne]
 
-private theorem own (r : Round) (z : Ready p h (n+1) b)
+private theorem own (r : Round) (z : Ready pick p h (n+1) b)
     (act : b.actor = p) (live : b.stock ≠ []) :
-    let a := request h ((turn n).val / 2)
-    legal b a = true ∧ Ready p h n (step b r (turn n) a) := by
+    let a := requestBy pick h ((turn n).val / 2)
+    legal b a = true ∧ Ready pick p h n (step b r (turn n) a) := by
   intro a
   let t := elapsed p (n+1) b
   have hn := z.clock
@@ -132,16 +135,16 @@ private theorem own (r : Round) (z : Ready p h (n+1) b)
     simp only [t,elapsed,step,act,↓reduceIte]
     cases p <;> simp <;> omega
   have valid : legal b a = true := by
-    unfold a request
+    unfold a requestBy
     rw [eq]
     split
     · rename_i lt
       let i : Fin 8 := ⟨t,lt⟩
       have old : b.hand p i = h i := z.slots _ le_rfl
-      change legal b ⟨i,takeIt h (book h) (schedule h (book h) t) i,none⟩ = true
-      have cols : b.cols p = schedule h (book h) t := z.fields
+      change legal b ⟨i,takeIt h (pick h) (schedule h (pick h) t) i,none⟩ = true
+      have cols : b.cols p = schedule h (pick h) t := z.fields
       simp [legal,takeIt,act,cols,old,live]
-      cases playable (schedule h (book h) t (color (h i))) (h i) <;> simp
+      cases playable (schedule h (pick h) t (color (h i))) (h i) <;> simp
     · simp [legal,live]
   refine ⟨valid,by omega,ticking _ _ z.stock,?_,?_⟩
   · intro i hi
@@ -149,15 +152,15 @@ private theorem own (r : Round) (z : Ready p h (n+1) b)
     have ne : i ≠ a.slot := by
       intro he
       have v := congrArg Fin.val he
-      unfold a request at v
+      unfold a requestBy at v
       rw [eq] at v
       split at v <;> simp only at v <;> omega
     simp only [step,resolve_fixed _ _ valid,act,Function.update_self,Function.update_of_ne ne]
     exact z.slots i (Nat.le_of_succ_le hi)
   · rw [next,schedule]
-    have cols : b.cols p = schedule h (book h) t := z.fields
+    have cols : b.cols p = schedule h (pick h) t := z.fields
     simp only [step,resolve_fixed _ _ valid,act]
-    unfold a request
+    unfold a requestBy
     rw [eq]
     split
     · rename_i lt
@@ -166,8 +169,8 @@ private theorem own (r : Round) (z : Ready p h (n+1) b)
       split <;> simp [cols]
     · exact cols
 
-private theorem finished (z : Ready p h n b) (he : n = 0 ∨ b.stock = []) :
-    b.cols p = schedule h (book h) 8 := by
+private theorem finished (z : Ready pick p h n b) (he : n = 0 ∨ b.stock = []) :
+    b.cols p = schedule h (pick h) 8 := by
   rw [z.fields]
   apply schedule_stable
   have clock := z.stock
@@ -177,34 +180,45 @@ private theorem finished (z : Ready p h n b) (he : n = 0 ∨ b.stock = []) :
   · rw [hs,List.length_nil] at clock;omega
 
 private theorem run (x y : Plan) (r : Round) (s : Bool → Starts)
-    (hx : (if p then y else x) = baseline) (hs : s p r = some h)
-    (z : Ready p h n b) : (play x y r s n b).cols p = schedule h (book h) 8 := by
+    (hx : (if p then y else x) = byHand pick) (hs : s p r = some h)
+    (z : Ready pick p h n b) : (play x y r s n b).cols p = schedule h (pick h) 8 := by
   induction n generalizing b with
-  | zero => exact finished z (.inl rfl)
+  | zero => exact finished pick z (.inl rfl)
   | succ n ih =>
     by_cases live : b.stock = []
     · rw [play,if_pos (by simp [live])]
-      exact finished z (.inr live)
+      exact finished pick z (.inr live)
     rw [play,if_neg (by simp [live])]
     dsimp only
     by_cases act : b.actor = p
     · rw [act,hx]
-      simp only [baseline,hs]
-      exact ih (own r z act live).2
-    · exact ih (rival r _ z act)
+      simp only [byHand,hs]
+      exact ih (own pick r z act live).2
+    · exact ih (rival pick r _ z act)
+
+theorem executeBy (p : Bool) (x y : Plan) (r : Round) (s : MatchState) (ω : Chance)
+    (hx : (if p then y else x) = byHand pick) :
+    let h := initialHand (ω r).1 p
+    (roundEnd x y ω s r).cols p = schedule h (pick h) 8 := by
+  let first := if s.margin = 0 then (ω r).2 else decide (s.margin < 0)
+  let b := deal (ω r).1 first s.past
+  let starts := fun i => Function.update (s.starts i) r (some (b.hand i))
+  have init : Ready pick p (b.hand p) 400 b := by
+    refine ⟨le_rfl,by simp [b,deal,Card],fun _ _ => rfl,?_⟩
+    rw [show elapsed p 400 b = 0 by unfold elapsed;split <;> decide]
+    rfl
+  exact run pick x y r starts hx (Function.update_self _ _ _) init
+
+end
+
+abbrev request := requestBy book
+abbrev baseline := byHand book
 
 theorem execute (p : Bool) (x y : Plan) (r : Round) (s : MatchState) (ω : Chance)
     (hx : (if p then y else x) = baseline) :
     let h := initialHand (ω r).1 p
     (roundEnd x y ω s r).cols p = schedule h (book h) 8 := by
-  let first := if s.margin = 0 then (ω r).2 else decide (s.margin < 0)
-  let b := deal (ω r).1 first s.past
-  let starts := fun i => Function.update (s.starts i) r (some (b.hand i))
-  have init : Ready p (b.hand p) 400 b := by
-    refine ⟨le_rfl,by simp [b,deal,Card],fun _ _ => rfl,?_⟩
-    rw [show elapsed p 400 b = 0 by unfold elapsed;split <;> decide]
-    rfl
-  exact run x y r starts hx (Function.update_self _ _ _) init
+  exact executeBy book p x y r s ω hx
 
 theorem every_round (p : Bool) (x y : Plan) (r : Round) (s : MatchState) (ω : Chance)
     (hx : (if p then y else x) = baseline) (j : Color) :

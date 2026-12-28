@@ -32,7 +32,7 @@ theorem given_hand (d : Deal) (p tie : Bool) (A : Finset Card)
       rw [eq]
       exact hb ω rfl
 
-private theorem conserved (w : Card → ℕ) (x y : Plan) (r : Round) (s : Bool → Starts)
+theorem conserved (w : Card → ℕ) (x y : Plan) (r : Round) (s : Bool → Starts)
     (n : ℕ) (b : Board) : total w (play x y r s n b) = total w b := by
   induction n generalizing b with
   | zero => rfl

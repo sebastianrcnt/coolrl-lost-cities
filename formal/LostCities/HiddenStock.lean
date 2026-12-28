@@ -62,23 +62,23 @@ theorem unfold_play {r : Round} (x y : Plan) (s : Bool → Starts) (n : ℕ) (b 
 
 end LostCities.Denial
 
-/-! Arbitrary stock-order certificates depending only on final columns. -/
+/-! Arbitrary stock-order certificates for any predicate on the final board. -/
 namespace LostCities.Ordering
 open Denial
-variable (P : (Color → List Card) → Prop)
-def Denied (r : Round) (x y : Plan) (s : Bool → Starts) (n : ℕ) (b : Board) : Prop :=
-  ∃ l, l.Perm b.stock ∧ P ((play x y r s n (restock b l)).cols true)
+variable (P : Board → Prop)
+def Realized (r : Round) (x y : Plan) (s : Bool → Starts) (n : ℕ) (b : Board) : Prop :=
+  ∃ l, l.Perm b.stock ∧ P (play x y r s n (restock b l))
 
 variable {r : Round} {x y : Plan} {s : Bool → Starts} {n : ℕ} {b : Board}
 
-theorem permute {l : List Card} (hp : l.Perm b.stock)
-    (h : Denied P r x y s n (restock b l)) : Denied P r x y s n b := by
+theorem permuteBoard {l : List Card} (hp : l.Perm b.stock)
+    (h : Realized P r x y s n (restock b l)) : Realized P r x y s n b := by
   obtain ⟨w,hw,he⟩ := h
   exact ⟨w,hw.trans hp,he⟩
 
-theorem back (hs : b.stock ≠ [])
-    (h : Denied P r x y s n (step b r (t n) (choose r x y s n b))) :
-    Denied P r x y s (n+1) b := by
+theorem backBoard (hs : b.stock ≠ [])
+    (h : Realized P r x y s n (step b r (t n) (choose r x y s n b))) :
+    Realized P r x y s (n+1) b := by
   let m := choose r x y s n b
   let a := resolve b m
   obtain ⟨l,hp,he⟩ := h
@@ -108,4 +108,19 @@ theorem back (hs : b.stock ≠ [])
       simp only [step,same _ hl,old,drawFrom,ha]
       rfl
     rw [eq]; exact he
+
+abbrev Denied (Q : (Color → List Card) → Prop) :=
+  Realized (fun b => Q (b.cols true))
+
+variable (Q : (Color → List Card) → Prop)
+
+theorem permute {l : List Card} (hp : l.Perm b.stock)
+    (h : Denied Q r x y s n (restock b l)) : Denied Q r x y s n b :=
+  permuteBoard (fun d => Q (d.cols true)) hp h
+
+theorem back (hs : b.stock ≠ [])
+    (h : Denied Q r x y s n (step b r (t n) (choose r x y s n b))) :
+    Denied Q r x y s (n+1) b :=
+  backBoard (fun d => Q (d.cols true)) hs h
+
 end LostCities.Ordering

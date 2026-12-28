@@ -135,11 +135,11 @@ theorem victim (r : Round) (h : Lock A b bad safe) (ha : b.actor = true)
     · simp only [step,show resolve b m = a from rfl,eq,hs]
       exact List.perm_append_comm
 
-theorem blocker (r : Round) (h : Lock A b bad safe) (ha : b.actor = false)
+theorem blocker_tail (r : Round) (h : Lock A b bad safe) (ha : b.actor = false)
     (hs : b.stock = bad ++ safe) (he : b.stock ≠ []) (t : Ply) :
     let m : Move := ⟨0,decide (b.hand false 0 ∉ A),none⟩
-    ∃ bad' safe', Lock A (step b r t m) bad' safe' ∧
-      (step b r t m).stock.Perm (bad' ++ safe') := by
+    ∃ safe', Lock A (step b r t m) bad.tail safe' ∧
+      (step b r t m).stock.Perm (bad.tail ++ safe') := by
   intro m
   have hh : b.hand false 0 ∉ A → playable (b.cols false (color (b.hand false 0))) (b.hand false 0) = true := by
     have hq := h.seq
@@ -174,14 +174,16 @@ theorem blocker (r : Round) (h : Lock A b bad safe) (ha : b.actor = false)
   have seq := h.seq
   cases bad with
   | nil =>
+    simp only [List.tail_nil]
     rw [List.nil_append] at hs
-    refine ⟨[],safe.tail,⟨missing,hand,hp,clean_tail A h.draws,?_,by simp⟩,?_⟩
+    refine ⟨safe.tail,⟨missing,hand,hp,clean_tail A h.draws,?_,by simp⟩,?_⟩
     · rw [hc,hs,Ready]
       exact fun h0 => (h0 (clean_head A h.draws (hs ▸ he))).elim
     · rw [st,hs,List.nil_append]
   | cons c cs =>
+    simp only [List.tail_cons]
     rw [Ready] at seq
-    refine ⟨cs,safe,⟨missing,hand,hp,h.draws,?_,?_⟩,?_⟩
+    refine ⟨safe,⟨missing,hand,hp,h.draws,?_,?_⟩,?_⟩
     · rw [hc,hs]
       simp only [step,resolve_fixed b m hm]
       simp only [m,ha,seq.1,
@@ -191,6 +193,13 @@ theorem blocker (r : Round) (h : Lock A b bad safe) (ha : b.actor = false)
       rw [List.length_cons] at room
       omega
     · rw [st,hs,List.cons_append,List.tail_cons]
+
+theorem blocker (r : Round) (h : Lock A b bad safe) (ha : b.actor = false)
+    (hs : b.stock = bad ++ safe) (he : b.stock ≠ []) (t : Ply) :
+    let m : Move := ⟨0,decide (b.hand false 0 ∉ A),none⟩
+    ∃ bad' safe', Lock A (step b r t m) bad' safe' ∧
+      (step b r t m).stock.Perm (bad' ++ safe') :=
+  ⟨bad.tail,blocker_tail A r h ha hs he t⟩
 
 theorem deny (y : Plan) (s : Bool → Starts) (n : ℕ) (h : Lock A b bad safe)
     (hp : b.stock.Perm (bad ++ safe)) : Ordering.Denied (Contained A) r (block A) y s n b := by
