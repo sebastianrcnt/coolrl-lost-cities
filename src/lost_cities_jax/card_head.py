@@ -19,6 +19,27 @@ from lost_cities_jax.types import (
 )
 
 
+class CardIdActor(NamedTuple):
+    """Dense MLP with one set of placement/draw logits per absolute card ID."""
+
+    base: tuple
+
+
+def slot_logits(obs, logits):
+    cards = obs[..., :CARD_OBS_DIM].reshape(*obs.shape[:-1], N_CARDS, CARD_CHANNELS)
+    ids = jax.lax.top_k(cards[..., 0], HAND_SIZE)[1]
+    by_id = logits.reshape(*logits.shape[:-1], N_CARDS, N_PLACE_TYPES * N_DRAW_SOURCES)
+    return jnp.take_along_axis(by_id, ids[..., None], axis=-2).reshape(
+        *logits.shape[:-1], N_ACTIONS
+    )
+
+
+class CardInputActor(NamedTuple):
+    """Standard dense actor with the eight card feature vectors appended."""
+
+    base: tuple
+
+
 class CardActor(NamedTuple):
     base: tuple
     head: dict
@@ -73,12 +94,31 @@ def card_features(obs, minimal=False):
     return features.reshape(*shape, HAND_SIZE, -1)
 
 
+RAW_CARD_DIM = 4 * CARDS_PER_COLOR + 1
+RAW_CARD_WEIGHTS = (RAW_CARD_DIM + 1) * 32 + 33 * N_PLACE_TYPES
+
+
+def raw_card_features(obs):
+    """One-hot candidate and same-color location masks, in sorted hand order."""
+    x = obs.reshape(-1, obs.shape[-1])
+    cards = x[:, :CARD_OBS_DIM].reshape(-1, N_CARDS, CARD_CHANNELS)
+    ids = jax.lax.top_k(cards[:, :, 0], HAND_SIZE)[1]
+    colors, slots = divmod(ids, CARDS_PER_COLOR)
+    masks = cards[:, :, :3].reshape(-1, N_COLORS, CARDS_PER_COLOR, 3)
+    local = masks[jnp.arange(len(x))[:, None], colors].swapaxes(-1, -2)
+    candidate = jax.nn.one_hot(slots, CARDS_PER_COLOR, dtype=x.dtype)
+    deck = jnp.broadcast_to(x[:, CARD_OBS_DIM, None, None], (*ids.shape, 1))
+    raw = jnp.concatenate((candidate, local.reshape(*ids.shape, -1), deck), axis=-1)
+    return raw.reshape(*obs.shape[:-1], HAND_SIZE, RAW_CARD_DIM)
+
+
 class CardHead(nn.Module):
     minimal: bool = False
+    raw: bool = False
 
     @nn.compact
     def __call__(self, obs):
-        features = card_features(obs, self.minimal)
+        features = raw_card_features(obs) if self.raw else card_features(obs, self.minimal)
         h = nn.relu(nn.Dense(32, name="shared")(features))
         # Zero residual at update 0 keeps the original random policy exactly.
         delta = nn.Dense(N_PLACE_TYPES, kernel_init=nn.initializers.zeros, name="placement")(h)
@@ -88,4 +128,29 @@ class CardHead(nn.Module):
 
 
 def card_delta(params, obs):
-    return CardHead(params["shared"]["kernel"].shape[0] == 1).apply({"params": params}, obs)
+    if "slots" in params:
+        # One independent [16 -> 32 -> 2] MLP per sorted hand slot.
+        w = params["slots"]
+        x = card_features(obs)
+        h = jnp.einsum("...si,sih->...sh", x, w[:, :512].reshape(HAND_SIZE, 16, 32))
+        h = jax.nn.relu(h + w[:, 512:544])
+        delta = jnp.einsum("...sh,shp->...sp", h, w[:, 544:608].reshape(HAND_SIZE, 32, 2))
+        delta = delta + w[:, 608:610]
+        return jnp.repeat(delta, N_DRAW_SOURCES, axis=-1).reshape(*obs.shape[:-1], N_ACTIONS)
+    if "qkv" in params:
+        return attention_delta(params, obs)
+    width = params["shared"]["kernel"].shape[0]
+    return CardHead(minimal=width == 1, raw=width == RAW_CARD_DIM).apply({"params": params}, obs)
+
+
+def attention_delta(params, obs):
+    """FP32 reference and evaluation path for the CUDA two-head residual."""
+    shared, placement = params["shared"], params["placement"]
+    h = nn.relu(card_features(obs) @ shared["kernel"] + shared["bias"])
+    packed = (h @ params["qkv"]).reshape(*h.shape[:-1], 3, 2, 16)
+    q, k, v = jnp.moveaxis(packed, -3, 0)
+    scores = jnp.einsum("...ihd,...jhd->...hij", q, k) * 0.25
+    mixed = jnp.einsum("...hij,...jhd->...ihd", jax.nn.softmax(scores, axis=-1), v)
+    h = h + mixed.reshape(h.shape) @ params["projection"]
+    delta = h @ placement["kernel"] + placement["bias"]
+    return jnp.repeat(delta.reshape(*obs.shape[:-1], -1), N_DRAW_SOURCES, axis=-1)

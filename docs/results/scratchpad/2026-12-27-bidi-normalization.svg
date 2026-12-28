@@ -1,0 +1,169 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 460" width="960" height="460" font-family="sans-serif">
+<rect width="960" height="460" fill="#f7f9fb"/>
+<text x="36" y="39" fill="#20354a" font-size="23" font-weight="700" text-anchor="start">Lost Cities   /   Win rate vs Expert V4</text>
+<text x="36" y="68" fill="#20354a" font-size="15" font-weight="400" text-anchor="start">8,192 matches per point   ·   95% paired intervals   ·   training seed 0</text>
+<path d="M517 35L537 35" stroke="#535e82" stroke-width="3"/>
+<text x="544" y="40" fill="#535e82" font-size="15" font-weight="600" text-anchor="start">Post</text>
+<path d="M625 35L645 35" stroke="#007961" stroke-width="3"/>
+<text x="652" y="40" fill="#007961" font-size="15" font-weight="600" text-anchor="start">Pre</text>
+<path d="M720 35L740 35" stroke="#c44823" stroke-width="3"/>
+<text x="747" y="40" fill="#c44823" font-size="15" font-weight="600" text-anchor="start">Pre + final RMS</text>
+<text x="72" y="103" fill="#20354a" font-size="18" font-weight="600" text-anchor="start">1 layer</text>
+<text x="59" y="385.0" fill="#526278" font-size="13" font-weight="400" text-anchor="end">0%</text>
+<path d="M72 380.0L441 380.0" stroke="#d5dde4" stroke-width="1"/>
+<text x="59" y="349.14285714285717" fill="#526278" font-size="13" font-weight="400" text-anchor="end">5%</text>
+<path d="M72 344.14285714285717L441 344.14285714285717" stroke="#d5dde4" stroke-width="1"/>
+<text x="59" y="313.2857142857143" fill="#526278" font-size="13" font-weight="400" text-anchor="end">10%</text>
+<path d="M72 308.2857142857143L441 308.2857142857143" stroke="#d5dde4" stroke-width="1"/>
+<text x="59" y="277.42857142857144" fill="#526278" font-size="13" font-weight="400" text-anchor="end">15%</text>
+<path d="M72 272.42857142857144L441 272.42857142857144" stroke="#d5dde4" stroke-width="1"/>
+<text x="59" y="241.57142857142858" fill="#526278" font-size="13" font-weight="400" text-anchor="end">20%</text>
+<path d="M72 236.57142857142858L441 236.57142857142858" stroke="#d5dde4" stroke-width="1"/>
+<text x="59" y="205.71428571428572" fill="#526278" font-size="13" font-weight="400" text-anchor="end">25%</text>
+<path d="M72 200.71428571428572L441 200.71428571428572" stroke="#d5dde4" stroke-width="1"/>
+<text x="59" y="169.85714285714286" fill="#526278" font-size="13" font-weight="400" text-anchor="end">30%</text>
+<path d="M72 164.85714285714286L441 164.85714285714286" stroke="#d5dde4" stroke-width="1"/>
+<text x="59" y="134.0" fill="#526278" font-size="13" font-weight="400" text-anchor="end">35%</text>
+<path d="M72 129.0L441 129.0" stroke="#d5dde4" stroke-width="1"/>
+<text x="72" y="402" fill="#526278" font-size="13" font-weight="400" text-anchor="middle">250</text>
+<text x="195" y="402" fill="#526278" font-size="13" font-weight="400" text-anchor="middle">500</text>
+<text x="318" y="402" fill="#526278" font-size="13" font-weight="400" text-anchor="middle">750</text>
+<text x="441" y="402" fill="#526278" font-size="13" font-weight="400" text-anchor="middle">1000</text>
+<path d="M72 292.3290776972784L72 282.2572783295073" stroke="#535e82" stroke-width="2"/>
+<path d="M68 292.3290776972784L76 292.3290776972784" stroke="#535e82" stroke-width="1.4"/>
+<path d="M68 282.2572783295073L76 282.2572783295073" stroke="#535e82" stroke-width="1.4"/>
+<circle cx="72" cy="287.2931780133929" r="3.6" fill="#535e82"><title>1층 Post PPO250 12.93% ± 0.70</title></circle>
+<path d="M72 287.2931780133929L195 260.0676618303571" stroke="#535e82" stroke-width="2.4"/>
+<path d="M195 265.6276313863637L195 254.50769227435057" stroke="#535e82" stroke-width="2"/>
+<path d="M191 265.6276313863637L199 265.6276313863637" stroke="#535e82" stroke-width="1.4"/>
+<path d="M191 254.50769227435057L199 254.50769227435057" stroke="#535e82" stroke-width="1.4"/>
+<circle cx="195" cy="260.0676618303571" r="3.6" fill="#535e82"><title>1층 Post PPO500 16.72% ± 0.78</title></circle>
+<path d="M195 260.0676618303571L318 216.47181919642858" stroke="#535e82" stroke-width="2.4"/>
+<path d="M318 222.56333789115408L318 210.38030050170306" stroke="#535e82" stroke-width="2"/>
+<path d="M314 222.56333789115408L322 222.56333789115408" stroke="#535e82" stroke-width="1.4"/>
+<path d="M314 210.38030050170306L322 210.38030050170306" stroke="#535e82" stroke-width="1.4"/>
+<circle cx="318" cy="216.47181919642858" r="3.6" fill="#535e82"><title>1층 Post PPO750 22.80% ± 0.85</title></circle>
+<path d="M318 216.47181919642858L441 174.53927176339286" stroke="#535e82" stroke-width="2.4"/>
+<path d="M441 181.02889078391559L441 168.04965274287014" stroke="#535e82" stroke-width="2"/>
+<path d="M437 181.02889078391559L445 181.02889078391559" stroke="#535e82" stroke-width="1.4"/>
+<path d="M437 168.04965274287014L445 168.04965274287014" stroke="#535e82" stroke-width="1.4"/>
+<circle cx="441" cy="174.53927176339286" r="3.6" fill="#535e82"><title>1층 Post PPO1000 28.65% ± 0.90</title></circle>
+<path d="M72 291.94490584080063L72 281.76603165919937" stroke="#007961" stroke-width="2"/>
+<path d="M68 291.94490584080063L76 291.94490584080063" stroke="#007961" stroke-width="1.4"/>
+<path d="M68 281.76603165919937L76 281.76603165919937" stroke="#007961" stroke-width="1.4"/>
+<circle cx="72" cy="286.85546875" r="3.6" fill="#007961"><title>1층 Pre PPO250 12.99% ± 0.71</title></circle>
+<path d="M72 286.85546875L195 263.48179408482144" stroke="#007961" stroke-width="2.4"/>
+<path d="M195 268.9529158301246L195 258.01067233951824" stroke="#007961" stroke-width="2"/>
+<path d="M191 268.9529158301246L199 268.9529158301246" stroke="#007961" stroke-width="1.4"/>
+<path d="M191 258.01067233951824L199 258.01067233951824" stroke="#007961" stroke-width="1.4"/>
+<circle cx="195" cy="263.48179408482144" r="3.6" fill="#007961"><title>1층 Pre PPO500 16.25% ± 0.76</title></circle>
+<path d="M195 263.48179408482144L318 184.51904296875" stroke="#007961" stroke-width="2.4"/>
+<path d="M318 190.92064904625983L318 178.11743689124017" stroke="#007961" stroke-width="2"/>
+<path d="M314 190.92064904625983L322 190.92064904625983" stroke="#007961" stroke-width="1.4"/>
+<path d="M314 178.11743689124017L322 178.11743689124017" stroke="#007961" stroke-width="1.4"/>
+<circle cx="318" cy="184.51904296875" r="3.6" fill="#007961"><title>1층 Pre PPO750 27.26% ± 0.89</title></circle>
+<path d="M318 184.51904296875L441 155.7177734375" stroke="#007961" stroke-width="2.4"/>
+<path d="M441 162.24207050145714L441 149.19347637354286" stroke="#007961" stroke-width="2"/>
+<path d="M437 162.24207050145714L445 162.24207050145714" stroke="#007961" stroke-width="1.4"/>
+<path d="M437 149.19347637354286L445 149.19347637354286" stroke="#007961" stroke-width="1.4"/>
+<circle cx="441" cy="155.7177734375" r="3.6" fill="#007961"><title>1층 Pre PPO1000 31.27% ± 0.91</title></circle>
+<path d="M72 291.0659574089851L72 280.8941430374434" stroke="#c44823" stroke-width="2"/>
+<path d="M68 291.0659574089851L76 291.0659574089851" stroke="#c44823" stroke-width="1.4"/>
+<path d="M68 280.8941430374434L76 280.8941430374434" stroke="#c44823" stroke-width="1.4"/>
+<circle cx="72" cy="285.9800502232143" r="3.6" fill="#c44823"><title>1층 Pre+최종 PPO250 13.11% ± 0.71</title></circle>
+<path d="M72 285.9800502232143L195 235.46840122767858" stroke="#c44823" stroke-width="2.4"/>
+<path d="M195 241.36695567353652L195 229.56984678182062" stroke="#c44823" stroke-width="2"/>
+<path d="M191 241.36695567353652L199 241.36695567353652" stroke="#c44823" stroke-width="1.4"/>
+<path d="M191 229.56984678182062L199 229.56984678182062" stroke="#c44823" stroke-width="1.4"/>
+<circle cx="195" cy="235.46840122767858" r="3.6" fill="#c44823"><title>1층 Pre+최종 PPO500 20.15% ± 0.82</title></circle>
+<path d="M195 235.46840122767858L318 188.45842633928572" stroke="#c44823" stroke-width="2.4"/>
+<path d="M318 194.89116918055615L318 182.0256834980153" stroke="#c44823" stroke-width="2"/>
+<path d="M314 194.89116918055615L322 194.89116918055615" stroke="#c44823" stroke-width="1.4"/>
+<path d="M314 182.0256834980153L322 182.0256834980153" stroke="#c44823" stroke-width="1.4"/>
+<circle cx="318" cy="188.45842633928572" r="3.6" fill="#c44823"><title>1층 Pre+최종 PPO750 26.71% ± 0.90</title></circle>
+<path d="M318 188.45842633928572L441 163.33391462053572" stroke="#c44823" stroke-width="2.4"/>
+<path d="M441 169.96562293118245L441 156.70220630988896" stroke="#c44823" stroke-width="2"/>
+<path d="M437 169.96562293118245L445 169.96562293118245" stroke="#c44823" stroke-width="1.4"/>
+<path d="M437 156.70220630988896L445 156.70220630988896" stroke="#c44823" stroke-width="1.4"/>
+<circle cx="441" cy="163.33391462053572" r="3.6" fill="#c44823"><title>1층 Pre+최종 PPO1000 30.21% ± 0.92</title></circle>
+<text x="257" y="436" fill="#526278" font-size="14" font-weight="400" text-anchor="middle">PPO updates</text>
+<text x="528" y="103" fill="#20354a" font-size="18" font-weight="600" text-anchor="start">4 layers</text>
+<text x="515" y="385.0" fill="#526278" font-size="13" font-weight="400" text-anchor="end">0%</text>
+<path d="M528 380.0L897 380.0" stroke="#d5dde4" stroke-width="1"/>
+<text x="515" y="349.14285714285717" fill="#526278" font-size="13" font-weight="400" text-anchor="end">5%</text>
+<path d="M528 344.14285714285717L897 344.14285714285717" stroke="#d5dde4" stroke-width="1"/>
+<text x="515" y="313.2857142857143" fill="#526278" font-size="13" font-weight="400" text-anchor="end">10%</text>
+<path d="M528 308.2857142857143L897 308.2857142857143" stroke="#d5dde4" stroke-width="1"/>
+<text x="515" y="277.42857142857144" fill="#526278" font-size="13" font-weight="400" text-anchor="end">15%</text>
+<path d="M528 272.42857142857144L897 272.42857142857144" stroke="#d5dde4" stroke-width="1"/>
+<text x="515" y="241.57142857142858" fill="#526278" font-size="13" font-weight="400" text-anchor="end">20%</text>
+<path d="M528 236.57142857142858L897 236.57142857142858" stroke="#d5dde4" stroke-width="1"/>
+<text x="515" y="205.71428571428572" fill="#526278" font-size="13" font-weight="400" text-anchor="end">25%</text>
+<path d="M528 200.71428571428572L897 200.71428571428572" stroke="#d5dde4" stroke-width="1"/>
+<text x="515" y="169.85714285714286" fill="#526278" font-size="13" font-weight="400" text-anchor="end">30%</text>
+<path d="M528 164.85714285714286L897 164.85714285714286" stroke="#d5dde4" stroke-width="1"/>
+<text x="515" y="134.0" fill="#526278" font-size="13" font-weight="400" text-anchor="end">35%</text>
+<path d="M528 129.0L897 129.0" stroke="#d5dde4" stroke-width="1"/>
+<text x="528" y="402" fill="#526278" font-size="13" font-weight="400" text-anchor="middle">250</text>
+<text x="651" y="402" fill="#526278" font-size="13" font-weight="400" text-anchor="middle">500</text>
+<text x="774" y="402" fill="#526278" font-size="13" font-weight="400" text-anchor="middle">750</text>
+<text x="897" y="402" fill="#526278" font-size="13" font-weight="400" text-anchor="middle">1000</text>
+<path d="M528 322.5546880851596L528 314.01129963805465" stroke="#535e82" stroke-width="2"/>
+<path d="M524 322.5546880851596L532 322.5546880851596" stroke="#535e82" stroke-width="1.4"/>
+<path d="M524 314.01129963805465L532 314.01129963805465" stroke="#535e82" stroke-width="1.4"/>
+<circle cx="528" cy="318.28299386160717" r="3.6" fill="#535e82"><title>4층 Post PPO250 8.61% ± 0.60</title></circle>
+<path d="M528 318.28299386160717L651 296.3099888392857" stroke="#535e82" stroke-width="2.4"/>
+<path d="M651 301.1480703131605L651 291.4719073654109" stroke="#535e82" stroke-width="2"/>
+<path d="M647 301.1480703131605L655 301.1480703131605" stroke="#535e82" stroke-width="1.4"/>
+<path d="M647 291.4719073654109L655 291.4719073654109" stroke="#535e82" stroke-width="1.4"/>
+<circle cx="651" cy="296.3099888392857" r="3.6" fill="#535e82"><title>4층 Post PPO500 11.67% ± 0.67</title></circle>
+<path d="M651 296.3099888392857L774 277.57603236607144" stroke="#535e82" stroke-width="2.4"/>
+<path d="M774 282.81988896563064L774 272.33217576651225" stroke="#535e82" stroke-width="2"/>
+<path d="M770 282.81988896563064L778 282.81988896563064" stroke="#535e82" stroke-width="1.4"/>
+<path d="M770 272.33217576651225L778 272.33217576651225" stroke="#535e82" stroke-width="1.4"/>
+<circle cx="774" cy="277.57603236607144" r="3.6" fill="#535e82"><title>4층 Post PPO750 14.28% ± 0.73</title></circle>
+<path d="M774 277.57603236607144L897 267.77134486607144" stroke="#535e82" stroke-width="2.4"/>
+<path d="M897 273.1727487484753L897 262.36994098366756" stroke="#535e82" stroke-width="2"/>
+<path d="M893 273.1727487484753L901 273.1727487484753" stroke="#535e82" stroke-width="1.4"/>
+<path d="M893 262.36994098366756L901 262.36994098366756" stroke="#535e82" stroke-width="1.4"/>
+<circle cx="897" cy="267.77134486607144" r="3.6" fill="#535e82"><title>4층 Post PPO1000 15.65% ± 0.75</title></circle>
+<path d="M528 287.4048284083178L528 277.0266727077536" stroke="#007961" stroke-width="2"/>
+<path d="M524 287.4048284083178L532 287.4048284083178" stroke="#007961" stroke-width="1.4"/>
+<path d="M524 277.0266727077536L532 277.0266727077536" stroke="#007961" stroke-width="1.4"/>
+<circle cx="528" cy="282.2157505580357" r="3.6" fill="#007961"><title>4층 Pre PPO250 13.64% ± 0.72</title></circle>
+<path d="M528 282.2157505580357L651 261.3807896205357" stroke="#007961" stroke-width="2.4"/>
+<path d="M651 266.9592108531476L651 255.80236838792376" stroke="#007961" stroke-width="2"/>
+<path d="M647 266.9592108531476L655 266.9592108531476" stroke="#007961" stroke-width="1.4"/>
+<path d="M647 255.80236838792376L655 255.80236838792376" stroke="#007961" stroke-width="1.4"/>
+<circle cx="651" cy="261.3807896205357" r="3.6" fill="#007961"><title>4층 Pre PPO500 16.54% ± 0.78</title></circle>
+<path d="M651 261.3807896205357L774 252.45152064732144" stroke="#007961" stroke-width="2.4"/>
+<path d="M774 258.1137073632022L774 246.78933393144067" stroke="#007961" stroke-width="2"/>
+<path d="M770 258.1137073632022L778 258.1137073632022" stroke="#007961" stroke-width="1.4"/>
+<path d="M770 246.78933393144067L778 246.78933393144067" stroke="#007961" stroke-width="1.4"/>
+<circle cx="774" cy="252.45152064732144" r="3.6" fill="#007961"><title>4층 Pre PPO750 17.79% ± 0.79</title></circle>
+<path d="M774 252.45152064732144L897 248.68722098214286" stroke="#007961" stroke-width="2.4"/>
+<path d="M897 254.41650867100975L897 242.95793329327594" stroke="#007961" stroke-width="2"/>
+<path d="M893 254.41650867100975L901 254.41650867100975" stroke="#007961" stroke-width="1.4"/>
+<path d="M893 242.95793329327594L901 242.95793329327594" stroke="#007961" stroke-width="1.4"/>
+<circle cx="897" cy="248.68722098214286" r="3.6" fill="#007961"><title>4층 Pre PPO1000 18.31% ± 0.80</title></circle>
+<path d="M528 304.55843943121675L528 295.06488646164036" stroke="#c44823" stroke-width="2"/>
+<path d="M524 304.55843943121675L532 304.55843943121675" stroke="#c44823" stroke-width="1.4"/>
+<path d="M524 295.06488646164036L532 295.06488646164036" stroke="#c44823" stroke-width="1.4"/>
+<circle cx="528" cy="299.81166294642856" r="3.6" fill="#c44823"><title>4층 Pre+최종 PPO250 11.18% ± 0.66</title></circle>
+<path d="M528 299.81166294642856L651 271.44810267857144" stroke="#c44823" stroke-width="2.4"/>
+<path d="M651 276.79432563837577L651 266.10187971876707" stroke="#c44823" stroke-width="2"/>
+<path d="M647 276.79432563837577L655 276.79432563837577" stroke="#c44823" stroke-width="1.4"/>
+<path d="M647 266.10187971876707L655 266.10187971876707" stroke="#c44823" stroke-width="1.4"/>
+<circle cx="651" cy="271.44810267857144" r="3.6" fill="#c44823"><title>4층 Pre+최종 PPO500 15.14% ± 0.75</title></circle>
+<path d="M651 271.44810267857144L774 253.85219029017856" stroke="#c44823" stroke-width="2.4"/>
+<path d="M774 259.5074045289112L774 248.19697605144592" stroke="#c44823" stroke-width="2"/>
+<path d="M770 259.5074045289112L778 259.5074045289112" stroke="#c44823" stroke-width="1.4"/>
+<path d="M770 248.19697605144592L778 248.19697605144592" stroke="#c44823" stroke-width="1.4"/>
+<circle cx="774" cy="253.85219029017856" r="3.6" fill="#c44823"><title>4층 Pre+최종 PPO750 17.59% ± 0.79</title></circle>
+<path d="M774 253.85219029017856L897 250.43805803571428" stroke="#c44823" stroke-width="2.4"/>
+<path d="M897 256.1015657337304L897 244.77455033769814" stroke="#c44823" stroke-width="2"/>
+<path d="M893 256.1015657337304L901 256.1015657337304" stroke="#c44823" stroke-width="1.4"/>
+<path d="M893 244.77455033769814L901 244.77455033769814" stroke="#c44823" stroke-width="1.4"/>
+<circle cx="897" cy="250.43805803571428" r="3.6" fill="#c44823"><title>4층 Pre+최종 PPO1000 18.07% ± 0.79</title></circle>
+<text x="713" y="436" fill="#526278" font-size="14" font-weight="400" text-anchor="middle">PPO updates</text>
+</svg>

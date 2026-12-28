@@ -20,7 +20,7 @@ def main():
     env = op.paired_bank(args.seed, args.deals)
     key = jax.random.PRNGKey(args.seed + 1)
     out = ROOT / "transfer"
-    out.mkdir(exist_ok=True)
+    out.mkdir(parents=True, exist_ok=True)
     nets = {}
     for name in (args.a, args.b):
         nets[name], limit = load(checkpoint(name, 3000))

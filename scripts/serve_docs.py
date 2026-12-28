@@ -14,12 +14,15 @@ from urllib.parse import urljoin, urlsplit
 
 from markdown_it import MarkdownIt
 
-ROOT = Path(__file__).resolve().parents[1]
+REPO = Path(__file__).resolve().parents[1]
+ROOT = REPO / "archive/2026-12-27-pre-docker"
 ATTACKERS = "/docs/results/2026-12-17-attackers.md"
 PAGES = {
     "/README.md": "연구 요약",
     "/docs/notes.md": "실험 기록",
     "/docs/plans/01-robustness.md": "실험 계획",
+    "/docs/plans/03-rnad.md": "R-NaD 계획",
+    "/docs/results/2026-12-27-rnad.md": "R-NaD 결과",
     "/docs/plans/archive/02-opening-study.md": "원정 실험 계획",
     "/docs/results/2026-12-18-openstudy.md": "원정 수와 승률",
     "/docs/results/2026-12-18-openstudy-methods.md": "원정 실험 재현",
@@ -147,9 +150,10 @@ def attacker_status(folder):
 
 def render(path):
     md = MarkdownIt("commonmark", {"html": False}).enable("table")
-    source = (ROOT / path[1:]).read_text(encoding="utf-8")
+    base = REPO if path == "/AGENTS.md" else ROOT
+    source = (base / path[1:]).read_text(encoding="utf-8")
     if path == ATTACKERS:
-        summary, tables = attacker_status(ROOT / "runs/robust/attackers")
+        summary, tables = attacker_status(REPO / "runs/archive" / ROOT.name / "robust/attackers")
         source = source.replace("## 무엇을 비교하나", summary + "\n\n## 무엇을 비교하나")
     tokens = md.parse(source)
     for token in tokens:

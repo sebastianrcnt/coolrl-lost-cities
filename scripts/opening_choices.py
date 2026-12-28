@@ -81,7 +81,7 @@ def main():
     env = jax.tree.map(lambda x: x[: args.deals], env)
     key = jax.random.PRNGKey(args.seed + 1)
     root = ROOT / "choices"
-    root.mkdir(exist_ok=True)
+    root.mkdir(parents=True, exist_ok=True)
     for name in args.arms:
         for step in args.steps:
             net, cap = load(checkpoint(name, step))

@@ -10,7 +10,7 @@ from pathlib import Path
 import numpy as np
 from plot_behavior import axis, figure, gray, ink, label, rust, save, teal
 
-ROOT = Path("runs/openstudy")
+ROOT = Path("runs/archive/2026-12-27-pre-docker/openstudy")
 
 
 def read(rel):

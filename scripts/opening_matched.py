@@ -5,7 +5,7 @@ import json
 
 import jax
 import numpy as np
-from opening_arena import ROOT, checkpoint, load, record
+from opening_arena import ARCHIVE, ROOT, checkpoint, load, record
 
 from lost_cities_jax import opponents as op
 
@@ -16,7 +16,7 @@ def main():
     parser.add_argument("--seed", type=int, default=20270401)
     args = parser.parse_args()
     out = ROOT / "matched"
-    out.mkdir(exist_ok=True)
+    out.mkdir(parents=True, exist_ok=True)
     for name, step, baseline, calibration in [
         ("long", 3000, "regular", "20270327_8192"),
         ("long2", 1500, "regular2", "20270329_8192_step1500"),
@@ -33,6 +33,8 @@ def main():
                 else (net if rival == name else load(checkpoint(rival, 3000))[0])
             )
             source = ROOT / "bias" / f"{name}_{rival}_{calibration}.json"
+            if not source.exists():
+                source = ARCHIVE / "openstudy/bias" / source.name
             data = json.loads(source.read_text())
             levels = [-8, -6, -4, -2, 0]
             means = [data[f"4_{x}" if x else "natural"]["opened"] for x in levels]

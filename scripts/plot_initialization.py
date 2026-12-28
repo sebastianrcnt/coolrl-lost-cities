@@ -11,7 +11,7 @@ from plot_behavior import axis, figure, gray, ink, read, rust, save, teal
 
 
 def main():
-    root = Path("runs/opening-init")
+    root = Path("runs/archive/2026-12-27-pre-docker/opening-init")
     fig = figure(
         "처음에 여는 원정 수를 바꾸면 어떻게 될까?",
         "위는 같은 모델끼리의 원정 수, 아래는 Expert v4 상대 승률이다.",

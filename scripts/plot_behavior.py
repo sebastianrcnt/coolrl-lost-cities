@@ -15,9 +15,9 @@ import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib import font_manager
 
-ROOT = Path("runs/behavior")
-OUT = Path("docs/results/figures")
-OUT.mkdir(exist_ok=True)
+ROOT = Path("runs/archive/2026-12-27-pre-docker/behavior")
+OUT = Path("runs/tmp/pre-docker-figures")
+OUT.mkdir(parents=True, exist_ok=True)
 ink, teal, rust, gray = "#16353d", "#00796e", "#b44b25", "#50646a"
 fonts = {f.name for f in font_manager.fontManager.ttflist}
 font = next(
@@ -136,7 +136,7 @@ def early(root):
 
 
 def curve():
-    data = json.loads(Path("runs/curve/evaluation.json").read_text())["results"]
+    data = json.loads(Path("runs/archive/2026-12-27-pre-docker/curve/evaluation.json").read_text())["results"]
     x = [50, 500, 1000, 1250, 1500, 1750, 2000]
     y, lo, hi = np.array([data[f"{i}_vs_web"]["win"] for i in x]).T * 100
     fig = figure(
@@ -250,7 +250,7 @@ if __name__ == "__main__":
     profit(args.run)
     if (args.eval_dir / "greedy.jsonl").is_file():  # Historical two-mode comparison only.
         early(args.eval_dir)
-    if Path("runs/curve/evaluation.json").is_file():
+    if Path("runs/archive/2026-12-27-pre-docker/curve/evaluation.json").is_file():
         curve()
     if (args.eval_dir / "paired.jsonl").is_file():
         sweep(args.eval_dir / "paired.jsonl")

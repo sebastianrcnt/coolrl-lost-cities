@@ -21,7 +21,7 @@ def main():
     env, _ = op.paired_bank(args.seed, args.deals)
     key = jax.random.PRNGKey(args.seed + 1)
     out = ROOT / "self"
-    out.mkdir(exist_ok=True)
+    out.mkdir(parents=True, exist_ok=True)
     for arm in args.arms:
         for i in args.steps:
             dest = out / f"{arm}_{i:04d}_{args.seed}.json"

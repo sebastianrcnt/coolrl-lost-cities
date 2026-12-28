@@ -1,0 +1,92 @@
+<style>
+#tabs{justify-content:start;margin:17px 0}
+#matrix{table-layout:fixed;min-width:875px;border-collapse:separate;border-spacing:2px;font-size:12px}
+#matrix th,#matrix td{padding:0;text-align:center;border:0}
+#matrix th{position:sticky;top:0;background:white;font-size:11px;font-weight:bold;z-index:1}
+#matrix th:first-child{left:0}
+#matrix button{width:100%;height:30px;border-radius:3px;font-weight:500;font-size:12px}
+#matrix button:focus,#matrix button:hover,#matrix button[aria-pressed=true]{outline:2px solid #17363d;outline-offset:-2px}
+#detail{background:#edf5f2;padding:14px;border-radius:9px;margin:10px 0}
+#detail p{margin:3px 0}
+#heat{overflow:auto;max-height:70vh}
+</style>
+<nav id="tabs"><button id="home">휴리스틱 상대</button><button id="duels">체크포인트 전수 대전</button></nav>
+<main id="cross" hidden>
+<div class="row"><h1>체크포인트 전수 대전</h1><button id="exportPairs">CSV 내려받기 ↓</button></div>
+<p>20개 정책 · 190개 조합 · 조합당 8,192경기 · 총 1,556,480경기</p>
+<section>
+<div class="row"><h2>행의 정책이 열의 상대와 거둔 성적</h2><nav><button id="cw">승률 (%)</button><button id="cm">평균 점수 차</button></nav></div>
+<p>숫자는 업데이트 횟수입니다. 청록색은 50% 또는 0점 초과, 주황색은 그 미만입니다. 칸을 선택하면 상세 결과가 표시됩니다.</p>
+<div class="row"><label>정책　<select id="rowPolicy"></select></label><label>상대　<select id="colPolicy"></select></label></div>
+<div id="detail" aria-live="polite"></div>
+<div id="heat"><table id="matrix" aria-label="전수 대전 결과"></table></div>
+</section>
+<p>한 조합에서 동일한 카드 배치 4,096개를 양쪽 좌석으로 한 번씩 사용했습니다. 한 경기는 3라운드이며 승률의 분모에 무승부를 포함합니다. 반대 방향은 같은 경기의 결과입니다. 대각선의 동일 정책 대전은 제외했습니다.</p>
+<p>±는 좌석 쌍을 묶은 95% 근사 신뢰구간의 반폭입니다. 190개 조합에 대한 다중 비교 보정과 학습 시드 간 변동은 포함하지 않았습니다. 평가 시드 2026122701 · FP32 액터 · 확률 선택 · RTX 3060 Ti</p>
+</main>
+<script>
+(()=>{
+const pairs=__PAIRS__;
+const steps=Array.from({length:20},(_,i)=>(i+1)*500);
+$('growth').before($('tabs'));
+let metric='win',a=10000,b=5000;
+function tab(){
+ const active=location.hash==='#crossplay';
+ $('growth').hidden=active;$('cross').hidden=!active;
+ $('duels').setAttribute('aria-pressed',active);
+ $('home').setAttribute('aria-pressed',!active);
+ if(!active)render();
+}
+$('duels').onclick=()=>location.hash='crossplay';
+$('home').onclick=()=>location.hash='bots';
+window.addEventListener('hashchange',tab);
+for(const n of steps){
+ $('rowPolicy').add(new Option('PPO '+num(n),n));
+ $('colPolicy').add(new Option('PPO '+num(n),n));
+}
+function detail(x,y){
+ a=x;b=y;
+ $('rowPolicy').value=x;$('colPolicy').value=y;
+ const k=x+'-'+y,d=pairs[k],r=pairs[y+'-'+x];
+ const prev=$('matrix').querySelector('[aria-pressed=true]');
+ if(prev)prev.setAttribute('aria-pressed',false);
+ if(!d){$('detail').textContent='서로 다른 체크포인트를 선택하세요.';return}
+ $('pair'+k).setAttribute('aria-pressed',true);
+ $('detail').innerHTML='<b>PPO '+num(x)+' vs '+num(y)+'　·　'+num(d.wins)+'승 '+d.draws+'무 '+num(r.wins)+'패</b>'+
+ '<p>승률 '+fmt(d.win[0])+' ± '+fmt(d.win[1])+'%　·　평균 점수 차 '+sign(d.lead[0])+' ± '+fmt(d.lead[1])+'점</p>'+
+ '<p>경기당 점수 '+fmt(d.points)+' 대 '+fmt(r.points)+'　·　라운드당 원정 '+fmt(d.opened)+' 대 '+fmt(r.opened)+'　·　평균 '+fmt(d.length)+'턴</p>';
+}
+$('rowPolicy').onchange=$('colPolicy').onchange=()=>detail(+$('rowPolicy').value,+$('colPolicy').value);
+function matrix(){
+ const win=metric==='win';
+ $('cw').setAttribute('aria-pressed',win);$('cm').setAttribute('aria-pressed',!win);
+ let html='<thead><tr><th>↓ / →</th>'+steps.map(n=>'<th>'+n+'</th>').join('')+'</tr></thead><tbody>';
+ for(const i of steps){
+  html+='<tr><th>'+i+'</th>';
+  for(const j of steps){
+   if(i===j){html+='<td>–</td>';continue}
+   const k=i+'-'+j,v=pairs[k][metric][0],z=win?v-50:v;
+   const mag=Math.min(1,Math.abs(z)/(win?24:50));
+   const color=z>=0?'0,111,99':'174,66,17';
+   html+='<td><button id="pair'+k+'" data-a="'+i+'" data-b="'+j+'" aria-label="'+i+' 대 '+j+' '+fmt(v)+'" style="background:rgba('+color+','+(.055+.945*mag)+');color:'+(mag>.66?'white':'#152b30')+'">'+v.toFixed(1)+'</button></td>';
+  }
+  html+='</tr>';
+ }
+ $('matrix').innerHTML=html+'</tbody>';detail(a,b);
+}
+$('matrix').onclick=e=>{const t=e.target.dataset;if(t.a)detail(+t.a,+t.b)};
+$('cw').onclick=()=>{metric='win';matrix()};
+$('cm').onclick=()=>{metric='lead';matrix()};
+$('exportPairs').onclick=()=>{
+ const rows=['policy,opponent,wins,draws,losses,win_pct,win_ci95_half,margin,margin_ci95_half,points,rival_points,opened,rival_opened,turns_per_round'];
+ for(const [key,d] of Object.entries(pairs)){
+  const [x,y]=key.split('-'),r=pairs[y+'-'+x];
+  rows.push([x,y,d.wins,d.draws,r.wins,...d.win,...d.lead,d.points,r.points,d.opened,r.opened,d.length].join(','));
+ }
+ const link=document.createElement('a');
+ link.href=URL.createObjectURL(new Blob([rows.join('\n')],{type:'text/csv'}));
+ link.download='crossplay.csv';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+};
+matrix();tab();
+})();
+</script>

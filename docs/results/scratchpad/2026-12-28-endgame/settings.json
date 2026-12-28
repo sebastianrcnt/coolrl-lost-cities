@@ -1,0 +1,3950 @@
+{
+  "hold": {
+    "models": {
+      "m1": [
+        "runs/tmp/cuda-dD9GNZ/state.bin",
+        1000
+      ],
+      "m10": [
+        "runs/tmp/cuda-esGzvN/state.bin",
+        10000
+      ],
+      "c1": [
+        "runs/tmp/cuda-SlKdlW/state.bin.update1000",
+        1000
+      ],
+      "c65": [
+        "runs/tmp/dual10000-TgA1rU/card/state.bin.update6500",
+        6500
+      ]
+    },
+    "seed": 4911001,
+    "pairs": 4096,
+    "reps": 16,
+    "jobs": [
+      [
+        "m1",
+        "m1",
+        false
+      ],
+      [
+        "m1",
+        "m1",
+        true
+      ],
+      [
+        "m1",
+        "v4",
+        false
+      ],
+      [
+        "m1",
+        "v4",
+        true
+      ],
+      [
+        "m1",
+        "c1",
+        false
+      ],
+      [
+        "m1",
+        "c1",
+        true
+      ],
+      [
+        "m10",
+        "m10",
+        false
+      ],
+      [
+        "m10",
+        "m10",
+        true
+      ],
+      [
+        "m10",
+        "v4",
+        false
+      ],
+      [
+        "m10",
+        "v4",
+        true
+      ],
+      [
+        "m10",
+        "c65",
+        false
+      ],
+      [
+        "m10",
+        "c65",
+        true
+      ],
+      [
+        "c1",
+        "c1",
+        false
+      ],
+      [
+        "c1",
+        "c1",
+        true
+      ],
+      [
+        "c1",
+        "v4",
+        false
+      ],
+      [
+        "c1",
+        "v4",
+        true
+      ],
+      [
+        "c1",
+        "m1",
+        false
+      ],
+      [
+        "c1",
+        "m1",
+        true
+      ],
+      [
+        "c65",
+        "c65",
+        false
+      ],
+      [
+        "c65",
+        "c65",
+        true
+      ],
+      [
+        "c65",
+        "v4",
+        false
+      ],
+      [
+        "c65",
+        "v4",
+        true
+      ],
+      [
+        "c65",
+        "m10",
+        false
+      ],
+      [
+        "c65",
+        "m10",
+        true
+      ]
+    ]
+  },
+  "progress": {
+    "models": {
+      "m1": [
+        "runs/tmp/cuda-dD9GNZ/state.bin",
+        1000
+      ],
+      "m10": [
+        "runs/tmp/cuda-esGzvN/state.bin",
+        10000
+      ],
+      "c1": [
+        "runs/tmp/cuda-SlKdlW/state.bin.update1000",
+        1000
+      ],
+      "c65": [
+        "runs/tmp/dual10000-TgA1rU/card/state.bin.update6500",
+        6500
+      ],
+      "a2": [
+        "runs/tmp/cuda-esGzvN/state.bin.update2000",
+        2000
+      ],
+      "b2": [
+        "runs/tmp/cuda-JQWibv/state.bin.update2000",
+        2000
+      ],
+      "a3": [
+        "runs/tmp/cuda-esGzvN/state.bin.update3000",
+        3000
+      ],
+      "b3": [
+        "runs/tmp/cuda-JQWibv/state.bin.update3000",
+        3000
+      ],
+      "a4": [
+        "runs/tmp/cuda-esGzvN/state.bin.update4000",
+        4000
+      ],
+      "b4": [
+        "runs/tmp/cuda-JQWibv/state.bin.update4000",
+        4000
+      ],
+      "a5": [
+        "runs/tmp/cuda-esGzvN/state.bin.update5000",
+        5000
+      ],
+      "b5": [
+        "runs/tmp/cuda-JQWibv/state.bin.update5000",
+        5000
+      ]
+    },
+    "jobs": [
+      [
+        "a2",
+        "v4",
+        false
+      ],
+      [
+        "a2",
+        "a2",
+        false
+      ],
+      [
+        "a2",
+        "c65",
+        false
+      ],
+      [
+        "a2",
+        "m10",
+        false
+      ],
+      [
+        "b2",
+        "v4",
+        false
+      ],
+      [
+        "b2",
+        "b2",
+        false
+      ],
+      [
+        "b2",
+        "c65",
+        false
+      ],
+      [
+        "b2",
+        "m10",
+        false
+      ],
+      [
+        "b2",
+        "a2",
+        false
+      ],
+      [
+        "a3",
+        "v4",
+        false
+      ],
+      [
+        "a3",
+        "a3",
+        false
+      ],
+      [
+        "a3",
+        "c65",
+        false
+      ],
+      [
+        "a3",
+        "m10",
+        false
+      ],
+      [
+        "b3",
+        "v4",
+        false
+      ],
+      [
+        "b3",
+        "b3",
+        false
+      ],
+      [
+        "b3",
+        "c65",
+        false
+      ],
+      [
+        "b3",
+        "m10",
+        false
+      ],
+      [
+        "b3",
+        "a3",
+        false
+      ],
+      [
+        "a4",
+        "v4",
+        false
+      ],
+      [
+        "a4",
+        "a4",
+        false
+      ],
+      [
+        "a4",
+        "c65",
+        false
+      ],
+      [
+        "a4",
+        "m10",
+        false
+      ],
+      [
+        "b4",
+        "v4",
+        false
+      ],
+      [
+        "b4",
+        "b4",
+        false
+      ],
+      [
+        "b4",
+        "c65",
+        false
+      ],
+      [
+        "b4",
+        "m10",
+        false
+      ],
+      [
+        "b4",
+        "a4",
+        false
+      ],
+      [
+        "a5",
+        "v4",
+        false
+      ],
+      [
+        "a5",
+        "a5",
+        false
+      ],
+      [
+        "a5",
+        "c65",
+        false
+      ],
+      [
+        "a5",
+        "m10",
+        false
+      ],
+      [
+        "b5",
+        "v4",
+        false
+      ],
+      [
+        "b5",
+        "b5",
+        false
+      ],
+      [
+        "b5",
+        "c65",
+        false
+      ],
+      [
+        "b5",
+        "m10",
+        false
+      ],
+      [
+        "b5",
+        "a5",
+        false
+      ]
+    ],
+    "pairs": 4096,
+    "reps": 8,
+    "seed": 4911001
+  },
+  "later": {
+    "models": {
+      "m1": [
+        "runs/tmp/cuda-dD9GNZ/state.bin",
+        1000
+      ],
+      "m10": [
+        "runs/tmp/cuda-esGzvN/state.bin",
+        10000
+      ],
+      "c1": [
+        "runs/tmp/cuda-SlKdlW/state.bin.update1000",
+        1000
+      ],
+      "c65": [
+        "runs/tmp/dual10000-TgA1rU/card/state.bin.update6500",
+        6500
+      ],
+      "a2": [
+        "runs/tmp/cuda-esGzvN/state.bin.update2000",
+        2000
+      ],
+      "b2": [
+        "runs/tmp/cuda-JQWibv/state.bin.update2000",
+        2000
+      ],
+      "a3": [
+        "runs/tmp/cuda-esGzvN/state.bin.update3000",
+        3000
+      ],
+      "b3": [
+        "runs/tmp/cuda-JQWibv/state.bin.update3000",
+        3000
+      ],
+      "a4": [
+        "runs/tmp/cuda-esGzvN/state.bin.update4000",
+        4000
+      ],
+      "b4": [
+        "runs/tmp/cuda-JQWibv/state.bin.update4000",
+        4000
+      ],
+      "a5": [
+        "runs/tmp/cuda-esGzvN/state.bin.update5000",
+        5000
+      ],
+      "b5": [
+        "runs/tmp/cuda-JQWibv/state.bin.update5000",
+        5000
+      ],
+      "a6": [
+        "runs/tmp/cuda-esGzvN/state.bin.update6000",
+        6000
+      ],
+      "b6": [
+        "runs/tmp/cuda-JQWibv/state.bin.update6000",
+        6000
+      ],
+      "a7": [
+        "runs/tmp/cuda-esGzvN/state.bin.update7000",
+        7000
+      ],
+      "b7": [
+        "runs/tmp/cuda-JQWibv/state.bin.update7000",
+        7000
+      ],
+      "a8": [
+        "runs/tmp/cuda-esGzvN/state.bin.update8000",
+        8000
+      ],
+      "b8": [
+        "runs/tmp/cuda-JQWibv/state.bin.update8000",
+        8000
+      ],
+      "a9": [
+        "runs/tmp/cuda-esGzvN/state.bin.update9000",
+        9000
+      ],
+      "b9": [
+        "runs/tmp/cuda-JQWibv/state.bin.update9000",
+        9000
+      ],
+      "a10": [
+        "runs/tmp/cuda-esGzvN/state.bin",
+        10000
+      ],
+      "b10": [
+        "runs/tmp/cuda-JQWibv/state.bin",
+        10000
+      ]
+    },
+    "pairs": 4096,
+    "reps": 8,
+    "seed": 4911001,
+    "jobs": [
+      [
+        "a6",
+        "v4",
+        false
+      ],
+      [
+        "a6",
+        "a6",
+        false
+      ],
+      [
+        "a6",
+        "c65",
+        false
+      ],
+      [
+        "a6",
+        "m10",
+        false
+      ],
+      [
+        "b6",
+        "v4",
+        false
+      ],
+      [
+        "b6",
+        "b6",
+        false
+      ],
+      [
+        "b6",
+        "c65",
+        false
+      ],
+      [
+        "b6",
+        "m10",
+        false
+      ],
+      [
+        "b6",
+        "a6",
+        false
+      ],
+      [
+        "a7",
+        "v4",
+        false
+      ],
+      [
+        "a7",
+        "a7",
+        false
+      ],
+      [
+        "a7",
+        "c65",
+        false
+      ],
+      [
+        "a7",
+        "m10",
+        false
+      ],
+      [
+        "b7",
+        "v4",
+        false
+      ],
+      [
+        "b7",
+        "b7",
+        false
+      ],
+      [
+        "b7",
+        "c65",
+        false
+      ],
+      [
+        "b7",
+        "m10",
+        false
+      ],
+      [
+        "b7",
+        "a7",
+        false
+      ],
+      [
+        "a8",
+        "v4",
+        false
+      ],
+      [
+        "a8",
+        "a8",
+        false
+      ],
+      [
+        "a8",
+        "c65",
+        false
+      ],
+      [
+        "a8",
+        "m10",
+        false
+      ],
+      [
+        "b8",
+        "v4",
+        false
+      ],
+      [
+        "b8",
+        "b8",
+        false
+      ],
+      [
+        "b8",
+        "c65",
+        false
+      ],
+      [
+        "b8",
+        "m10",
+        false
+      ],
+      [
+        "b8",
+        "a8",
+        false
+      ],
+      [
+        "a9",
+        "v4",
+        false
+      ],
+      [
+        "a9",
+        "a9",
+        false
+      ],
+      [
+        "a9",
+        "c65",
+        false
+      ],
+      [
+        "a9",
+        "m10",
+        false
+      ],
+      [
+        "b9",
+        "v4",
+        false
+      ],
+      [
+        "b9",
+        "b9",
+        false
+      ],
+      [
+        "b9",
+        "c65",
+        false
+      ],
+      [
+        "b9",
+        "m10",
+        false
+      ],
+      [
+        "b9",
+        "a9",
+        false
+      ],
+      [
+        "a10",
+        "v4",
+        false
+      ],
+      [
+        "a10",
+        "a10",
+        false
+      ],
+      [
+        "a10",
+        "c65",
+        false
+      ],
+      [
+        "a10",
+        "m10",
+        false
+      ],
+      [
+        "b10",
+        "v4",
+        false
+      ],
+      [
+        "b10",
+        "b10",
+        false
+      ],
+      [
+        "b10",
+        "c65",
+        false
+      ],
+      [
+        "b10",
+        "m10",
+        false
+      ],
+      [
+        "b10",
+        "a10",
+        false
+      ]
+    ]
+  },
+  "review": {
+    "models": {
+      "m1": [
+        "runs/tmp/cuda-dD9GNZ/state.bin",
+        1000
+      ],
+      "m10": [
+        "runs/tmp/cuda-esGzvN/state.bin",
+        10000
+      ],
+      "c1": [
+        "runs/tmp/cuda-SlKdlW/state.bin.update1000",
+        1000
+      ],
+      "c65": [
+        "runs/tmp/dual10000-TgA1rU/card/state.bin.update6500",
+        6500
+      ],
+      "b10": [
+        "runs/tmp/cuda-JQWibv/state.bin",
+        10000
+      ]
+    },
+    "pairs": 4096,
+    "reps": 24,
+    "seed": 91370321,
+    "games": [
+      [
+        "m1",
+        "m1"
+      ],
+      [
+        "m1",
+        "v4"
+      ],
+      [
+        "m1",
+        "c1"
+      ],
+      [
+        "m10",
+        "m10"
+      ],
+      [
+        "m10",
+        "v4"
+      ],
+      [
+        "m10",
+        "c65"
+      ],
+      [
+        "c1",
+        "c1"
+      ],
+      [
+        "c1",
+        "v4"
+      ],
+      [
+        "c1",
+        "m1"
+      ],
+      [
+        "c65",
+        "c65"
+      ],
+      [
+        "c65",
+        "v4"
+      ],
+      [
+        "c65",
+        "m10"
+      ],
+      [
+        "b10",
+        "b10"
+      ],
+      [
+        "b10",
+        "v4"
+      ],
+      [
+        "b10",
+        "m10"
+      ],
+      [
+        "b10",
+        "c65"
+      ]
+    ]
+  },
+  "window": {
+    "models": {
+      "m1": [
+        "runs/tmp/cuda-dD9GNZ/state.bin",
+        1000
+      ],
+      "m10": [
+        "runs/tmp/cuda-esGzvN/state.bin",
+        10000
+      ],
+      "c1": [
+        "runs/tmp/cuda-SlKdlW/state.bin.update1000",
+        1000
+      ],
+      "c65": [
+        "runs/tmp/dual10000-TgA1rU/card/state.bin.update6500",
+        6500
+      ]
+    },
+    "pairs": 4096,
+    "reps": 12,
+    "seed": 7261011,
+    "games": [
+      [
+        "m10",
+        "v4"
+      ],
+      [
+        "m10",
+        "m10"
+      ],
+      [
+        "m10",
+        "c65"
+      ],
+      [
+        "c65",
+        "v4"
+      ],
+      [
+        "c65",
+        "m10"
+      ],
+      [
+        "c65",
+        "c65"
+      ]
+    ],
+    "cases": [
+      [
+        5,
+        0
+      ],
+      [
+        4,
+        1
+      ],
+      [
+        4,
+        2
+      ],
+      [
+        4,
+        3
+      ],
+      [
+        4,
+        5
+      ],
+      [
+        4,
+        8
+      ],
+      [
+        4,
+        12
+      ],
+      [
+        4,
+        16
+      ],
+      [
+        4,
+        20
+      ],
+      [
+        4,
+        25
+      ],
+      [
+        4,
+        30
+      ],
+      [
+        4,
+        36
+      ],
+      [
+        4,
+        44
+      ],
+      [
+        3,
+        1
+      ],
+      [
+        3,
+        2
+      ],
+      [
+        3,
+        3
+      ],
+      [
+        3,
+        5
+      ],
+      [
+        3,
+        8
+      ],
+      [
+        3,
+        12
+      ],
+      [
+        3,
+        16
+      ],
+      [
+        3,
+        20
+      ],
+      [
+        3,
+        25
+      ],
+      [
+        3,
+        30
+      ],
+      [
+        3,
+        36
+      ],
+      [
+        3,
+        44
+      ],
+      [
+        0,
+        1
+      ],
+      [
+        0,
+        2
+      ],
+      [
+        0,
+        3
+      ],
+      [
+        0,
+        5
+      ],
+      [
+        0,
+        8
+      ],
+      [
+        0,
+        12
+      ],
+      [
+        0,
+        16
+      ],
+      [
+        0,
+        20
+      ],
+      [
+        0,
+        25
+      ],
+      [
+        0,
+        30
+      ],
+      [
+        0,
+        36
+      ],
+      [
+        0,
+        44
+      ]
+    ]
+  },
+  "confirm": {
+    "models": {
+      "m1": [
+        "runs/tmp/cuda-dD9GNZ/state.bin",
+        1000
+      ],
+      "m10": [
+        "runs/tmp/cuda-esGzvN/state.bin",
+        10000
+      ],
+      "c1": [
+        "runs/tmp/cuda-SlKdlW/state.bin.update1000",
+        1000
+      ],
+      "c65": [
+        "runs/tmp/dual10000-TgA1rU/card/state.bin.update6500",
+        6500
+      ],
+      "b10": [
+        "runs/tmp/cuda-JQWibv/state.bin",
+        10000
+      ]
+    },
+    "seed": 44351033,
+    "pairs": 4096,
+    "reps": 24,
+    "games": [
+      [
+        "m10",
+        "v4"
+      ],
+      [
+        "m10",
+        "m10"
+      ],
+      [
+        "m10",
+        "c65"
+      ],
+      [
+        "b10",
+        "v4"
+      ],
+      [
+        "b10",
+        "m10"
+      ],
+      [
+        "b10",
+        "c65"
+      ],
+      [
+        "c65",
+        "v4"
+      ],
+      [
+        "c65",
+        "m10"
+      ],
+      [
+        "c65",
+        "c65"
+      ],
+      [
+        "m1",
+        "v4"
+      ],
+      [
+        "m1",
+        "m10"
+      ],
+      [
+        "m1",
+        "c65"
+      ],
+      [
+        "c1",
+        "v4"
+      ],
+      [
+        "c1",
+        "m10"
+      ],
+      [
+        "c1",
+        "c65"
+      ]
+    ],
+    "cases": [
+      [
+        5,
+        0
+      ],
+      [
+        4,
+        8
+      ],
+      [
+        4,
+        12
+      ],
+      [
+        0,
+        3
+      ],
+      [
+        4,
+        44
+      ]
+    ]
+  },
+  "mix": {
+    "models": {
+      "m1": [
+        "runs/tmp/cuda-dD9GNZ/state.bin",
+        1000
+      ],
+      "m10": [
+        "runs/tmp/cuda-esGzvN/state.bin",
+        10000
+      ],
+      "c1": [
+        "runs/tmp/cuda-SlKdlW/state.bin.update1000",
+        1000
+      ],
+      "c65": [
+        "runs/tmp/dual10000-TgA1rU/card/state.bin.update6500",
+        6500
+      ],
+      "b10": [
+        "runs/tmp/cuda-JQWibv/state.bin",
+        10000
+      ]
+    },
+    "seed": 87123312,
+    "pairs": 4096,
+    "reps": 16,
+    "games": [
+      [
+        "m10",
+        "v4"
+      ],
+      [
+        "m10",
+        "m10"
+      ],
+      [
+        "m10",
+        "c65"
+      ],
+      [
+        "b10",
+        "v4"
+      ],
+      [
+        "b10",
+        "m10"
+      ],
+      [
+        "b10",
+        "c65"
+      ],
+      [
+        "c65",
+        "v4"
+      ],
+      [
+        "c65",
+        "m10"
+      ],
+      [
+        "c65",
+        "c65"
+      ]
+    ],
+    "cases": [
+      [
+        5,
+        0
+      ],
+      [
+        5,
+        0,
+        1
+      ],
+      [
+        5,
+        0,
+        2
+      ],
+      [
+        5,
+        0,
+        3
+      ],
+      [
+        5,
+        0,
+        4
+      ],
+      [
+        4,
+        8,
+        4
+      ],
+      [
+        0,
+        3,
+        4
+      ]
+    ]
+  },
+  "fixed": {
+    "models": {
+      "m1": [
+        "runs/tmp/cuda-dD9GNZ/state.bin",
+        1000
+      ],
+      "m10": [
+        "runs/tmp/cuda-esGzvN/state.bin",
+        10000
+      ],
+      "c1": [
+        "runs/tmp/cuda-SlKdlW/state.bin.update1000",
+        1000
+      ],
+      "c65": [
+        "runs/tmp/dual10000-TgA1rU/card/state.bin.update6500",
+        6500
+      ],
+      "a2": [
+        "runs/tmp/cuda-esGzvN/state.bin.update2000",
+        2000
+      ],
+      "b2": [
+        "runs/tmp/cuda-JQWibv/state.bin.update2000",
+        2000
+      ],
+      "a3": [
+        "runs/tmp/cuda-esGzvN/state.bin.update3000",
+        3000
+      ],
+      "b3": [
+        "runs/tmp/cuda-JQWibv/state.bin.update3000",
+        3000
+      ],
+      "a4": [
+        "runs/tmp/cuda-esGzvN/state.bin.update4000",
+        4000
+      ],
+      "b4": [
+        "runs/tmp/cuda-JQWibv/state.bin.update4000",
+        4000
+      ],
+      "a5": [
+        "runs/tmp/cuda-esGzvN/state.bin.update5000",
+        5000
+      ],
+      "b5": [
+        "runs/tmp/cuda-JQWibv/state.bin.update5000",
+        5000
+      ],
+      "a6": [
+        "runs/tmp/cuda-esGzvN/state.bin.update6000",
+        6000
+      ],
+      "b6": [
+        "runs/tmp/cuda-JQWibv/state.bin.update6000",
+        6000
+      ],
+      "a7": [
+        "runs/tmp/cuda-esGzvN/state.bin.update7000",
+        7000
+      ],
+      "b7": [
+        "runs/tmp/cuda-JQWibv/state.bin.update7000",
+        7000
+      ],
+      "a8": [
+        "runs/tmp/cuda-esGzvN/state.bin.update8000",
+        8000
+      ],
+      "b8": [
+        "runs/tmp/cuda-JQWibv/state.bin.update8000",
+        8000
+      ],
+      "a9": [
+        "runs/tmp/cuda-esGzvN/state.bin.update9000",
+        9000
+      ],
+      "b9": [
+        "runs/tmp/cuda-JQWibv/state.bin.update9000",
+        9000
+      ],
+      "a10": [
+        "runs/tmp/cuda-esGzvN/state.bin",
+        10000
+      ],
+      "b10": [
+        "runs/tmp/cuda-JQWibv/state.bin",
+        10000
+      ]
+    },
+    "seed": 31445003,
+    "pairs": 4096,
+    "reps": 16,
+    "sources": [
+      [
+        "m10",
+        "m10"
+      ],
+      [
+        "m10",
+        "v4"
+      ],
+      [
+        "c65",
+        "c65"
+      ],
+      [
+        "c65",
+        "v4"
+      ],
+      [
+        "b10",
+        "b10"
+      ],
+      [
+        "b10",
+        "v4"
+      ]
+    ],
+    "baseline": "m10"
+  },
+  "bill": {
+    "models": {
+      "m1": [
+        "runs/tmp/cuda-dD9GNZ/state.bin",
+        1000
+      ],
+      "m10": [
+        "runs/tmp/cuda-esGzvN/state.bin",
+        10000
+      ],
+      "c1": [
+        "runs/tmp/cuda-SlKdlW/state.bin.update1000",
+        1000
+      ],
+      "c65": [
+        "runs/tmp/dual10000-TgA1rU/card/state.bin.update6500",
+        6500
+      ],
+      "b10": [
+        "runs/tmp/cuda-JQWibv/state.bin",
+        10000
+      ]
+    },
+    "pairs": 4096,
+    "reps": 12,
+    "seed": 5612047,
+    "games": [
+      [
+        "m1",
+        "m1"
+      ],
+      [
+        "m1",
+        "v4"
+      ],
+      [
+        "m1",
+        "c1"
+      ],
+      [
+        "m10",
+        "m10"
+      ],
+      [
+        "m10",
+        "v4"
+      ],
+      [
+        "m10",
+        "c65"
+      ],
+      [
+        "c1",
+        "c1"
+      ],
+      [
+        "c1",
+        "v4"
+      ],
+      [
+        "c1",
+        "m1"
+      ],
+      [
+        "c65",
+        "c65"
+      ],
+      [
+        "c65",
+        "v4"
+      ],
+      [
+        "c65",
+        "m10"
+      ],
+      [
+        "b10",
+        "b10"
+      ],
+      [
+        "b10",
+        "v4"
+      ],
+      [
+        "b10",
+        "m10"
+      ],
+      [
+        "b10",
+        "c65"
+      ]
+    ]
+  },
+  "delay": {
+    "models": {
+      "m1": [
+        "runs/tmp/cuda-dD9GNZ/state.bin",
+        1000
+      ],
+      "m10": [
+        "runs/tmp/cuda-esGzvN/state.bin",
+        10000
+      ],
+      "c1": [
+        "runs/tmp/cuda-SlKdlW/state.bin.update1000",
+        1000
+      ],
+      "c65": [
+        "runs/tmp/dual10000-TgA1rU/card/state.bin.update6500",
+        6500
+      ],
+      "b10": [
+        "runs/tmp/cuda-JQWibv/state.bin",
+        10000
+      ]
+    },
+    "seed": 9723151,
+    "pairs": 4096,
+    "reps": 16,
+    "games": [
+      [
+        "m10",
+        "v4"
+      ],
+      [
+        "m10",
+        "m10"
+      ],
+      [
+        "m10",
+        "c65"
+      ],
+      [
+        "b10",
+        "v4"
+      ],
+      [
+        "b10",
+        "m10"
+      ],
+      [
+        "b10",
+        "c65"
+      ],
+      [
+        "c65",
+        "v4"
+      ],
+      [
+        "c65",
+        "m10"
+      ],
+      [
+        "c65",
+        "c65"
+      ]
+    ],
+    "cases": [
+      [
+        5,
+        0
+      ],
+      [
+        5,
+        0,
+        1
+      ],
+      [
+        5,
+        0,
+        2
+      ],
+      [
+        5,
+        0,
+        3
+      ],
+      [
+        5,
+        0,
+        4
+      ],
+      [
+        4,
+        8,
+        4
+      ],
+      [
+        0,
+        3,
+        4
+      ]
+    ],
+    "raw_only": true
+  },
+  "duel": {
+    "seed": 185317205,
+    "reps": 12,
+    "pairs": 4096,
+    "models": {
+      "c65": [
+        "runs/tmp/dual10000-TgA1rU/card/state.bin.update6500",
+        6500
+      ],
+      "h0s1": [
+        "runs/tmp/cuda-oEgPpv/state.bin",
+        1500
+      ],
+      "h1s1": [
+        "runs/tmp/cuda-rrH5t5/state.bin",
+        1500
+      ],
+      "h0s2": [
+        "runs/tmp/cuda-0sJr1D/state.bin",
+        1500
+      ],
+      "h1s2": [
+        "runs/tmp/cuda-afmjJQ/state.bin",
+        1500
+      ],
+      "h0s3": [
+        "runs/tmp/cuda-dM8nE3/state.bin",
+        1500
+      ],
+      "h1s3": [
+        "runs/tmp/cuda-tpKA5j/state.bin",
+        1500
+      ]
+    },
+    "games": [
+      [
+        "h0s1",
+        "v4"
+      ],
+      [
+        "h0s1",
+        "c65"
+      ],
+      [
+        "h1s1",
+        "v4"
+      ],
+      [
+        "h1s1",
+        "c65"
+      ],
+      [
+        "h0s2",
+        "v4"
+      ],
+      [
+        "h0s2",
+        "c65"
+      ],
+      [
+        "h1s2",
+        "v4"
+      ],
+      [
+        "h1s2",
+        "c65"
+      ],
+      [
+        "h0s3",
+        "v4"
+      ],
+      [
+        "h0s3",
+        "c65"
+      ],
+      [
+        "h1s3",
+        "v4"
+      ],
+      [
+        "h1s3",
+        "c65"
+      ]
+    ],
+    "compare": true
+  },
+  "race": {
+    "models": {
+      "m1": [
+        "runs/tmp/cuda-dD9GNZ/state.bin",
+        1000
+      ],
+      "m10": [
+        "runs/tmp/cuda-esGzvN/state.bin",
+        10000
+      ],
+      "c1": [
+        "runs/tmp/cuda-SlKdlW/state.bin.update1000",
+        1000
+      ],
+      "c65": [
+        "runs/tmp/dual10000-TgA1rU/card/state.bin.update6500",
+        6500
+      ],
+      "b10": [
+        "runs/tmp/cuda-JQWibv/state.bin",
+        10000
+      ]
+    },
+    "seed": 9723151,
+    "pairs": 4096,
+    "reps": 16,
+    "games": [
+      [
+        "m10",
+        "v4"
+      ],
+      [
+        "m10",
+        "m10"
+      ],
+      [
+        "m10",
+        "c65"
+      ],
+      [
+        "b10",
+        "v4"
+      ],
+      [
+        "b10",
+        "m10"
+      ],
+      [
+        "b10",
+        "c65"
+      ],
+      [
+        "c65",
+        "v4"
+      ],
+      [
+        "c65",
+        "m10"
+      ],
+      [
+        "c65",
+        "c65"
+      ]
+    ],
+    "cases": [
+      [
+        5,
+        0
+      ],
+      [
+        5,
+        0,
+        1
+      ],
+      [
+        5,
+        0,
+        2
+      ],
+      [
+        5,
+        0,
+        3
+      ],
+      [
+        5,
+        0,
+        4
+      ],
+      [
+        4,
+        8,
+        4
+      ],
+      [
+        0,
+        3,
+        4
+      ]
+    ],
+    "race": true
+  },
+  "solvent": {
+    "models": {
+      "m1": [
+        "runs/tmp/cuda-dD9GNZ/state.bin",
+        1000
+      ],
+      "m10": [
+        "runs/tmp/cuda-esGzvN/state.bin",
+        10000
+      ],
+      "c1": [
+        "runs/tmp/cuda-SlKdlW/state.bin.update1000",
+        1000
+      ],
+      "c65": [
+        "runs/tmp/dual10000-TgA1rU/card/state.bin.update6500",
+        6500
+      ],
+      "b10": [
+        "runs/tmp/cuda-JQWibv/state.bin",
+        10000
+      ]
+    },
+    "seed": 61239419,
+    "pairs": 4096,
+    "reps": 8,
+    "games": [
+      [
+        "m10",
+        "v4"
+      ],
+      [
+        "m10",
+        "m10"
+      ],
+      [
+        "m10",
+        "c65"
+      ],
+      [
+        "b10",
+        "v4"
+      ],
+      [
+        "b10",
+        "m10"
+      ],
+      [
+        "b10",
+        "c65"
+      ],
+      [
+        "c65",
+        "v4"
+      ],
+      [
+        "c65",
+        "m10"
+      ],
+      [
+        "c65",
+        "c65"
+      ]
+    ],
+    "cases": [
+      [
+        5,
+        0
+      ],
+      [
+        5,
+        0,
+        1
+      ],
+      [
+        5,
+        0,
+        2
+      ],
+      [
+        5,
+        0,
+        3
+      ],
+      [
+        5,
+        0,
+        4
+      ],
+      [
+        4,
+        8,
+        4
+      ],
+      [
+        0,
+        3,
+        4
+      ]
+    ]
+  },
+  "games1": {
+    "models": {
+      "m1": [
+        "runs/tmp/cuda-dD9GNZ/state.bin",
+        1000
+      ],
+      "m10": [
+        "runs/tmp/cuda-esGzvN/state.bin",
+        10000
+      ],
+      "c1": [
+        "runs/tmp/cuda-SlKdlW/state.bin.update1000",
+        1000
+      ],
+      "c65": [
+        "runs/tmp/dual10000-TgA1rU/card/state.bin.update6500",
+        6500
+      ],
+      "h0u500": [
+        "runs/tmp/cuda-oEgPpv/state.bin.update500",
+        500
+      ],
+      "h0u1000": [
+        "runs/tmp/cuda-oEgPpv/state.bin.update1000",
+        1000
+      ],
+      "h0u1500": [
+        "runs/tmp/cuda-oEgPpv/state.bin",
+        1500
+      ],
+      "h1u500": [
+        "runs/tmp/cuda-rrH5t5/state.bin.update500",
+        500
+      ],
+      "h1u1000": [
+        "runs/tmp/cuda-rrH5t5/state.bin.update1000",
+        1000
+      ],
+      "h1u1500": [
+        "runs/tmp/cuda-rrH5t5/state.bin",
+        1500
+      ],
+      "h3u500": [
+        "runs/tmp/cuda-LRXPER/state.bin.update500",
+        500
+      ],
+      "h3u1000": [
+        "runs/tmp/cuda-LRXPER/state.bin.update1000",
+        1000
+      ],
+      "h3u1500": [
+        "runs/tmp/cuda-LRXPER/state.bin",
+        1500
+      ],
+      "h4u500": [
+        "runs/tmp/cuda-tVVMQe/state.bin.update500",
+        500
+      ],
+      "h4u1000": [
+        "runs/tmp/cuda-tVVMQe/state.bin.update1000",
+        1000
+      ],
+      "h4u1500": [
+        "runs/tmp/cuda-tVVMQe/state.bin",
+        1500
+      ]
+    },
+    "jobs": [
+      [
+        "h0u500",
+        "v4",
+        false
+      ],
+      [
+        "h0u500",
+        "h0u500",
+        false
+      ],
+      [
+        "h0u1000",
+        "v4",
+        false
+      ],
+      [
+        "h0u1000",
+        "h0u1000",
+        false
+      ],
+      [
+        "h0u1500",
+        "v4",
+        false
+      ],
+      [
+        "h0u1500",
+        "h0u1500",
+        false
+      ],
+      [
+        "h0u1500",
+        "m10",
+        false
+      ],
+      [
+        "h0u1500",
+        "c65",
+        false
+      ],
+      [
+        "h1u500",
+        "v4",
+        false
+      ],
+      [
+        "h1u500",
+        "h1u500",
+        false
+      ],
+      [
+        "h1u500",
+        "h0u500",
+        false
+      ],
+      [
+        "h1u1000",
+        "v4",
+        false
+      ],
+      [
+        "h1u1000",
+        "h1u1000",
+        false
+      ],
+      [
+        "h1u1000",
+        "h0u1000",
+        false
+      ],
+      [
+        "h1u1500",
+        "v4",
+        false
+      ],
+      [
+        "h1u1500",
+        "h1u1500",
+        false
+      ],
+      [
+        "h1u1500",
+        "h0u1500",
+        false
+      ],
+      [
+        "h1u1500",
+        "m10",
+        false
+      ],
+      [
+        "h1u1500",
+        "c65",
+        false
+      ],
+      [
+        "h3u500",
+        "v4",
+        false
+      ],
+      [
+        "h3u500",
+        "h3u500",
+        false
+      ],
+      [
+        "h3u500",
+        "h0u500",
+        false
+      ],
+      [
+        "h3u1000",
+        "v4",
+        false
+      ],
+      [
+        "h3u1000",
+        "h3u1000",
+        false
+      ],
+      [
+        "h3u1000",
+        "h0u1000",
+        false
+      ],
+      [
+        "h3u1500",
+        "v4",
+        false
+      ],
+      [
+        "h3u1500",
+        "h3u1500",
+        false
+      ],
+      [
+        "h3u1500",
+        "h0u1500",
+        false
+      ],
+      [
+        "h3u1500",
+        "m10",
+        false
+      ],
+      [
+        "h3u1500",
+        "c65",
+        false
+      ],
+      [
+        "h4u500",
+        "v4",
+        false
+      ],
+      [
+        "h4u500",
+        "h4u500",
+        false
+      ],
+      [
+        "h4u500",
+        "h0u500",
+        false
+      ],
+      [
+        "h4u1000",
+        "v4",
+        false
+      ],
+      [
+        "h4u1000",
+        "h4u1000",
+        false
+      ],
+      [
+        "h4u1000",
+        "h0u1000",
+        false
+      ],
+      [
+        "h4u1500",
+        "v4",
+        false
+      ],
+      [
+        "h4u1500",
+        "h4u1500",
+        false
+      ],
+      [
+        "h4u1500",
+        "h0u1500",
+        false
+      ],
+      [
+        "h4u1500",
+        "m10",
+        false
+      ],
+      [
+        "h4u1500",
+        "c65",
+        false
+      ]
+    ],
+    "seed": 85133001,
+    "pairs": 4096,
+    "reps": 8
+  },
+  "views1": {
+    "models": {
+      "m1": [
+        "runs/tmp/cuda-dD9GNZ/state.bin",
+        1000
+      ],
+      "m10": [
+        "runs/tmp/cuda-esGzvN/state.bin",
+        10000
+      ],
+      "c1": [
+        "runs/tmp/cuda-SlKdlW/state.bin.update1000",
+        1000
+      ],
+      "c65": [
+        "runs/tmp/dual10000-TgA1rU/card/state.bin.update6500",
+        6500
+      ],
+      "h0u500": [
+        "runs/tmp/cuda-oEgPpv/state.bin.update500",
+        500
+      ],
+      "h0u1000": [
+        "runs/tmp/cuda-oEgPpv/state.bin.update1000",
+        1000
+      ],
+      "h0u1500": [
+        "runs/tmp/cuda-oEgPpv/state.bin",
+        1500
+      ],
+      "h1u500": [
+        "runs/tmp/cuda-rrH5t5/state.bin.update500",
+        500
+      ],
+      "h1u1000": [
+        "runs/tmp/cuda-rrH5t5/state.bin.update1000",
+        1000
+      ],
+      "h1u1500": [
+        "runs/tmp/cuda-rrH5t5/state.bin",
+        1500
+      ],
+      "h3u500": [
+        "runs/tmp/cuda-LRXPER/state.bin.update500",
+        500
+      ],
+      "h3u1000": [
+        "runs/tmp/cuda-LRXPER/state.bin.update1000",
+        1000
+      ],
+      "h3u1500": [
+        "runs/tmp/cuda-LRXPER/state.bin",
+        1500
+      ],
+      "h4u500": [
+        "runs/tmp/cuda-tVVMQe/state.bin.update500",
+        500
+      ],
+      "h4u1000": [
+        "runs/tmp/cuda-tVVMQe/state.bin.update1000",
+        1000
+      ],
+      "h4u1500": [
+        "runs/tmp/cuda-tVVMQe/state.bin",
+        1500
+      ]
+    },
+    "sources": [
+      [
+        "m10",
+        "m10"
+      ],
+      [
+        "c65",
+        "c65"
+      ],
+      [
+        "m10",
+        "v4"
+      ],
+      [
+        "c65",
+        "v4"
+      ]
+    ],
+    "baseline": "h0u1500",
+    "seed": 22040913,
+    "pairs": 4096,
+    "reps": 16
+  },
+  "repeat1": {
+    "models": {
+      "m1": [
+        "runs/tmp/cuda-dD9GNZ/state.bin",
+        1000
+      ],
+      "m10": [
+        "runs/tmp/cuda-esGzvN/state.bin",
+        10000
+      ],
+      "c1": [
+        "runs/tmp/cuda-SlKdlW/state.bin.update1000",
+        1000
+      ],
+      "c65": [
+        "runs/tmp/dual10000-TgA1rU/card/state.bin.update6500",
+        6500
+      ],
+      "h0u500": [
+        "runs/tmp/cuda-oEgPpv/state.bin.update500",
+        500
+      ],
+      "h0u1000": [
+        "runs/tmp/cuda-oEgPpv/state.bin.update1000",
+        1000
+      ],
+      "h0u1500": [
+        "runs/tmp/cuda-oEgPpv/state.bin",
+        1500
+      ],
+      "h1u500": [
+        "runs/tmp/cuda-rrH5t5/state.bin.update500",
+        500
+      ],
+      "h1u1000": [
+        "runs/tmp/cuda-rrH5t5/state.bin.update1000",
+        1000
+      ],
+      "h1u1500": [
+        "runs/tmp/cuda-rrH5t5/state.bin",
+        1500
+      ],
+      "h3u500": [
+        "runs/tmp/cuda-LRXPER/state.bin.update500",
+        500
+      ],
+      "h3u1000": [
+        "runs/tmp/cuda-LRXPER/state.bin.update1000",
+        1000
+      ],
+      "h3u1500": [
+        "runs/tmp/cuda-LRXPER/state.bin",
+        1500
+      ],
+      "h4u500": [
+        "runs/tmp/cuda-tVVMQe/state.bin.update500",
+        500
+      ],
+      "h4u1000": [
+        "runs/tmp/cuda-tVVMQe/state.bin.update1000",
+        1000
+      ],
+      "h4u1500": [
+        "runs/tmp/cuda-tVVMQe/state.bin",
+        1500
+      ],
+      "r0": [
+        "runs/tmp/cuda-oEgPpv/repeat.bin",
+        1500
+      ],
+      "r1": [
+        "runs/tmp/cuda-rrH5t5/repeat.bin",
+        1500
+      ]
+    },
+    "jobs": [
+      [
+        "r0",
+        "v4",
+        false
+      ],
+      [
+        "r0",
+        "h0u1500",
+        false
+      ],
+      [
+        "r1",
+        "v4",
+        false
+      ],
+      [
+        "r1",
+        "h1u1500",
+        false
+      ]
+    ],
+    "seed": 85133001,
+    "pairs": 4096,
+    "reps": 8
+  },
+  "stress1": {
+    "models": {
+      "m1": [
+        "runs/tmp/cuda-dD9GNZ/state.bin",
+        1000
+      ],
+      "m10": [
+        "runs/tmp/cuda-esGzvN/state.bin",
+        10000
+      ],
+      "c1": [
+        "runs/tmp/cuda-SlKdlW/state.bin.update1000",
+        1000
+      ],
+      "c65": [
+        "runs/tmp/dual10000-TgA1rU/card/state.bin.update6500",
+        6500
+      ],
+      "h0u500": [
+        "runs/tmp/cuda-oEgPpv/state.bin.update500",
+        500
+      ],
+      "h0u1000": [
+        "runs/tmp/cuda-oEgPpv/state.bin.update1000",
+        1000
+      ],
+      "h0u1500": [
+        "runs/tmp/cuda-oEgPpv/state.bin",
+        1500
+      ],
+      "h1u500": [
+        "runs/tmp/cuda-rrH5t5/state.bin.update500",
+        500
+      ],
+      "h1u1000": [
+        "runs/tmp/cuda-rrH5t5/state.bin.update1000",
+        1000
+      ],
+      "h1u1500": [
+        "runs/tmp/cuda-rrH5t5/state.bin",
+        1500
+      ],
+      "h3u500": [
+        "runs/tmp/cuda-LRXPER/state.bin.update500",
+        500
+      ],
+      "h3u1000": [
+        "runs/tmp/cuda-LRXPER/state.bin.update1000",
+        1000
+      ],
+      "h3u1500": [
+        "runs/tmp/cuda-LRXPER/state.bin",
+        1500
+      ],
+      "h4u500": [
+        "runs/tmp/cuda-tVVMQe/state.bin.update500",
+        500
+      ],
+      "h4u1000": [
+        "runs/tmp/cuda-tVVMQe/state.bin.update1000",
+        1000
+      ],
+      "h4u1500": [
+        "runs/tmp/cuda-tVVMQe/state.bin",
+        1500
+      ],
+      "r0": [
+        "runs/tmp/cuda-oEgPpv/repeat.bin",
+        1500
+      ],
+      "r1": [
+        "runs/tmp/cuda-rrH5t5/repeat.bin",
+        1500
+      ]
+    },
+    "sources": [
+      [
+        "m10",
+        "m10"
+      ],
+      [
+        "c65",
+        "c65"
+      ],
+      [
+        "m10",
+        "v4"
+      ],
+      [
+        "c65",
+        "v4"
+      ]
+    ],
+    "baseline": "h0u1500",
+    "seed": 22040913,
+    "pairs": 4096,
+    "reps": 16
+  },
+  "caps1": {
+    "models": {
+      "h0u1500": [
+        "runs/tmp/cuda-oEgPpv/state.bin",
+        1500
+      ],
+      "h1u1500": [
+        "runs/tmp/cuda-rrH5t5/state.bin",
+        1500
+      ],
+      "h3u1500": [
+        "runs/tmp/cuda-LRXPER/state.bin",
+        1500
+      ],
+      "h4u1500": [
+        "runs/tmp/cuda-tVVMQe/state.bin",
+        1500
+      ],
+      "c65": [
+        "runs/tmp/dual10000-TgA1rU/card/state.bin.update6500",
+        6500
+      ]
+    },
+    "games": [
+      [
+        "h0u1500",
+        "v4"
+      ],
+      [
+        "h0u1500",
+        "c65"
+      ],
+      [
+        "h1u1500",
+        "v4"
+      ],
+      [
+        "h1u1500",
+        "c65"
+      ],
+      [
+        "h3u1500",
+        "v4"
+      ],
+      [
+        "h3u1500",
+        "c65"
+      ],
+      [
+        "h4u1500",
+        "v4"
+      ],
+      [
+        "h4u1500",
+        "c65"
+      ]
+    ],
+    "cases": [
+      [
+        5,
+        0
+      ],
+      [
+        0,
+        44
+      ],
+      [
+        1,
+        44
+      ],
+      [
+        2,
+        44
+      ],
+      [
+        3,
+        44
+      ],
+      [
+        4,
+        44
+      ],
+      [
+        0,
+        8
+      ],
+      [
+        1,
+        8
+      ],
+      [
+        2,
+        8
+      ],
+      [
+        3,
+        8
+      ],
+      [
+        4,
+        8
+      ]
+    ],
+    "seed": 61180411,
+    "pairs": 4096,
+    "reps": 6
+  },
+  "race1": {
+    "models": {
+      "h0u1500": [
+        "runs/tmp/cuda-oEgPpv/state.bin",
+        1500
+      ],
+      "h1u1500": [
+        "runs/tmp/cuda-rrH5t5/state.bin",
+        1500
+      ],
+      "h3u1500": [
+        "runs/tmp/cuda-LRXPER/state.bin",
+        1500
+      ],
+      "h4u1500": [
+        "runs/tmp/cuda-tVVMQe/state.bin",
+        1500
+      ],
+      "c65": [
+        "runs/tmp/dual10000-TgA1rU/card/state.bin.update6500",
+        6500
+      ]
+    },
+    "games": [
+      [
+        "h0u1500",
+        "v4"
+      ],
+      [
+        "h0u1500",
+        "c65"
+      ],
+      [
+        "h1u1500",
+        "v4"
+      ],
+      [
+        "h1u1500",
+        "c65"
+      ],
+      [
+        "h3u1500",
+        "v4"
+      ],
+      [
+        "h3u1500",
+        "c65"
+      ],
+      [
+        "h4u1500",
+        "v4"
+      ],
+      [
+        "h4u1500",
+        "c65"
+      ]
+    ],
+    "seed": 124016167,
+    "pairs": 4096,
+    "reps": 6,
+    "race": true
+  },
+  "games2": {
+    "models": {
+      "m1": [
+        "runs/tmp/cuda-dD9GNZ/state.bin",
+        1000
+      ],
+      "m10": [
+        "runs/tmp/cuda-esGzvN/state.bin",
+        10000
+      ],
+      "c1": [
+        "runs/tmp/cuda-SlKdlW/state.bin.update1000",
+        1000
+      ],
+      "c65": [
+        "runs/tmp/dual10000-TgA1rU/card/state.bin.update6500",
+        6500
+      ],
+      "h0u500": [
+        "runs/tmp/cuda-0sJr1D/state.bin.update500",
+        500
+      ],
+      "h0u1000": [
+        "runs/tmp/cuda-0sJr1D/state.bin.update1000",
+        1000
+      ],
+      "h0u1500": [
+        "runs/tmp/cuda-0sJr1D/state.bin",
+        1500
+      ],
+      "h1u500": [
+        "runs/tmp/cuda-afmjJQ/state.bin.update500",
+        500
+      ],
+      "h1u1000": [
+        "runs/tmp/cuda-afmjJQ/state.bin.update1000",
+        1000
+      ],
+      "h1u1500": [
+        "runs/tmp/cuda-afmjJQ/state.bin",
+        1500
+      ],
+      "h3u500": [
+        "runs/tmp/cuda-LymFIp/state.bin.update500",
+        500
+      ],
+      "h3u1000": [
+        "runs/tmp/cuda-LymFIp/state.bin.update1000",
+        1000
+      ],
+      "h3u1500": [
+        "runs/tmp/cuda-LymFIp/state.bin",
+        1500
+      ],
+      "h4u500": [
+        "runs/tmp/cuda-0TRCfx/state.bin.update500",
+        500
+      ],
+      "h4u1000": [
+        "runs/tmp/cuda-0TRCfx/state.bin.update1000",
+        1000
+      ],
+      "h4u1500": [
+        "runs/tmp/cuda-0TRCfx/state.bin",
+        1500
+      ]
+    },
+    "jobs": [
+      [
+        "h0u500",
+        "v4",
+        false
+      ],
+      [
+        "h0u500",
+        "h0u500",
+        false
+      ],
+      [
+        "h0u1000",
+        "v4",
+        false
+      ],
+      [
+        "h0u1000",
+        "h0u1000",
+        false
+      ],
+      [
+        "h0u1500",
+        "v4",
+        false
+      ],
+      [
+        "h0u1500",
+        "h0u1500",
+        false
+      ],
+      [
+        "h0u1500",
+        "m10",
+        false
+      ],
+      [
+        "h0u1500",
+        "c65",
+        false
+      ],
+      [
+        "h1u500",
+        "v4",
+        false
+      ],
+      [
+        "h1u500",
+        "h1u500",
+        false
+      ],
+      [
+        "h1u500",
+        "h0u500",
+        false
+      ],
+      [
+        "h1u1000",
+        "v4",
+        false
+      ],
+      [
+        "h1u1000",
+        "h1u1000",
+        false
+      ],
+      [
+        "h1u1000",
+        "h0u1000",
+        false
+      ],
+      [
+        "h1u1500",
+        "v4",
+        false
+      ],
+      [
+        "h1u1500",
+        "h1u1500",
+        false
+      ],
+      [
+        "h1u1500",
+        "h0u1500",
+        false
+      ],
+      [
+        "h1u1500",
+        "m10",
+        false
+      ],
+      [
+        "h1u1500",
+        "c65",
+        false
+      ],
+      [
+        "h3u500",
+        "v4",
+        false
+      ],
+      [
+        "h3u500",
+        "h3u500",
+        false
+      ],
+      [
+        "h3u500",
+        "h0u500",
+        false
+      ],
+      [
+        "h3u1000",
+        "v4",
+        false
+      ],
+      [
+        "h3u1000",
+        "h3u1000",
+        false
+      ],
+      [
+        "h3u1000",
+        "h0u1000",
+        false
+      ],
+      [
+        "h3u1500",
+        "v4",
+        false
+      ],
+      [
+        "h3u1500",
+        "h3u1500",
+        false
+      ],
+      [
+        "h3u1500",
+        "h0u1500",
+        false
+      ],
+      [
+        "h3u1500",
+        "m10",
+        false
+      ],
+      [
+        "h3u1500",
+        "c65",
+        false
+      ],
+      [
+        "h4u500",
+        "v4",
+        false
+      ],
+      [
+        "h4u500",
+        "h4u500",
+        false
+      ],
+      [
+        "h4u500",
+        "h0u500",
+        false
+      ],
+      [
+        "h4u1000",
+        "v4",
+        false
+      ],
+      [
+        "h4u1000",
+        "h4u1000",
+        false
+      ],
+      [
+        "h4u1000",
+        "h0u1000",
+        false
+      ],
+      [
+        "h4u1500",
+        "v4",
+        false
+      ],
+      [
+        "h4u1500",
+        "h4u1500",
+        false
+      ],
+      [
+        "h4u1500",
+        "h0u1500",
+        false
+      ],
+      [
+        "h4u1500",
+        "m10",
+        false
+      ],
+      [
+        "h4u1500",
+        "c65",
+        false
+      ]
+    ],
+    "seed": 85133001,
+    "pairs": 4096,
+    "reps": 8
+  },
+  "views2": {
+    "models": {
+      "m1": [
+        "runs/tmp/cuda-dD9GNZ/state.bin",
+        1000
+      ],
+      "m10": [
+        "runs/tmp/cuda-esGzvN/state.bin",
+        10000
+      ],
+      "c1": [
+        "runs/tmp/cuda-SlKdlW/state.bin.update1000",
+        1000
+      ],
+      "c65": [
+        "runs/tmp/dual10000-TgA1rU/card/state.bin.update6500",
+        6500
+      ],
+      "h0u500": [
+        "runs/tmp/cuda-0sJr1D/state.bin.update500",
+        500
+      ],
+      "h0u1000": [
+        "runs/tmp/cuda-0sJr1D/state.bin.update1000",
+        1000
+      ],
+      "h0u1500": [
+        "runs/tmp/cuda-0sJr1D/state.bin",
+        1500
+      ],
+      "h1u500": [
+        "runs/tmp/cuda-afmjJQ/state.bin.update500",
+        500
+      ],
+      "h1u1000": [
+        "runs/tmp/cuda-afmjJQ/state.bin.update1000",
+        1000
+      ],
+      "h1u1500": [
+        "runs/tmp/cuda-afmjJQ/state.bin",
+        1500
+      ],
+      "h3u500": [
+        "runs/tmp/cuda-LymFIp/state.bin.update500",
+        500
+      ],
+      "h3u1000": [
+        "runs/tmp/cuda-LymFIp/state.bin.update1000",
+        1000
+      ],
+      "h3u1500": [
+        "runs/tmp/cuda-LymFIp/state.bin",
+        1500
+      ],
+      "h4u500": [
+        "runs/tmp/cuda-0TRCfx/state.bin.update500",
+        500
+      ],
+      "h4u1000": [
+        "runs/tmp/cuda-0TRCfx/state.bin.update1000",
+        1000
+      ],
+      "h4u1500": [
+        "runs/tmp/cuda-0TRCfx/state.bin",
+        1500
+      ]
+    },
+    "sources": [
+      [
+        "m10",
+        "m10"
+      ],
+      [
+        "c65",
+        "c65"
+      ],
+      [
+        "m10",
+        "v4"
+      ],
+      [
+        "c65",
+        "v4"
+      ]
+    ],
+    "baseline": "h0u1500",
+    "seed": 22040913,
+    "pairs": 4096,
+    "reps": 16
+  },
+  "repeat2": {
+    "models": {
+      "m1": [
+        "runs/tmp/cuda-dD9GNZ/state.bin",
+        1000
+      ],
+      "m10": [
+        "runs/tmp/cuda-esGzvN/state.bin",
+        10000
+      ],
+      "c1": [
+        "runs/tmp/cuda-SlKdlW/state.bin.update1000",
+        1000
+      ],
+      "c65": [
+        "runs/tmp/dual10000-TgA1rU/card/state.bin.update6500",
+        6500
+      ],
+      "h0u500": [
+        "runs/tmp/cuda-0sJr1D/state.bin.update500",
+        500
+      ],
+      "h0u1000": [
+        "runs/tmp/cuda-0sJr1D/state.bin.update1000",
+        1000
+      ],
+      "h0u1500": [
+        "runs/tmp/cuda-0sJr1D/state.bin",
+        1500
+      ],
+      "h1u500": [
+        "runs/tmp/cuda-afmjJQ/state.bin.update500",
+        500
+      ],
+      "h1u1000": [
+        "runs/tmp/cuda-afmjJQ/state.bin.update1000",
+        1000
+      ],
+      "h1u1500": [
+        "runs/tmp/cuda-afmjJQ/state.bin",
+        1500
+      ],
+      "h3u500": [
+        "runs/tmp/cuda-LymFIp/state.bin.update500",
+        500
+      ],
+      "h3u1000": [
+        "runs/tmp/cuda-LymFIp/state.bin.update1000",
+        1000
+      ],
+      "h3u1500": [
+        "runs/tmp/cuda-LymFIp/state.bin",
+        1500
+      ],
+      "h4u500": [
+        "runs/tmp/cuda-0TRCfx/state.bin.update500",
+        500
+      ],
+      "h4u1000": [
+        "runs/tmp/cuda-0TRCfx/state.bin.update1000",
+        1000
+      ],
+      "h4u1500": [
+        "runs/tmp/cuda-0TRCfx/state.bin",
+        1500
+      ]
+    },
+    "jobs": [],
+    "seed": 85133001,
+    "pairs": 4096,
+    "reps": 8
+  },
+  "stress2": {
+    "models": {
+      "m1": [
+        "runs/tmp/cuda-dD9GNZ/state.bin",
+        1000
+      ],
+      "m10": [
+        "runs/tmp/cuda-esGzvN/state.bin",
+        10000
+      ],
+      "c1": [
+        "runs/tmp/cuda-SlKdlW/state.bin.update1000",
+        1000
+      ],
+      "c65": [
+        "runs/tmp/dual10000-TgA1rU/card/state.bin.update6500",
+        6500
+      ],
+      "h0u500": [
+        "runs/tmp/cuda-0sJr1D/state.bin.update500",
+        500
+      ],
+      "h0u1000": [
+        "runs/tmp/cuda-0sJr1D/state.bin.update1000",
+        1000
+      ],
+      "h0u1500": [
+        "runs/tmp/cuda-0sJr1D/state.bin",
+        1500
+      ],
+      "h1u500": [
+        "runs/tmp/cuda-afmjJQ/state.bin.update500",
+        500
+      ],
+      "h1u1000": [
+        "runs/tmp/cuda-afmjJQ/state.bin.update1000",
+        1000
+      ],
+      "h1u1500": [
+        "runs/tmp/cuda-afmjJQ/state.bin",
+        1500
+      ],
+      "h3u500": [
+        "runs/tmp/cuda-LymFIp/state.bin.update500",
+        500
+      ],
+      "h3u1000": [
+        "runs/tmp/cuda-LymFIp/state.bin.update1000",
+        1000
+      ],
+      "h3u1500": [
+        "runs/tmp/cuda-LymFIp/state.bin",
+        1500
+      ],
+      "h4u500": [
+        "runs/tmp/cuda-0TRCfx/state.bin.update500",
+        500
+      ],
+      "h4u1000": [
+        "runs/tmp/cuda-0TRCfx/state.bin.update1000",
+        1000
+      ],
+      "h4u1500": [
+        "runs/tmp/cuda-0TRCfx/state.bin",
+        1500
+      ]
+    },
+    "sources": [
+      [
+        "m10",
+        "m10"
+      ],
+      [
+        "c65",
+        "c65"
+      ],
+      [
+        "m10",
+        "v4"
+      ],
+      [
+        "c65",
+        "v4"
+      ]
+    ],
+    "baseline": "h0u1500",
+    "seed": 22040913,
+    "pairs": 4096,
+    "reps": 16
+  },
+  "caps2": {
+    "models": {
+      "h0u1500": [
+        "runs/tmp/cuda-0sJr1D/state.bin",
+        1500
+      ],
+      "h1u1500": [
+        "runs/tmp/cuda-afmjJQ/state.bin",
+        1500
+      ],
+      "h3u1500": [
+        "runs/tmp/cuda-LymFIp/state.bin",
+        1500
+      ],
+      "h4u1500": [
+        "runs/tmp/cuda-0TRCfx/state.bin",
+        1500
+      ],
+      "c65": [
+        "runs/tmp/dual10000-TgA1rU/card/state.bin.update6500",
+        6500
+      ]
+    },
+    "games": [
+      [
+        "h0u1500",
+        "v4"
+      ],
+      [
+        "h0u1500",
+        "c65"
+      ],
+      [
+        "h1u1500",
+        "v4"
+      ],
+      [
+        "h1u1500",
+        "c65"
+      ],
+      [
+        "h3u1500",
+        "v4"
+      ],
+      [
+        "h3u1500",
+        "c65"
+      ],
+      [
+        "h4u1500",
+        "v4"
+      ],
+      [
+        "h4u1500",
+        "c65"
+      ]
+    ],
+    "cases": [
+      [
+        5,
+        0
+      ],
+      [
+        0,
+        44
+      ],
+      [
+        1,
+        44
+      ],
+      [
+        2,
+        44
+      ],
+      [
+        3,
+        44
+      ],
+      [
+        4,
+        44
+      ],
+      [
+        0,
+        8
+      ],
+      [
+        1,
+        8
+      ],
+      [
+        2,
+        8
+      ],
+      [
+        3,
+        8
+      ],
+      [
+        4,
+        8
+      ]
+    ],
+    "seed": 61180411,
+    "pairs": 4096,
+    "reps": 6
+  },
+  "race2": {
+    "models": {
+      "h0u1500": [
+        "runs/tmp/cuda-0sJr1D/state.bin",
+        1500
+      ],
+      "h1u1500": [
+        "runs/tmp/cuda-afmjJQ/state.bin",
+        1500
+      ],
+      "h3u1500": [
+        "runs/tmp/cuda-LymFIp/state.bin",
+        1500
+      ],
+      "h4u1500": [
+        "runs/tmp/cuda-0TRCfx/state.bin",
+        1500
+      ],
+      "c65": [
+        "runs/tmp/dual10000-TgA1rU/card/state.bin.update6500",
+        6500
+      ]
+    },
+    "games": [
+      [
+        "h0u1500",
+        "v4"
+      ],
+      [
+        "h0u1500",
+        "c65"
+      ],
+      [
+        "h1u1500",
+        "v4"
+      ],
+      [
+        "h1u1500",
+        "c65"
+      ],
+      [
+        "h3u1500",
+        "v4"
+      ],
+      [
+        "h3u1500",
+        "c65"
+      ],
+      [
+        "h4u1500",
+        "v4"
+      ],
+      [
+        "h4u1500",
+        "c65"
+      ]
+    ],
+    "seed": 124016167,
+    "pairs": 4096,
+    "reps": 6,
+    "race": true
+  },
+  "games3": {
+    "models": {
+      "m1": [
+        "runs/tmp/cuda-dD9GNZ/state.bin",
+        1000
+      ],
+      "m10": [
+        "runs/tmp/cuda-esGzvN/state.bin",
+        10000
+      ],
+      "c1": [
+        "runs/tmp/cuda-SlKdlW/state.bin.update1000",
+        1000
+      ],
+      "c65": [
+        "runs/tmp/dual10000-TgA1rU/card/state.bin.update6500",
+        6500
+      ],
+      "h0u500": [
+        "runs/tmp/cuda-dM8nE3/state.bin.update500",
+        500
+      ],
+      "h0u1000": [
+        "runs/tmp/cuda-dM8nE3/state.bin.update1000",
+        1000
+      ],
+      "h0u1500": [
+        "runs/tmp/cuda-dM8nE3/state.bin",
+        1500
+      ],
+      "h1u500": [
+        "runs/tmp/cuda-tpKA5j/state.bin.update500",
+        500
+      ],
+      "h1u1000": [
+        "runs/tmp/cuda-tpKA5j/state.bin.update1000",
+        1000
+      ],
+      "h1u1500": [
+        "runs/tmp/cuda-tpKA5j/state.bin",
+        1500
+      ],
+      "h3u500": [
+        "runs/tmp/cuda-nJgaKv/state.bin.update500",
+        500
+      ],
+      "h3u1000": [
+        "runs/tmp/cuda-nJgaKv/state.bin.update1000",
+        1000
+      ],
+      "h3u1500": [
+        "runs/tmp/cuda-nJgaKv/state.bin",
+        1500
+      ],
+      "h4u500": [
+        "runs/tmp/cuda-GVZEkw/state.bin.update500",
+        500
+      ],
+      "h4u1000": [
+        "runs/tmp/cuda-GVZEkw/state.bin.update1000",
+        1000
+      ],
+      "h4u1500": [
+        "runs/tmp/cuda-GVZEkw/state.bin",
+        1500
+      ]
+    },
+    "jobs": [
+      [
+        "h0u500",
+        "v4",
+        false
+      ],
+      [
+        "h0u500",
+        "h0u500",
+        false
+      ],
+      [
+        "h0u1000",
+        "v4",
+        false
+      ],
+      [
+        "h0u1000",
+        "h0u1000",
+        false
+      ],
+      [
+        "h0u1500",
+        "v4",
+        false
+      ],
+      [
+        "h0u1500",
+        "h0u1500",
+        false
+      ],
+      [
+        "h0u1500",
+        "m10",
+        false
+      ],
+      [
+        "h0u1500",
+        "c65",
+        false
+      ],
+      [
+        "h1u500",
+        "v4",
+        false
+      ],
+      [
+        "h1u500",
+        "h1u500",
+        false
+      ],
+      [
+        "h1u500",
+        "h0u500",
+        false
+      ],
+      [
+        "h1u1000",
+        "v4",
+        false
+      ],
+      [
+        "h1u1000",
+        "h1u1000",
+        false
+      ],
+      [
+        "h1u1000",
+        "h0u1000",
+        false
+      ],
+      [
+        "h1u1500",
+        "v4",
+        false
+      ],
+      [
+        "h1u1500",
+        "h1u1500",
+        false
+      ],
+      [
+        "h1u1500",
+        "h0u1500",
+        false
+      ],
+      [
+        "h1u1500",
+        "m10",
+        false
+      ],
+      [
+        "h1u1500",
+        "c65",
+        false
+      ],
+      [
+        "h3u500",
+        "v4",
+        false
+      ],
+      [
+        "h3u500",
+        "h3u500",
+        false
+      ],
+      [
+        "h3u500",
+        "h0u500",
+        false
+      ],
+      [
+        "h3u1000",
+        "v4",
+        false
+      ],
+      [
+        "h3u1000",
+        "h3u1000",
+        false
+      ],
+      [
+        "h3u1000",
+        "h0u1000",
+        false
+      ],
+      [
+        "h3u1500",
+        "v4",
+        false
+      ],
+      [
+        "h3u1500",
+        "h3u1500",
+        false
+      ],
+      [
+        "h3u1500",
+        "h0u1500",
+        false
+      ],
+      [
+        "h3u1500",
+        "m10",
+        false
+      ],
+      [
+        "h3u1500",
+        "c65",
+        false
+      ],
+      [
+        "h4u500",
+        "v4",
+        false
+      ],
+      [
+        "h4u500",
+        "h4u500",
+        false
+      ],
+      [
+        "h4u500",
+        "h0u500",
+        false
+      ],
+      [
+        "h4u1000",
+        "v4",
+        false
+      ],
+      [
+        "h4u1000",
+        "h4u1000",
+        false
+      ],
+      [
+        "h4u1000",
+        "h0u1000",
+        false
+      ],
+      [
+        "h4u1500",
+        "v4",
+        false
+      ],
+      [
+        "h4u1500",
+        "h4u1500",
+        false
+      ],
+      [
+        "h4u1500",
+        "h0u1500",
+        false
+      ],
+      [
+        "h4u1500",
+        "m10",
+        false
+      ],
+      [
+        "h4u1500",
+        "c65",
+        false
+      ]
+    ],
+    "seed": 85133001,
+    "pairs": 4096,
+    "reps": 8
+  },
+  "views3": {
+    "models": {
+      "m1": [
+        "runs/tmp/cuda-dD9GNZ/state.bin",
+        1000
+      ],
+      "m10": [
+        "runs/tmp/cuda-esGzvN/state.bin",
+        10000
+      ],
+      "c1": [
+        "runs/tmp/cuda-SlKdlW/state.bin.update1000",
+        1000
+      ],
+      "c65": [
+        "runs/tmp/dual10000-TgA1rU/card/state.bin.update6500",
+        6500
+      ],
+      "h0u500": [
+        "runs/tmp/cuda-dM8nE3/state.bin.update500",
+        500
+      ],
+      "h0u1000": [
+        "runs/tmp/cuda-dM8nE3/state.bin.update1000",
+        1000
+      ],
+      "h0u1500": [
+        "runs/tmp/cuda-dM8nE3/state.bin",
+        1500
+      ],
+      "h1u500": [
+        "runs/tmp/cuda-tpKA5j/state.bin.update500",
+        500
+      ],
+      "h1u1000": [
+        "runs/tmp/cuda-tpKA5j/state.bin.update1000",
+        1000
+      ],
+      "h1u1500": [
+        "runs/tmp/cuda-tpKA5j/state.bin",
+        1500
+      ],
+      "h3u500": [
+        "runs/tmp/cuda-nJgaKv/state.bin.update500",
+        500
+      ],
+      "h3u1000": [
+        "runs/tmp/cuda-nJgaKv/state.bin.update1000",
+        1000
+      ],
+      "h3u1500": [
+        "runs/tmp/cuda-nJgaKv/state.bin",
+        1500
+      ],
+      "h4u500": [
+        "runs/tmp/cuda-GVZEkw/state.bin.update500",
+        500
+      ],
+      "h4u1000": [
+        "runs/tmp/cuda-GVZEkw/state.bin.update1000",
+        1000
+      ],
+      "h4u1500": [
+        "runs/tmp/cuda-GVZEkw/state.bin",
+        1500
+      ]
+    },
+    "sources": [
+      [
+        "m10",
+        "m10"
+      ],
+      [
+        "c65",
+        "c65"
+      ],
+      [
+        "m10",
+        "v4"
+      ],
+      [
+        "c65",
+        "v4"
+      ]
+    ],
+    "baseline": "h0u1500",
+    "seed": 22040913,
+    "pairs": 4096,
+    "reps": 16
+  },
+  "repeat3": {
+    "models": {
+      "m1": [
+        "runs/tmp/cuda-dD9GNZ/state.bin",
+        1000
+      ],
+      "m10": [
+        "runs/tmp/cuda-esGzvN/state.bin",
+        10000
+      ],
+      "c1": [
+        "runs/tmp/cuda-SlKdlW/state.bin.update1000",
+        1000
+      ],
+      "c65": [
+        "runs/tmp/dual10000-TgA1rU/card/state.bin.update6500",
+        6500
+      ],
+      "h0u500": [
+        "runs/tmp/cuda-dM8nE3/state.bin.update500",
+        500
+      ],
+      "h0u1000": [
+        "runs/tmp/cuda-dM8nE3/state.bin.update1000",
+        1000
+      ],
+      "h0u1500": [
+        "runs/tmp/cuda-dM8nE3/state.bin",
+        1500
+      ],
+      "h1u500": [
+        "runs/tmp/cuda-tpKA5j/state.bin.update500",
+        500
+      ],
+      "h1u1000": [
+        "runs/tmp/cuda-tpKA5j/state.bin.update1000",
+        1000
+      ],
+      "h1u1500": [
+        "runs/tmp/cuda-tpKA5j/state.bin",
+        1500
+      ],
+      "h3u500": [
+        "runs/tmp/cuda-nJgaKv/state.bin.update500",
+        500
+      ],
+      "h3u1000": [
+        "runs/tmp/cuda-nJgaKv/state.bin.update1000",
+        1000
+      ],
+      "h3u1500": [
+        "runs/tmp/cuda-nJgaKv/state.bin",
+        1500
+      ],
+      "h4u500": [
+        "runs/tmp/cuda-GVZEkw/state.bin.update500",
+        500
+      ],
+      "h4u1000": [
+        "runs/tmp/cuda-GVZEkw/state.bin.update1000",
+        1000
+      ],
+      "h4u1500": [
+        "runs/tmp/cuda-GVZEkw/state.bin",
+        1500
+      ]
+    },
+    "jobs": [],
+    "seed": 85133001,
+    "pairs": 4096,
+    "reps": 8
+  },
+  "stress3": {
+    "models": {
+      "m1": [
+        "runs/tmp/cuda-dD9GNZ/state.bin",
+        1000
+      ],
+      "m10": [
+        "runs/tmp/cuda-esGzvN/state.bin",
+        10000
+      ],
+      "c1": [
+        "runs/tmp/cuda-SlKdlW/state.bin.update1000",
+        1000
+      ],
+      "c65": [
+        "runs/tmp/dual10000-TgA1rU/card/state.bin.update6500",
+        6500
+      ],
+      "h0u500": [
+        "runs/tmp/cuda-dM8nE3/state.bin.update500",
+        500
+      ],
+      "h0u1000": [
+        "runs/tmp/cuda-dM8nE3/state.bin.update1000",
+        1000
+      ],
+      "h0u1500": [
+        "runs/tmp/cuda-dM8nE3/state.bin",
+        1500
+      ],
+      "h1u500": [
+        "runs/tmp/cuda-tpKA5j/state.bin.update500",
+        500
+      ],
+      "h1u1000": [
+        "runs/tmp/cuda-tpKA5j/state.bin.update1000",
+        1000
+      ],
+      "h1u1500": [
+        "runs/tmp/cuda-tpKA5j/state.bin",
+        1500
+      ],
+      "h3u500": [
+        "runs/tmp/cuda-nJgaKv/state.bin.update500",
+        500
+      ],
+      "h3u1000": [
+        "runs/tmp/cuda-nJgaKv/state.bin.update1000",
+        1000
+      ],
+      "h3u1500": [
+        "runs/tmp/cuda-nJgaKv/state.bin",
+        1500
+      ],
+      "h4u500": [
+        "runs/tmp/cuda-GVZEkw/state.bin.update500",
+        500
+      ],
+      "h4u1000": [
+        "runs/tmp/cuda-GVZEkw/state.bin.update1000",
+        1000
+      ],
+      "h4u1500": [
+        "runs/tmp/cuda-GVZEkw/state.bin",
+        1500
+      ]
+    },
+    "sources": [
+      [
+        "m10",
+        "m10"
+      ],
+      [
+        "c65",
+        "c65"
+      ],
+      [
+        "m10",
+        "v4"
+      ],
+      [
+        "c65",
+        "v4"
+      ]
+    ],
+    "baseline": "h0u1500",
+    "seed": 22040913,
+    "pairs": 4096,
+    "reps": 16
+  },
+  "caps3": {
+    "models": {
+      "h0u1500": [
+        "runs/tmp/cuda-dM8nE3/state.bin",
+        1500
+      ],
+      "h1u1500": [
+        "runs/tmp/cuda-tpKA5j/state.bin",
+        1500
+      ],
+      "h3u1500": [
+        "runs/tmp/cuda-nJgaKv/state.bin",
+        1500
+      ],
+      "h4u1500": [
+        "runs/tmp/cuda-GVZEkw/state.bin",
+        1500
+      ],
+      "c65": [
+        "runs/tmp/dual10000-TgA1rU/card/state.bin.update6500",
+        6500
+      ]
+    },
+    "games": [
+      [
+        "h0u1500",
+        "v4"
+      ],
+      [
+        "h0u1500",
+        "c65"
+      ],
+      [
+        "h1u1500",
+        "v4"
+      ],
+      [
+        "h1u1500",
+        "c65"
+      ],
+      [
+        "h3u1500",
+        "v4"
+      ],
+      [
+        "h3u1500",
+        "c65"
+      ],
+      [
+        "h4u1500",
+        "v4"
+      ],
+      [
+        "h4u1500",
+        "c65"
+      ]
+    ],
+    "cases": [
+      [
+        5,
+        0
+      ],
+      [
+        0,
+        44
+      ],
+      [
+        1,
+        44
+      ],
+      [
+        2,
+        44
+      ],
+      [
+        3,
+        44
+      ],
+      [
+        4,
+        44
+      ],
+      [
+        0,
+        8
+      ],
+      [
+        1,
+        8
+      ],
+      [
+        2,
+        8
+      ],
+      [
+        3,
+        8
+      ],
+      [
+        4,
+        8
+      ]
+    ],
+    "seed": 61180411,
+    "pairs": 4096,
+    "reps": 6
+  },
+  "race3": {
+    "models": {
+      "h0u1500": [
+        "runs/tmp/cuda-dM8nE3/state.bin",
+        1500
+      ],
+      "h1u1500": [
+        "runs/tmp/cuda-tpKA5j/state.bin",
+        1500
+      ],
+      "h3u1500": [
+        "runs/tmp/cuda-nJgaKv/state.bin",
+        1500
+      ],
+      "h4u1500": [
+        "runs/tmp/cuda-GVZEkw/state.bin",
+        1500
+      ],
+      "c65": [
+        "runs/tmp/dual10000-TgA1rU/card/state.bin.update6500",
+        6500
+      ]
+    },
+    "games": [
+      [
+        "h0u1500",
+        "v4"
+      ],
+      [
+        "h0u1500",
+        "c65"
+      ],
+      [
+        "h1u1500",
+        "v4"
+      ],
+      [
+        "h1u1500",
+        "c65"
+      ],
+      [
+        "h3u1500",
+        "v4"
+      ],
+      [
+        "h3u1500",
+        "c65"
+      ],
+      [
+        "h4u1500",
+        "v4"
+      ],
+      [
+        "h4u1500",
+        "c65"
+      ]
+    ],
+    "seed": 124016167,
+    "pairs": 4096,
+    "reps": 6,
+    "race": true
+  }
+}

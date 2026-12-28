@@ -4,7 +4,15 @@ import jax
 import jax.numpy as jnp
 import numpy as np
 
-from lost_cities_jax.card_head import CardActor, card_delta
+from lost_cities_jax import bidi
+from lost_cities_jax.card_head import (
+    CardActor,
+    CardIdActor,
+    CardInputActor,
+    card_delta,
+    card_features,
+    slot_logits,
+)
 from lost_cities_jax.engine import current_hand_sorted, expedition_scores
 from lost_cities_jax.expert import (
     expert_action,
@@ -90,14 +98,31 @@ def actor_weights(params):
     return CardActor(base, layers["card_head"]) if "card_head" in layers else base
 
 
-def policy_logits(net, x, mask):
+def policy_logits(net, x, mask, *, state=None, who=None):
+    if isinstance(net, (bidi.BidiActor, bidi.MinimalActor)):
+        if state is None or who is None:
+            raise ValueError("Minimal actors need match state and viewer for prior-round scores")
+        x = bidi.minimal_features(x, state.carry, who)
+        if isinstance(net, bidi.BidiActor):
+            return mask_logits(bidi.logits(net.weights, x, shape=net.shape), mask)
+        net = net.base
     delta = 0.0
+    card_obs = None
+    if isinstance(net, CardIdActor):
+        card_obs = x
+        net = net.base
+    if isinstance(net, CardInputActor):
+        x = jnp.concatenate([x, card_features(x).reshape(*x.shape[:-1], 128)], axis=-1)
+        net = net.base
     if isinstance(net, CardActor):
         delta = card_delta(net.head, x)
         net = net.base
     for k, b in net[:-1]:
         x = jax.nn.relu(x @ k + b)
-    return mask_logits(x @ net[-1][0] + net[-1][1] + delta, mask)
+    logits = x @ net[-1][0] + net[-1][1] + delta
+    if card_obs is not None:
+        logits = slot_logits(card_obs, logits)
+    return mask_logits(logits, mask)
 
 
 def paired_bank(seed, n):
@@ -147,7 +172,9 @@ def evaluate(net, initial, seats, bot, key, threshold=None, *, temperature=1.0, 
         policy_mask = mask
         if opening_limit is not None:
             policy_mask = jax.vmap(restrict_openings, (0, 0, None))(env.round, mask, opening_limit)
-        logits = policy_logits(net, jax.vmap(match_observation)(env, who), policy_mask)
+        logits = policy_logits(
+            net, jax.vmap(match_observation)(env, who), policy_mask, state=env, who=who
+        )
         # Zero is the deterministic control for temperature experiments only.
         choice = jax.lax.cond(
             temperature == 0,

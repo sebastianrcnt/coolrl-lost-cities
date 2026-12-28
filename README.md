@@ -1,28 +1,14 @@
-# Does Self-Play Alone Produce Robust Policies?
+# Lost Cities 자가대국 연구
 
-이전 프로젝트 전체는 [Borealis 이전 버전](legacy/pre-borealis/README.md)에 보존했다. 현재 학습과 테스트는 저장소 루트에서 실행한다.
+[실험용 C++/CUDA 백엔드](cuda/README.md)는 RTX 3090에서 게임 시뮬레이션과 PPO 갱신을 실행한다.
 
-**자기 자신과만 연습한 AI는 약점을 노리는 상대에게도 강할까?**
+[기본 MLP PPO](configs/borealis.yaml)는 Card Head 없이 Dense 연산에 BF16을 쓰고 가중치와 Adam 상태를 FP32로 유지한다. Docker에서 측정한 [100회 학습 시간](docs/results/2026-12-27-ppo100.md)을 기록했다.
 
-로스트 시티에서는 상대의 손패가 보이지 않는다. 매 턴 가능한 미래를 얼마나 멀리 계산해야 할까?
-아예 실전에서는 앞을 내다보는 계산을 빼고, 작은 신경망이 자가대국만으로 전략을 익히게 해 봤다. 사람의 경기 기록은 쓰지 않았다.
+## Docker 전환 전 기록
 
-## 승률만 봤다면 놓쳤을 것
+- [연구 개요](archive/2026-12-27-pre-docker/README.md)와 [실험 목록](archive/2026-12-27-pre-docker/docs/notes.md)
+- [관측 오류 수정과 PPO 비교](archive/2026-12-27-pre-docker/docs/results/2026-12-18-openstudy-methods.md)
+- [R-NaD 계획](archive/2026-12-27-pre-docker/docs/plans/03-rnad.md)과 [완료한 한 시드의 결과](archive/2026-12-27-pre-docker/docs/results/2026-12-27-rnad.md)
+- [이전 실행 가이드](archive/2026-12-27-pre-docker/docs/run.md)와 [Borealis 이전 프로젝트](legacy/pre-borealis/README.md)
 
-학습량을 두 배로 늘린 AI는 이전 버전과 맞붙어 **56.9%** 이겼다. 상대를 바꿔도 더 강해졌을까?
-
-카드를 버리기만 하는 상대에게는 두 버전 모두 99% 넘게 이겼다. 그런데 더 오래 학습한 AI가 경기당 **16점 덜 얻었다.**
-다른 두 상대에게는 오히려 점수 차이를 더 벌렸다. 누구와 대전하느냐에 따라 추가 학습의 효과가 달라졌다.
-
-## 원정은 몇 개나 열어야 할까?
-
-기본 모델은 거의 매번 다섯 색을 다 열었다. 손에 든 카드와 같은 색 원정을 연결해 주면 스스로 시작할 색을 고르게 될까?
-[원정 수와 승률](docs/results/2026-12-18-openstudy.md)에서 같은 학습량의 모델을 비교했다.
-[관측 오류를 고친 과정](docs/results/2026-12-18-openstudy-methods.md)도 함께 기록했다. 위의 기존 실험은 수정 전 결과다.
-
-## 약점을 노리는 상대
-
-세 상대는 모두 미리 정한 규칙대로만 움직였다. 이번에는 AI의 약점을 스스로 찾아낼 수 있는 상대를 만든다.
-한 버전과만 연습시킨 뒤 두 버전 모두와 대전시킨다. 연습한 버전만 이긴다면 그 버전 특유의 약점을 찾았을 가능성이 있다.
-
-[현재 대전 결과](docs/results/2026-12-17-attackers.md) · [실험 기록과 실행 방법](docs/notes.md)
+이전 문서와 로그에 기록된 `runs/<경로>`는 현재 로컬의 `runs/archive/2026-12-27-pre-docker/<경로>`에 있다. 로그와 체크포인트는 Git에 포함하지 않는다. 이전 실행 명령은 당시 환경의 기록이며 새 실험은 [실행 가이드](docs/run.md)를 따른다.

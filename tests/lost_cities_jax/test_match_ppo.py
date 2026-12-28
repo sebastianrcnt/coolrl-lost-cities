@@ -3,6 +3,7 @@
 import jax
 import jax.numpy as jnp
 import numpy as np
+import optax
 import pytest
 
 from lost_cities_jax.match import match_reset, match_reset_from, match_score, match_step
@@ -16,6 +17,7 @@ from lost_cities_jax.match_ppo import (
     create_match_train_state,
     make_match_rollout_fn,
     make_match_train_iteration,
+    match_ppo_update,
     match_reward,
 )
 from lost_cities_jax.ppo import JaxPPOConfig
@@ -173,6 +175,43 @@ def test_exactly_one_seat_acts_per_ply_but_both_are_trained():
     assert np.asarray(transitions.active).sum() == 2 * live.sum()
     assert transitions.value.shape == (cfg.ppo.rollout_steps, 2 * batch)
     assert last_value.shape == (2 * batch,)
+
+
+def test_paired_update_matches_masked_full_batch_loss_and_gradient():
+    cfg = _cfg(rollout_steps=5, batch_games=4)
+    cfg.ppo.minibatches = 1
+    init, reset, rollout, update = jax.random.split(jax.random.PRNGKey(42), 4)
+    state = create_match_train_state(cfg, init)
+    # Unit SGD makes the parameter delta equal to the negative gradient.
+    tx = optax.sgd(1.0)
+    state = state.replace(tx=tx, opt_state=tx.init(state.params))
+    env = jax.vmap(match_reset)(jax.random.split(reset, cfg.ppo.batch_games))
+    _, tr, _, _ = make_match_rollout_fn(cfg)(state, env, rollout)
+    adv = jnp.linspace(-1, 1, tr.value.size).reshape(tr.value.shape)
+    args = (state, tr, adv, tr.value + adv, update, cfg)
+    reference, metrics = match_ppo_update(*args)
+    paired, paired_metrics = match_ppo_update(*args, paired_seats=True)
+    for key in metrics:
+        np.testing.assert_allclose(paired_metrics[key], metrics[key], atol=1e-6)
+    for actual, expected in zip(jax.tree.leaves(paired.params), jax.tree.leaves(reference.params)):
+        np.testing.assert_allclose(actual, expected, atol=1e-6)
+
+
+def test_bf16_dense_layers_keep_master_weights_and_ppo_outputs_in_fp32():
+    cfg = _cfg()
+    cfg.network.bf16 = True
+    state = create_match_train_state(cfg, jax.random.PRNGKey(11))
+    obs = jnp.ones((4, MATCH_OBS_DIM))
+    critic = jnp.ones((4, MATCH_CRITIC_OBS_DIM))
+    logits, values = state.apply_fn(state.params, obs, critic)
+    assert logits.dtype == values.dtype == jnp.float32
+    for x in jax.tree.leaves((state.params, state.opt_state)):
+        if jnp.issubdtype(x.dtype, jnp.floating):
+            assert x.dtype == jnp.float32
+    graph = jax.make_jaxpr(state.apply_fn)(state.params, obs, critic)
+    dots = [eq for eq in graph.jaxpr.eqns if eq.primitive.name == "dot_general"]
+    assert len(dots) == 2 * (cfg.network.num_layers + 1)
+    assert all(x.aval.dtype == jnp.bfloat16 for dot in dots for x in dot.invars)
 
 
 def test_self_play_is_balanced_and_a_train_step_stays_finite():

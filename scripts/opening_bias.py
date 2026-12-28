@@ -25,7 +25,7 @@ def main():
     bank = op.paired_bank(args.seed, args.deals)
     key = jax.random.PRNGKey(args.seed + 1)
     out = ROOT / "bias"
-    out.mkdir(exist_ok=True)
+    out.mkdir(parents=True, exist_ok=True)
     for opp in args.opponents:
         if opp == args.arm:
             other, other_cap = net, cap

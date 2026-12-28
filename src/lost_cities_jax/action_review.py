@@ -25,6 +25,19 @@ class Review(NamedTuple):
     newly_blocked: jax.Array
 
 
+def play_deltas(state: State, hand: jax.Array) -> tuple[jax.Array, jax.Array]:
+    """Classic marginal score of a legal play in each slot, and opening flags."""
+    colors, slots = divmod(hand, CARDS_PER_COLOR)
+    player = state.to_move
+    lengths = state.col_len[player, colors].astype(jnp.int32)
+    wagers = state.col_hs[player, colors].astype(jnp.int32)
+    # A legal additional wager can only follow other wagers.
+    opening = lengths == 0
+    number = (slots - 1) * (1 + wagers) + 20 * (lengths == 7) - 20 * opening
+    wager = jnp.where(opening, -40, -20)
+    return jnp.where(slots < 3, wager, number), opening
+
+
 def review_action(state: State, action: jax.Array) -> Review:
     """Only improve round points conditional on taking the last deck card.
 
@@ -35,15 +48,9 @@ def review_action(state: State, action: jax.Array) -> Review:
     mask = legal_action_mask(state)
     legal = (action >= 0) & (action < N_ACTIONS) & mask[action]
     hand = current_hand_sorted(state)
-    colors, slots = divmod(hand, CARDS_PER_COLOR)
-    ranks = jnp.maximum(slots - 1, 0)
     player = state.to_move
-    lengths = state.col_len[player, colors].astype(jnp.int32)
-    wagers = state.col_hs[player, colors].astype(jnp.int32)
-    # An additional legal wager precedes all numbers and costs another 20.
-    opening = jnp.where(slots < 3, -40, ranks - 20)
-    gain = jnp.where(lengths == 0, opening, jnp.where(slots < 3, -20, ranks * (1 + wagers)))
-    gain += 20 * (lengths == 7)
+    colors, slots = divmod(hand, CARDS_PER_COLOR)
+    gain, _ = play_deltas(state, hand)
     gains = jnp.stack([gain, jnp.zeros_like(gain)], axis=1).reshape(-1)
     gains = jnp.where(mask[::N_DRAW_SOURCES], gains, jnp.iinfo(jnp.int32).min)
     best = jnp.argmax(gains)
@@ -63,6 +70,6 @@ def review_action(state: State, action: jax.Array) -> Review:
         & (placement == PLAY)
         & (colors[i] == color)
         & (slots[i] >= 3)
-        & (ranks[i] >= slot - 1)
+        & (slots[i] >= slot)
     )
     return Review(corrected, final, loss, pile, blocked)

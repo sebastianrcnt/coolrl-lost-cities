@@ -12,7 +12,7 @@ from plot_behavior import axis, figure, gray, ink, read, rust, save, teal
 
 
 def main():
-    root = Path("runs/rewards-v1")
+    root = Path("runs/archive/2026-12-27-pre-docker/rewards-v1")
     baseline = [r for r in read(root / "reference.jsonl") if r["seed"] == 20270118]
     steps = list(range(250, 3001, 250))
     assert [r["update"] for r in baseline] == steps

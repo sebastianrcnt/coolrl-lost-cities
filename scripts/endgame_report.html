@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>로스트 시티 · 마지막 원정을 열 때</title>
+<style>
+:root{--ink:#162d33;--green:#007661;--red:#b64425;--hair:#d7ded7;--bg:#f3f4ee;--light:#617471;color:var(--ink);background:var(--bg);font:16px/1.6 system-ui,sans-serif;font-variant-numeric:tabular-nums;word-break:keep-all}
+*{box-sizing:border-box}
+body{max-width:1080px;margin:auto;padding:36px 28px 64px}
+header{padding:6px 0 24px;border-top:3px solid var(--ink)}
+nav,.controls,.line,.legend{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+nav{font-size:.78rem;letter-spacing:.09em;font-weight:bold;justify-content:space-between;padding-top:8px}
+h1{font-size:clamp(2rem,5vw,3.4rem);line-height:1.21;letter-spacing:-.06em;margin:34px 0 16px}
+h2{letter-spacing:-.04em;line-height:1.3;font-size:1.42rem;margin:0 0 10px}
+p{margin:10px 0;max-width:810px}
+small,.note,footer{font-size:.86rem;color:var(--light)}
+section{border:1px solid var(--hair);padding:26px 30px;background:#fff;border-radius:15px;margin-bottom:18px}
+.tag{color:var(--green);font:bold .82rem monospace;letter-spacing:.08em;margin-bottom:12px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:18px 0}
+.example{background:#edf4ef;border-radius:10px;padding:17px}
+.example b{font-size:1.6rem;color:var(--green)}
+.card{display:inline-grid;place-items:center;background:#fff;color:var(--green);font:bold 1.35rem Georgia;width:38px;height:53px;border:1px solid #bbcfc4;margin:5px 0;border-radius:5px}
+.card.out{background:none;border:1px dashed #a6bbb9;color:#819695;text-decoration:line-through}
+.controls{margin:18px 0 14px}
+button,select{border:1px solid var(--hair);border-radius:8px;font:inherit;font-size:.9rem;background:#fff;color:var(--ink);padding:8px 13px;cursor:pointer}
+button[aria-pressed=true]{background:var(--ink);color:white;border-color:var(--ink)}
+label{font-size:.88rem}
+.line{display:grid;grid-template-columns:minmax(120px,1fr) 3fr 90px;gap:12px;margin:12px 0;font-size:.92rem}
+.line strong{text-align:right}
+.track{position:relative;height:20px;background:#eef2ee;border-radius:3px}
+.fill{height:100%;position:absolute;border-radius:3px;top:0}
+.table-wrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;min-width:525px;font-size:.9rem}
+td,th{border-bottom:1px solid var(--hair);padding:10px;text-align:right}
+th{background:#f6f8f5}
+td:first-child,th:first-child{text-align:left}
+table.compact{min-width:0}
+.legend{color:var(--light);font-size:.82rem}
+em{font-style:normal;font-weight:700;color:var(--green)}
+.warn{color:var(--red)}
+footer{margin-top:18px}
+@media(max-width:600px){body{padding:14px 10px}section{padding:19px 14px}.grid{grid-template-columns:1fr}.line{grid-template-columns:96px 1fr 69px;gap:6px;font-size:.8rem}button,select{padding:7px 9px}.controls{gap:6px}.compact td,.compact th{font-size:.72rem;padding:6px 3px}nav{font-size:.69rem}}
+</style>
+<header>
+<nav><span>LOST CITIES &nbsp; / &nbsp; 연구 노트</span><span>2026.12.28</span></nav>
+<h1>마지막 원정을 열 때</h1>
+<p>같은 손패로도 남은 한 수가 첫 카드를 바꾼다. Lean에서 보장량을 증명하고, 학습한 정책이 이 차이에 어떻게 반응하는지 측정했다.</p>
+</header>
+<section>
+<div class="tag">01 &nbsp; LEAN</div>
+<h2>7을 건너뛰어야 하는 순간</h2>
+<p>기존 원정은 모두 10으로 끝나고 미개설 색 7·8·9·10을 들고 있다. 상대가 매번 덱을 뽑아도 확보할 수 있는 내 점수의 최대 증가량이다.</p>
+<div class="grid">
+<div class="example">덱 3장 &nbsp; · &nbsp; <b>+7점</b><br>
+<span class="card out">7</span> <span class="card">8</span> <span class="card">9</span> <span class="card">10</span>
+<p>8로 열고 더미를 집는다. 7부터 내면 9와 10을 이어도 6점이다.</p></div>
+<div class="example">덱 4장 &nbsp; · &nbsp; <b>+14점</b><br>
+<span class="card">7</span> <span class="card">8</span> <span class="card">9</span> <span class="card">10</span>
+<p>7로 열고 더미를 집는다. 투자가 있으면 7을 투자로 대체해도 14점이다.</p></div>
+</div>
+<p class="note">내 차례이고 덱 3장에서는 더미 합계 2장과 양쪽 합계 5수 이상, 덱 4장에서는 각각 3장과 7수 이상이 필요하다. 이 결과만으로 전체 경기의 기대 점수 차나 승률이 결정되지는 않는다.</p>
+</section>
+<section>
+<div class="tag">02 &nbsp; POLICY</div>
+<h2>모델은 언제 첫 카드를 바꾸나</h2>
+<p>네 원정을 마친 뒤 위 네 장을 든 합법 국면 4,096세트를 구성했다. 각 세트에서 양쪽 손패, 원정, 더미 맨 위 카드를 유지했다. 표는 <em>보장값 달성에 필요한 첫 수</em>에 할당한 평균 확률이다.</p>
+<div id="switches" class="table-wrap"></div>
+<p class="note">왼쪽부터 개설하지 않기, 개설하지 않기, 8을 내고 더미, 7을 내고 더미 순이다. 필요한 수를 둬도 후속 수가 틀리면 보장값을 잃는다. 이 표본은 자연 대국에서 드문 국면을 의도적으로 모았다.</p>
+<div class="controls"><label for="count">기존 원정 수</label><select id="count"></select></div>
+<div id="fork" class="table-wrap"></div>
+<p class="note">아래 표는 Lean의 두 경로를 각각 색 이름 120가지로 바꾼 결과다. 같은 40수 뒤에 상대의 41번째 수에서 인출처만 다르다. 두 조건 모두 통과한 비율은 최대 확률 행동을 택했을 때다. 색 순열은 독립 표본으로 취급하지 않는다.</p>
+</section>
+<section>
+<div class="tag">03 &nbsp; CUDA PPO</div>
+<h2>가공 특징과 가중치 공유의 효과</h2>
+<p id="sample"></p>
+<div class="controls" id="steps"></div>
+<div class="controls"><label for="seed">학습 시드</label><select id="seed"></select>
+<label for="metric">지표</label><select id="metric"><option value="win">승률 (%)</option><option value="opens">개설 수</option><option value="error_at_end">종료 수 오류율 (%)</option><option value="gap">원정 4개에서 잃는 점수</option></select></div>
+<div id="bars" aria-live="polite"></div>
+<p id="explain" class="note"></p>
+<div class="table-wrap" id="train"></div>
+<p class="note">모든 모델은 동일한 업데이트 수로 비교했다. 가공 특징은 손패 슬롯마다 16개다. 원시 입력 공유 헤드는 카드별 49개 입력을 사용한다. 학습을 반복한 경우 첫 실행만 평균에 포함했다.</p>
+</section>
+<section>
+<div class="tag">04 &nbsp; HOLDOUT</div>
+<h2>다섯 번째 원정을 막으면 이득일까</h2>
+<p>추가 학습 없이 한쪽의 신규 개설 행동만 제한했다. 기준 정책과의 경기당 평균 점수 차 변화이며 양수면 개선이다.</p>
+<div class="controls">
+<label for="model">정책</label><select id="model"></select>
+<label for="enemy">상대</label><select id="enemy"></select>
+</div>
+<div id="window" class="table-wrap" aria-live="polite"></div>
+<p class="note">조건당 196,608경기. ±는 같은 카드 배치로 좌석을 바꾼 두 결과를 평균해 계산한 근사 95% 구간의 반폭이다. 학습 시드 사이의 변동은 포함하지 않는다.</p>
+</section>
+<section>
+<div class="tag">05 &nbsp; PPO 1500</div>
+<h2>원정 상한을 0개부터 5개까지 바꾸면</h2>
+<p>자신의 새 원정만 제한한다. 이미 연 원정은 유지한다. 덱 8장부터 제한하면 그 전에 상한을 넘어선 라운드도 있다.</p>
+<div class="controls">
+<label for="head">구조</label><select id="head"></select>
+<label for="rival">상대</label><select id="rival"></select>
+<label for="start">시작</label><select id="start"><option value="44">처음부터</option><option value="8">덱 8장부터</option></select>
+<label for="trial">학습 시드</label><select id="trial"></select>
+</div>
+<div id="caps" class="table-wrap" aria-live="polite"></div>
+<p class="note">학습 시드와 조건당 49,152경기. 변화량은 상한이 없는 같은 모델과 비교한다. 적자 수는 점수가 음수인 원정의 라운드당 평균이다.</p>
+</section>
+<section>
+<div class="tag">06 &nbsp; INVESTMENT</div>
+<h2>투자 세 장 뒤에 6을 내는가</h2>
+<p>다섯 번째 색의 투자 3장과 6·7·8·9·10을 들고 있다. 다른 네 원정은 10으로 끝났다. 상대가 늘 버리고 덱에서 뽑을 때의 추가 득점이다.</p>
+<div class="controls"><label for="investor">정책</label><select id="investor"></select></div>
+<div class="table-wrap" id="wagers"></div>
+<p class="note">덱 장수별로 4,096국면. 필요 수는 첫 행동부터 최고 득점 가능성을 남기는 조건이다. 평균과 완주는 실제로 정책에서 매 수 추출한 결과다.</p>
+<h3>덱 8장 · 100점까지 남은 경로</h3>
+<div id="route"></div>
+<p id="rescue"></p>
+<p class="note">처음 세 수가 맞은 국면에서만 네 번째를 6과 더미로 교정했다. 위의 비율은 일상적인 대국에서 이 패가 나타나는 빈도를 반영하지 않는다.</p>
+</section>
+<section>
+<div class="tag">07 &nbsp; BREAK-EVEN</div>
+<h2>개설비를 회수할 수 없는 수만 거르면</h2>
+<p>현재 낸 카드보다 큰 숫자 중 상대 원정에 놓이지 않은 카드를 모두 받을 수 있다고 가정한다. 합계가 20점 미만이면 적자가 확정된다. 시간 제한을 적용할 때는 상대가 계속 덱을 뽑는다고 보고, 남은 내 차례만큼 가장 큰 숫자부터 더한다.</p>
+<div class="controls">
+<label for="foe">상대</label><select id="foe"></select>
+<label for="run">학습 시드</label><select id="run"></select>
+</div>
+<div class="table-wrap" id="public"></div>
+<p class="note">PPO 1500 원본 대비 평균 점수 차 변화. 각 조건과 학습 시드에 49,152경기. 실제로는 상대가 더미도 집을 수 있어 시간 제한을 적용하면 회수 가능한 수를 거를 수도 있다.</p>
+<h3>같은 셔플에서의 직접 비교</h3>
+<div id="duel" class="table-wrap"></div>
+<p class="note">위에서 고른 상대와 학습 시드를 사용한다. 조건당 별도 98,304경기. 두 방법의 수치는 각각 원본 정책 대비 점수 차 변화이고, 마지막 열은 시간과 카드 정보를 함께 본 방법의 추가 이득이다.</p>
+</section>
+<footer>3라운드 합산 · 원정당 기본 비용 20점 · 무승부는 승률에서 분모에만 포함 · 모든 데이터는 이 파일에 내장됨</footer>
+<script>
+const D=__DATA__;
+const el=id=>document.getElementById(id);
+const names={m1:'MLP 1000',m10:'MLP 10000',c1:'카드 헤드 1000',c65:'카드 헤드 6500',b10:'종료 보정 학습 10000',v4:'Expert v4'};
+const heads={0:'기본 MLP',1:'가공 · 공유',3:'가공 · 독립',4:'원시 · 공유'};
+const units=['m1','m10','c1','c65','b10'];
+const options=(id,pairs)=>el(id).innerHTML=pairs.map(([v,n])=>'<option value="'+v+'">'+n+'</option>').join('');
+const mean=xs=>xs.reduce((a,b)=>a+b,0)/xs.length;
+const pct=v=>v>0&&v<.0001?'&lt;0.01%':(100*v).toFixed(2)+'%';
+const sign=v=>(v>0?'+':'')+v.toFixed(2);
+function table(id,titles,rows,cls=''){
+ const tr=(row,tag)=>'<tr>'+row.map(v=>'<'+tag+'>'+v+'</'+tag+'>').join('')+'</tr>';
+ el(id).innerHTML='<table class="'+cls+'"><thead>'+tr(titles,'th')+'</thead><tbody>'+rows.map(r=>tr(r,'td')).join('')+'</tbody></table>';
+}
+table('switches',['정책','1장','2장','3장','4장'],[...units,'v4'].map(m=>[names[m],...D.switch.filter(r=>r.name===m).map(r=>pct(r.necessary))]),'compact');
+options('count',[0,1,2,3,4].map(i=>[i,i+'개 → '+(i+1)+'개']));
+el('count').value='4';
+function fork(){
+ const rows=D.fork.filter(r=>r.k===+el('count').value);
+ table('fork',['Lean 국면','3장 필요 수','4장 필요 수','양쪽 모두'],rows.map(r=>[names[r.name],pct(r.necessary_d3),pct(r.necessary_d4),pct(r.greedy_both)]),'compact');
+}
+const seeds=[...new Set(D.train.map(r=>r.seed))];
+el('sample').textContent='각 학습 시드와 체크포인트별로 Expert v4와 65,536경기를 치렀다. 기본 표시는 학습 시드 '+seeds.length+'개의 단순 평균이다.';
+options('seed',[[0,'평균'],...seeds.map(s=>[s,'시드 '+s])]);
+let update=1500;
+function draw(){
+ const seed=+el('seed').value,metric=el('metric').value;
+ const visible=D.train.filter(r=>r.update===update&&(!seed||seed===r.seed));
+ const rows=Object.keys(heads).map(h=>{
+   const batch=visible.filter(r=>r.head===+h);
+   const fixed=D.k4.filter(r=>r.model==='h'+h+'u'+update&&(!seed||seed===r.training_seed));
+   return {name:heads[h],win:mean(batch.map(r=>r.win)),opens:mean(batch.map(r=>r.opens)),margin:mean(batch.map(r=>r.margin)),error_at_end:mean(batch.map(r=>r.error_at_end)),gap:mean(fixed.map(r=>r.gap))};
+ });
+ const max={win:100,opens:5,error_at_end:100,gap:Math.max(20,...rows.map(r=>r.gap))}[metric];
+ el('bars').innerHTML=rows.map((r,i)=>'<div class="line"><span>'+r.name+'</span><div class="track"><div class="fill" style="width:'+100*r[metric]/max+'%;background:'+(i===1?'#007661':'#7b9898')+'"></div></div><strong>'+r[metric].toFixed(2)+'</strong></div>').join('');
+ el('explain').textContent={win:'합산 점수로 이긴 확률. 막대의 오른쪽 끝은 100%다.',opens:'라운드당 평균 개설 수. 오른쪽 끝은 5개다.',error_at_end:'스스로 경기를 끝낸 수 중 즉시 더 높은 점수를 낼 수 있었던 비율이다. 낮을수록 좋다.',gap:'카드 헤드 6500 자가대국에서 덱 1장, 기존 원정 4개인 동일 국면을 제시했다. 덱에서 뽑는 수들로 확률을 다시 정규화했을 때 잃는 점수다. 낮을수록 좋다.'}[metric];
+ table('train',['구조','승률','점수 차','개설 수','종료 오류'],rows.map(r=>[r.name,r.win.toFixed(2)+'%',sign(r.margin),r.opens.toFixed(2),r.error_at_end.toFixed(2)+'%']));
+ for(const b of el('steps').children)b.setAttribute('aria-pressed',+b.value===update);
+}
+for(const n of [500,1000,1500]){
+ const b=document.createElement('button');b.value=n;b.textContent='PPO '+n;b.onclick=()=>{update=n;draw()};el('steps').append(b);
+}
+options('model',['m10','c65','m1','c1','b10'].map(m=>[m,names[m]]));
+options('enemy',['v4','m10','c65'].map(m=>[m,names[m]]));
+function compare(){
+ const rows=D.confirm.filter(r=>r.model===el('model').value&&r.rival===el('enemy').value&&r.window>0);
+ const delta=(v,h)=>'<span class="'+(v+h<0?'warn':'')+'">'+sign(v)+' ± '+h.toFixed(2)+'</span>';
+ table('window',['개설 제한','점수 차 변화','승률 변화 (%p)','변경 경기'],rows.map(r=>[r.cap===0?'3장부터 전부':(r.window===44?'처음':r.window+'장')+'부터 5번째',delta(r.delta,r.half),delta(r.win_delta,r.win_half),r.changed.toFixed(2)+'%']));
+}
+el('count').onchange=fork;el('seed').onchange=el('metric').onchange=draw;el('model').onchange=el('enemy').onchange=compare;
+options('head',Object.entries(heads));
+options('rival',['v4','c65'].map(m=>[m,names[m]]));
+options('trial',[[0,'평균'],...seeds.map(s=>[s,'시드 '+s])]);
+function caps(){
+ const seed=+el('trial').value;
+ const rows=D.caps.filter(r=>r.rival===el('rival').value&&r.model==='h'+el('head').value+'u1500'&&(!seed||seed===r.training_seed)&&(r.window===0||r.window===+el('start').value));
+ table('caps',['상한','실제 개설','적자 수','승률','점수 차','변화량'],[0,1,2,3,4,5].map(k=>{
+  const batch=rows.filter(r=>r.cap===k);
+  const avg=key=>mean(batch.map(r=>r[key]));
+  return [k===5?'5 (기준)':k,avg('opens').toFixed(2),avg('red').toFixed(2),avg('win').toFixed(2)+'%',sign(avg('margin')),sign(avg('delta'))];
+ }));
+}
+for(const id of ['head','rival','start','trial'])el(id).onchange=caps;
+options('investor',['c65','m10','v4','m1','c1','b10'].map(m=>[m,names[m]]));
+function investments(){
+ const m=el('investor').value;
+ const views=D.invest.filter(r=>r.name===m);
+ table('wagers',['덱','최고점','필요 수 확률','평균','완주'],views.map(r=>[r.stock,r.ceiling,pct(r.necessary),sign(r.sample_gain),pct(r.sample_exact)]),'compact');
+ const route=D.invest_steps.filter(r=>r.name===m&&r.mode==='sample');
+ el('route').innerHTML=route.map(r=>'<div class="line"><span>'+r.turn+'수 · '+(r.rank||'투자')+'</span><div class="track"><div class="fill" style="width:'+100*r.intact/r.n+'%;background:#007661"></div></div><strong>'+r.intact+'개</strong></div>').join('');
+ const fixed=D.invest_six.filter(r=>r.name===m).reduce((a,r)=>a+r.recovered,0);
+ el('rescue').textContent='전체 '+route[0].n+'개에서 100점 달성 횟수는 교정 전 '+route[7].intact+'회, 교정 후 '+fixed+'회였다.';
+}
+el('investor').onchange=investments;
+options('foe',['v4','c65'].map(m=>[m,names[m]]));
+options('run',[[0,'평균'],...seeds.map(s=>[s,'시드 '+s])]);
+function solvency(){
+ const seed=+el('run').value;
+ const base=D.seed_race.filter(r=>r.opponent===el('foe').value&&(!seed||r.training_seed===seed));
+ table('public',['구조','적자 확정','시간 고려','시간 고려 · 다섯 번째만'],Object.entries(heads).map(([h,title])=>{
+   const rows=base.filter(r=>r.name==='h'+h+'u1500');
+   return [title,...['all','race','race_fifth'].map(mode=>sign(mean(rows.filter(r=>r.mode===mode).map(r=>r.gain))))];
+ }));
+ const pair=D.duel.filter(r=>r.opponent===el('foe').value&&(!seed||r.name.endsWith('s'+seed)));
+ table('duel',['구조','덱 8장부터 5번째 금지','시간과 카드 고려','추가 이득'],[0,1].map(h=>{
+   const rows=pair.filter(r=>r.name.startsWith('h'+h+'s'));
+   return [heads[h],...['late_gain','race_gain','delta'].map(k=>sign(mean(rows.map(r=>r[k]))))];
+ }));
+}
+el('run').onchange=el('foe').onchange=solvency;
+fork();draw();compare();caps();investments();solvency();
+</script>
+</html>

@@ -1,0 +1,126 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="440" viewBox="0 0 960 440" font-family="sans-serif"><rect width="960" height="440" fill="#f7faf9"/>
+<text x="36" y="37" font-size="22" fill="#183944" text-anchor="start">Lost Cities   /   Independent critic</text>
+<text x="36" y="62" font-size="14" fill="#183944" text-anchor="start">PPO   ·   4,096 paired deals per checkpoint   ·   95% intervals   ·   seed 0</text>
+<path d="M36 90L61 90" fill="none" stroke="#57628c" stroke-width="3"/>
+<text x="69" y="95" font-size="15" fill="#57628c" text-anchor="start">A    MLP, joint clip</text>
+<path d="M285 90L310 90" fill="none" stroke="#007963" stroke-width="3"/>
+<text x="318" y="95" font-size="15" fill="#007963" text-anchor="start">B    MLP, separate clip</text>
+<path d="M590 90L615 90" fill="none" stroke="#c34924" stroke-width="3"/>
+<text x="623" y="95" font-size="15" fill="#c34924" text-anchor="start">C    Transformer, separate clip</text>
+<text x="72" y="135" font-size="17" fill="#183944" text-anchor="start">Win rate vs Expert V4 (%)</text>
+<path d="M72 368.0L432 368.0" fill="none" stroke="#8ca9a8" stroke-width="1"/>
+<text x="62" y="372.0" font-size="12" fill="#455f67" text-anchor="end">0</text>
+<path d="M72 317.0L432 317.0" fill="none" stroke="#cddfdc" stroke-width="1"/>
+<text x="62" y="321.0" font-size="12" fill="#455f67" text-anchor="end">10</text>
+<path d="M72 266.0L432 266.0" fill="none" stroke="#cddfdc" stroke-width="1"/>
+<text x="62" y="270.0" font-size="12" fill="#455f67" text-anchor="end">20</text>
+<path d="M72 215.0L432 215.0" fill="none" stroke="#cddfdc" stroke-width="1"/>
+<text x="62" y="219.0" font-size="12" fill="#455f67" text-anchor="end">30</text>
+<path d="M72 164.0L432 164.0" fill="none" stroke="#cddfdc" stroke-width="1"/>
+<text x="62" y="168.0" font-size="12" fill="#455f67" text-anchor="end">40</text>
+<text x="72" y="390" font-size="13" fill="#455f67" text-anchor="middle">250</text>
+<text x="192" y="390" font-size="13" fill="#455f67" text-anchor="middle">500</text>
+<text x="312" y="390" font-size="13" fill="#455f67" text-anchor="middle">750</text>
+<text x="432" y="390" font-size="13" fill="#455f67" text-anchor="middle">1000</text>
+<text x="252" y="417" font-size="14" fill="#455f67" text-anchor="middle">PPO updates</text>
+<path d="M72 305.37914618558926L72 298.14038506441074" fill="none" stroke="#57628c" stroke-width="1.6"/>
+<path d="M68 305.37914618558926L76 305.37914618558926" fill="none" stroke="#57628c" stroke-width="1.5"/>
+<path d="M68 298.14038506441074L76 298.14038506441074" fill="none" stroke="#57628c" stroke-width="1.5"/>
+<circle cx="72" cy="301.759765625" r="3.6" fill="#57628c"><title>A PPO250 12.99 ± 0.71</title></circle>
+<path d="M72 301.759765625L192 285.137451171875" fill="none" stroke="#57628c" stroke-width="2.1"/>
+<path d="M192 289.02826882739936L192 281.24663351635064" fill="none" stroke="#57628c" stroke-width="1.6"/>
+<path d="M188 289.02826882739936L196 289.02826882739936" fill="none" stroke="#57628c" stroke-width="1.5"/>
+<path d="M188 281.24663351635064L196 281.24663351635064" fill="none" stroke="#57628c" stroke-width="1.5"/>
+<circle cx="192" cy="285.137451171875" r="3.6" fill="#57628c"><title>A PPO500 16.25 ± 0.76</title></circle>
+<path d="M192 285.137451171875L312 228.982666015625" fill="none" stroke="#57628c" stroke-width="2.1"/>
+<path d="M312 233.53520260859514L312 224.43012942265486" fill="none" stroke="#57628c" stroke-width="1.6"/>
+<path d="M308 233.53520260859514L316 233.53520260859514" fill="none" stroke="#57628c" stroke-width="1.5"/>
+<path d="M308 224.43012942265486L316 224.43012942265486" fill="none" stroke="#57628c" stroke-width="1.5"/>
+<circle cx="312" cy="228.982666015625" r="3.6" fill="#57628c"><title>A PPO750 27.26 ± 0.89</title></circle>
+<path d="M312 228.982666015625L432 208.50048828125" fill="none" stroke="#57628c" stroke-width="2.1"/>
+<path d="M432 213.1402772291239L432 203.8606993333761" fill="none" stroke="#57628c" stroke-width="1.6"/>
+<path d="M428 213.1402772291239L436 213.1402772291239" fill="none" stroke="#57628c" stroke-width="1.5"/>
+<path d="M428 203.8606993333761L436 203.8606993333761" fill="none" stroke="#57628c" stroke-width="1.5"/>
+<circle cx="432" cy="208.50048828125" r="3.6" fill="#57628c"><title>A PPO1000 31.27 ± 0.91</title></circle>
+<path d="M72 308.09716400803654L72 301.02539458571346" fill="none" stroke="#007963" stroke-width="1.6"/>
+<path d="M68 308.09716400803654L76 308.09716400803654" fill="none" stroke="#007963" stroke-width="1.5"/>
+<path d="M68 301.02539458571346L76 301.02539458571346" fill="none" stroke="#007963" stroke-width="1.5"/>
+<circle cx="72" cy="304.561279296875" r="3.6" fill="#007963"><title>B PPO250 12.44 ± 0.69</title></circle>
+<path d="M72 304.561279296875L192 281.651123046875" fill="none" stroke="#007963" stroke-width="2.1"/>
+<path d="M192 285.59674978042676L192 277.70549631332324" fill="none" stroke="#007963" stroke-width="1.6"/>
+<path d="M188 285.59674978042676L196 285.59674978042676" fill="none" stroke="#007963" stroke-width="1.5"/>
+<path d="M188 277.70549631332324L196 277.70549631332324" fill="none" stroke="#007963" stroke-width="1.5"/>
+<circle cx="192" cy="281.651123046875" r="3.6" fill="#007963"><title>B PPO500 16.93 ± 0.77</title></circle>
+<path d="M192 281.651123046875L312 234.64794921875" fill="none" stroke="#007963" stroke-width="2.1"/>
+<path d="M312 239.20081045791838L312 230.09508797958162" fill="none" stroke="#007963" stroke-width="1.6"/>
+<path d="M308 239.20081045791838L316 239.20081045791838" fill="none" stroke="#007963" stroke-width="1.5"/>
+<path d="M308 230.09508797958162L316 230.09508797958162" fill="none" stroke="#007963" stroke-width="1.5"/>
+<circle cx="312" cy="234.64794921875" r="3.6" fill="#007963"><title>B PPO750 26.15 ± 0.89</title></circle>
+<path d="M312 234.64794921875L432 208.064697265625" fill="none" stroke="#007963" stroke-width="2.1"/>
+<path d="M432 212.8221291094485L432 203.30726542180147" fill="none" stroke="#007963" stroke-width="1.6"/>
+<path d="M428 212.8221291094485L436 212.8221291094485" fill="none" stroke="#007963" stroke-width="1.5"/>
+<path d="M428 203.30726542180147L436 203.30726542180147" fill="none" stroke="#007963" stroke-width="1.5"/>
+<circle cx="432" cy="208.064697265625" r="3.6" fill="#007963"><title>B PPO1000 31.36 ± 0.93</title></circle>
+<path d="M72 307.3710787055938L72 300.2573392631562" fill="none" stroke="#c34924" stroke-width="1.6"/>
+<path d="M68 307.3710787055938L76 307.3710787055938" fill="none" stroke="#c34924" stroke-width="1.5"/>
+<path d="M68 300.2573392631562L76 300.2573392631562" fill="none" stroke="#c34924" stroke-width="1.5"/>
+<circle cx="72" cy="303.814208984375" r="3.6" fill="#c34924"><title>C PPO250 12.59 ± 0.70</title></circle>
+<path d="M72 303.814208984375L192 294.351318359375" fill="none" stroke="#c34924" stroke-width="2.1"/>
+<path d="M192 298.099500267324L192 290.603136451426" fill="none" stroke="#c34924" stroke-width="1.6"/>
+<path d="M188 298.099500267324L196 298.099500267324" fill="none" stroke="#c34924" stroke-width="1.5"/>
+<path d="M188 290.603136451426L196 290.603136451426" fill="none" stroke="#c34924" stroke-width="1.5"/>
+<circle cx="192" cy="294.351318359375" r="3.6" fill="#c34924"><title>C PPO500 14.44 ± 0.73</title></circle>
+<path d="M192 294.351318359375L312 268.577392578125" fill="none" stroke="#c34924" stroke-width="2.1"/>
+<path d="M312 272.70925966040414L312 264.44552549584586" fill="none" stroke="#c34924" stroke-width="1.6"/>
+<path d="M308 272.70925966040414L316 272.70925966040414" fill="none" stroke="#c34924" stroke-width="1.5"/>
+<path d="M308 264.44552549584586L316 264.44552549584586" fill="none" stroke="#c34924" stroke-width="1.5"/>
+<circle cx="312" cy="268.577392578125" r="3.6" fill="#c34924"><title>C PPO750 19.49 ± 0.81</title></circle>
+<path d="M312 268.577392578125L432 240.188720703125" fill="none" stroke="#c34924" stroke-width="2.1"/>
+<path d="M432 244.72216107187856L432 235.65528033437144" fill="none" stroke="#c34924" stroke-width="1.6"/>
+<path d="M428 244.72216107187856L436 244.72216107187856" fill="none" stroke="#c34924" stroke-width="1.5"/>
+<path d="M428 235.65528033437144L436 235.65528033437144" fill="none" stroke="#c34924" stroke-width="1.5"/>
+<circle cx="432" cy="240.188720703125" r="3.6" fill="#c34924"><title>C PPO1000 25.06 ± 0.89</title></circle>
+<text x="534" y="135" font-size="17" fill="#183944" text-anchor="start">Score difference per match, C vs B</text>
+<path d="M534 368.0L894 368.0" fill="none" stroke="#cddfdc" stroke-width="1"/>
+<text x="524" y="372.0" font-size="12" fill="#455f67" text-anchor="end">-16</text>
+<path d="M534 342.5L894 342.5" fill="none" stroke="#cddfdc" stroke-width="1"/>
+<text x="524" y="346.5" font-size="12" fill="#455f67" text-anchor="end">-12</text>
+<path d="M534 317.0L894 317.0" fill="none" stroke="#cddfdc" stroke-width="1"/>
+<text x="524" y="321.0" font-size="12" fill="#455f67" text-anchor="end">-8</text>
+<path d="M534 291.5L894 291.5" fill="none" stroke="#cddfdc" stroke-width="1"/>
+<text x="524" y="295.5" font-size="12" fill="#455f67" text-anchor="end">-4</text>
+<path d="M534 266.0L894 266.0" fill="none" stroke="#8ca9a8" stroke-width="1"/>
+<text x="524" y="270.0" font-size="12" fill="#455f67" text-anchor="end">0</text>
+<path d="M534 240.5L894 240.5" fill="none" stroke="#cddfdc" stroke-width="1"/>
+<text x="524" y="244.5" font-size="12" fill="#455f67" text-anchor="end">4</text>
+<path d="M534 215.0L894 215.0" fill="none" stroke="#cddfdc" stroke-width="1"/>
+<text x="524" y="219.0" font-size="12" fill="#455f67" text-anchor="end">8</text>
+<path d="M534 189.5L894 189.5" fill="none" stroke="#cddfdc" stroke-width="1"/>
+<text x="524" y="193.5" font-size="12" fill="#455f67" text-anchor="end">12</text>
+<path d="M534 164.0L894 164.0" fill="none" stroke="#cddfdc" stroke-width="1"/>
+<text x="524" y="168.0" font-size="12" fill="#455f67" text-anchor="end">16</text>
+<text x="534" y="390" font-size="13" fill="#455f67" text-anchor="middle">250</text>
+<text x="654" y="390" font-size="13" fill="#455f67" text-anchor="middle">500</text>
+<text x="774" y="390" font-size="13" fill="#455f67" text-anchor="middle">750</text>
+<text x="894" y="390" font-size="13" fill="#455f67" text-anchor="middle">1000</text>
+<text x="714" y="417" font-size="14" fill="#455f67" text-anchor="middle">PPO updates</text>
+<path d="M534 262.9144771411951L534 257.75028726310177" fill="none" stroke="#c34924" stroke-width="1.6"/>
+<path d="M530 262.9144771411951L538 262.9144771411951" fill="none" stroke="#c34924" stroke-width="1.5"/>
+<path d="M530 257.75028726310177L538 257.75028726310177" fill="none" stroke="#c34924" stroke-width="1.5"/>
+<circle cx="534" cy="260.33238220214844" r="3.6" fill="#c34924"><title>C PPO250 0.89 ± 0.41</title></circle>
+<path d="M534 260.33238220214844L654 284.39427185058594" fill="none" stroke="#c34924" stroke-width="2.1"/>
+<path d="M654 287.63027374155513L654 281.15826995961675" fill="none" stroke="#c34924" stroke-width="1.6"/>
+<path d="M650 287.63027374155513L658 287.63027374155513" fill="none" stroke="#c34924" stroke-width="1.5"/>
+<path d="M650 281.15826995961675L658 281.15826995961675" fill="none" stroke="#c34924" stroke-width="1.5"/>
+<circle cx="654" cy="284.39427185058594" r="3.6" fill="#c34924"><title>C PPO500 -2.89 ± 0.51</title></circle>
+<path d="M654 284.39427185058594L774 314.0747528076172" fill="none" stroke="#c34924" stroke-width="2.1"/>
+<path d="M774 318.5296484018988L774 309.6198572133356" fill="none" stroke="#c34924" stroke-width="1.6"/>
+<path d="M770 318.5296484018988L778 318.5296484018988" fill="none" stroke="#c34924" stroke-width="1.5"/>
+<path d="M770 309.6198572133356L778 309.6198572133356" fill="none" stroke="#c34924" stroke-width="1.5"/>
+<circle cx="774" cy="314.0747528076172" r="3.6" fill="#c34924"><title>C PPO750 -7.54 ± 0.70</title></circle>
+<path d="M774 314.0747528076172L894 311.92926025390625" fill="none" stroke="#c34924" stroke-width="2.1"/>
+<path d="M894 316.7294755417614L894 307.1290449660511" fill="none" stroke="#c34924" stroke-width="1.6"/>
+<path d="M890 316.7294755417614L898 316.7294755417614" fill="none" stroke="#c34924" stroke-width="1.5"/>
+<path d="M890 307.1290449660511L898 307.1290449660511" fill="none" stroke="#c34924" stroke-width="1.5"/>
+<circle cx="894" cy="311.92926025390625" r="3.6" fill="#c34924"><title>C PPO1000 -7.20 ± 0.75</title></circle>
+</svg>

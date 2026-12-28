@@ -33,6 +33,7 @@ class NetworkConfig:
     hidden_size: int = 512
     num_layers: int = 3
     card_head: str = "none"
+    bf16: bool = False
 
 
 @dataclass

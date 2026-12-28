@@ -6,6 +6,7 @@ run:
   checkpoint_every: 50
   artifact_root: runs
 network:
+  bf16: true  # BF16 Dense compute, FP32 master weights and Adam
   hidden_size: 512
   num_layers: 3
 

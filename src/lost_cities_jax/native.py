@@ -1,0 +1,95 @@
+"""Read the CUDA trainer's packed binary checkpoints for policy evaluation."""
+
+import struct
+from pathlib import Path
+
+import jax
+import numpy as np
+
+from lost_cities_jax.bidi import SHAPE_HEADERS, MinimalActor, read_bidi
+from lost_cities_jax.card_head import (
+    RAW_CARD_DIM,
+    RAW_CARD_WEIGHTS,
+    CardActor,
+    CardIdActor,
+    CardInputActor,
+)
+from lost_cities_jax.match_obs import MATCH_CRITIC_OBS_DIM, MATCH_OBS_DIM
+from lost_cities_jax.types import N_ACTIONS, N_CARDS, N_DRAW_SOURCES, N_PLACE_TYPES
+
+
+def load_native(path: Path):
+    """Read the packed FP32 state written by cuda/main.cu, without BF16 padding."""
+    raw = path.read_bytes()
+    card_input = raw.startswith(b"LCPPO00X")
+    card_id = raw.startswith(b"LCPPO00I")
+    outputs = N_CARDS * N_PLACE_TYPES * N_DRAW_SOURCES if card_id else N_ACTIONS
+    actor = (MATCH_OBS_DIM + (128 if card_input else 0), 512, 512, 512, outputs)
+    critic = (MATCH_CRITIC_OBS_DIM, 512, 512, 512, 1)
+    count = sum((a + 1) * b for dims in (actor, critic) for a, b in zip(dims, dims[1:]))
+    base_count = count
+    if raw.startswith(b"LCPPO00D") or raw[:4] in SHAPE_HEADERS:
+        return read_bidi(raw, path)
+    minimal = raw.startswith(b"LCPPO00B")
+    payload = 4 + 3 * count * 4
+    header = struct.Struct("<8s8I")
+    standard = raw.startswith(b"LCPPO002")
+    if (standard or minimal or card_input or card_id) and len(raw) >= header.size:
+        _, params, games, turns, minibatch, epochs, game_bytes, _, rng_bytes = header.unpack_from(
+            raw
+        )
+        if standard and params - base_count in (610, 610 + 4 * 32 * 32, 8 * 610, RAW_CARD_WEIGHTS):
+            count = params
+            payload = 4 + 3 * count * 4
+        if (
+            (params, games, turns, minibatch, epochs, game_bytes)
+            != (count, 512, 256, 4096, 4, 1168)
+            or not 0 < rng_bytes < 16384
+            or len(raw) != header.size + payload + games * game_bytes + rng_bytes
+        ):
+            raise ValueError(f"Incompatible native checkpoint for {path}")
+        raw = memoryview(raw)[header.size : header.size + payload]
+    elif len(raw) != payload:
+        raise ValueError(f"Unexpected native checkpoint size for {path}")
+    step = int.from_bytes(raw[:4], "little", signed=True)
+    state = np.frombuffer(raw, dtype="<f4", offset=4)
+    if step < 0 or not np.isfinite(state).all():
+        raise ValueError(f"Invalid step, parameters or Adam state in {path}")
+
+    # cuBLAS reads [out, in] column-major, equivalent to [in, out] row-major.
+    offset = 0
+    layers = []
+    for width, out in zip(actor, actor[1:]):
+        end = offset + width * out
+        kernel = state[offset:end].reshape(width, out)
+        layers.append((kernel, state[end : end + out]))
+        offset = end + out
+    net = tuple(layers)
+    if card_id:
+        return CardIdActor(jax.device_put(net)), step
+    if card_input:
+        return CardInputActor(jax.device_put(net)), step
+    if minimal:
+        return MinimalActor(jax.device_put(net)), step
+    if count != base_count:
+        # The context head is appended after the critic, before Adam states.
+        card = state[base_count:count]
+        if len(card) == 8 * 610:
+            return jax.device_put(CardActor(net, {"slots": card.reshape(8, 610)})), step
+        width = RAW_CARD_DIM if len(card) == RAW_CARD_WEIGHTS else 16
+        hidden = width * 32
+        out = hidden + 32
+        net = CardActor(
+            net,
+            {
+                "shared": {"kernel": card[:hidden].reshape(width, 32), "bias": card[hidden:out]},
+                "placement": {
+                    "kernel": card[out : out + 64].reshape(32, 2),
+                    "bias": card[out + 64 : out + 66],
+                },
+            },
+        )
+        if len(card) == 4706:
+            net.head["qkv"] = card[610:-1024].reshape(32, 96)
+            net.head["projection"] = card[-1024:].reshape(32, 32)
+    return jax.device_put(net), step

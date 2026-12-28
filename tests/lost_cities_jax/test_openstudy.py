@@ -12,7 +12,25 @@ from lost_cities_jax.match_obs import match_observation, match_critic_observatio
 from lost_cities_jax.match_ppo import create_match_train_state, make_match_rollout_fn
 from lost_cities_jax.opponents import actor_weights, paired_bank, policy_logits
 from lost_cities_jax.ppo import load_config, mask_logits
-from scripts.opening_arena import transfer_probability
+from scripts.opening_arena import paired, transfer_probability
+
+
+def test_optional_entropy_counts_only_active_policy_moves():
+    # A uniform actor has entropy log(number of legal moves) at each step.
+    actor = ((jnp.zeros((501, 96)), jnp.zeros(96)),)
+    initial, seats = paired_bank(513, 2)
+    key = jax.random.PRNGKey(91)
+    args = (actor, actor, initial, seats, key, 5, 5)
+    raw = paired(*args)
+    lead, stats, done, policy = paired(*args, track_entropy=True)
+    assert done
+    for before, after in zip(raw, (lead, stats, done), strict=True):
+        np.testing.assert_array_equal(before, after)
+    # Seats alternate within each of three rounds. Each turn has at least
+    # eight legal discards and at most 96 actions.
+    assert np.all(np.abs(2 * policy[:, 1] - stats[:, 8]) <= 3)
+    mean_entropy = np.asarray(policy[:, 0] / policy[:, 1])
+    assert np.all((np.log(8) - 1e-5 <= mean_entropy) & (mean_entropy <= np.log(96) + 1e-5))
 
 
 def test_transfer_preserves_relative_choices_inside_both_groups():
@@ -55,8 +73,10 @@ def test_slot_alignment():
 
 
 @pytest.mark.parametrize("head", ["opened", "context"])
-def test_zero_residual_and_training_eval_agree(head):
+@pytest.mark.parametrize("bf16", [False, True])
+def test_zero_residual_and_training_eval_agree(head, bf16):
     cfg = load_config("configs/borealis.yaml")
+    cfg.network.bf16 = bf16
     key = jax.random.PRNGKey(13)
     base = create_match_train_state(cfg, key)
     cfg.network.card_head = head
@@ -76,9 +96,16 @@ def test_zero_residual_and_training_eval_agree(head):
     s.params["params"]["card_head"]["placement"]["kernel"] = jax.random.normal(key, (32, 2))
     logits, _ = s.apply_fn(s.params, obs, critic)
     assert not np.allclose(logits, got[0])
-    np.testing.assert_allclose(
-        policy_logits(actor_weights(s.params), obs, mask), mask_logits(logits, mask), atol=1e-5
-    )
+    evaluated = policy_logits(actor_weights(s.params), obs, mask)
+    if bf16:
+        # Evaluation uses the FP32 trunk. Isolate the FP32 residual on both
+        # sides so BF16 rounding in the training trunk cannot affect this check.
+        base_eval = policy_logits(actor_weights(base.params), obs, mask)
+        np.testing.assert_allclose(
+            (evaluated - base_eval)[mask], (logits - expected[0])[mask], atol=1e-5
+        )
+    else:
+        np.testing.assert_allclose(evaluated, mask_logits(logits, mask), atol=1e-5)
 
 
 @pytest.mark.parametrize("cap", [3, 4])

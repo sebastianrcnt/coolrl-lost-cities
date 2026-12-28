@@ -146,7 +146,7 @@ def main():
     p.add_argument("--deals", type=int, default=4096)
     args = p.parse_args()
     root = Path("runs/openstudy/forks")
-    root.mkdir(exist_ok=True)
+    root.mkdir(parents=True, exist_ok=True)
     env, seats = op.paired_bank(args.seed, args.deals)
     key = jax.random.PRNGKey(args.seed + 1)
     for name in args.arms:

@@ -33,7 +33,9 @@ def measure(net, initial, seats, key):
         actor = env.round.to_move.astype(jnp.int32)
         own = (actor == seats) & ~env.done
         mask = jax.vmap(op.match_legal_action_mask)(env)
-        logits = op.policy_logits(net, jax.vmap(op.match_observation)(env, actor), mask)
+        logits = op.policy_logits(
+            net, jax.vmap(op.match_observation)(env, actor), mask, state=env, who=actor
+        )
         move = jax.random.categorical(jax.random.fold_in(key, t), logits)
         action = jnp.where(
             own, move, op.opponent_actions(env.round, mask, op.BOTS.index("expert4"))

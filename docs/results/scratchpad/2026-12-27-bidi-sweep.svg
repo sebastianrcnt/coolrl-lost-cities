@@ -1,0 +1,122 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 530" width="960" height="530" font-family="sans-serif" fill="#193638">
+<rect width="960" height="530" fill="#f8faf8"/>
+<text x="36" y="42" font-size="24" fill="#193638" text-anchor="start">Lost Cities   /   PPO vs Expert V4</text>
+<text x="36" y="68" font-size="15" fill="#193638" text-anchor="start">Win rate (%)    ·    4,096 paired deals    ·    training seed 0    ·    95% intervals</text>
+<text x="49" y="112" font-size="18" fill="#193638" text-anchor="start">Depth</text>
+<text x="41" y="412.0" font-size="12" fill="#597175" text-anchor="end">0</text>
+<path d="M49 408.0h248" stroke="#d7e1e1"/>
+<text x="41" y="374.14285714285717" font-size="12" fill="#597175" text-anchor="end">5</text>
+<path d="M49 370.14285714285717h248" stroke="#d7e1e1"/>
+<text x="41" y="336.2857142857143" font-size="12" fill="#597175" text-anchor="end">10</text>
+<path d="M49 332.2857142857143h248" stroke="#d7e1e1"/>
+<text x="41" y="298.42857142857144" font-size="12" fill="#597175" text-anchor="end">15</text>
+<path d="M49 294.42857142857144h248" stroke="#d7e1e1"/>
+<text x="41" y="260.57142857142856" font-size="12" fill="#597175" text-anchor="end">20</text>
+<path d="M49 256.57142857142856h248" stroke="#d7e1e1"/>
+<text x="41" y="222.71428571428572" font-size="12" fill="#597175" text-anchor="end">25</text>
+<path d="M49 218.71428571428572h248" stroke="#d7e1e1"/>
+<text x="41" y="184.85714285714286" font-size="12" fill="#597175" text-anchor="end">30</text>
+<path d="M49 180.85714285714286h248" stroke="#d7e1e1"/>
+<text x="41" y="147.0" font-size="12" fill="#597175" text-anchor="end">35</text>
+<path d="M49 143.0h248" stroke="#d7e1e1"/>
+<text x="49" y="429" font-size="12" fill="#597175" text-anchor="middle">250</text>
+<text x="130" y="429" font-size="12" fill="#597175" text-anchor="middle">500</text>
+<text x="211" y="429" font-size="12" fill="#597175" text-anchor="middle">750</text>
+<text x="292" y="429" font-size="12" fill="#597175" text-anchor="middle">1000</text>
+<text x="49" y="465" font-size="15" fill="#007962" text-anchor="start">d1</text>
+<path d="M49 304.81V315.44" stroke="#007962" stroke-width="3" opacity=".5"/><circle cx="49" cy="310.12" r="3.5" fill="#007962"><title>d1 PPO250: 12.93% ± 0.70</title></circle>
+<path d="M130 275.51V287.25" stroke="#007962" stroke-width="3" opacity=".5"/><circle cx="130" cy="281.38" r="3.5" fill="#007962"><title>d1 PPO500: 16.72% ± 0.78</title></circle>
+<path d="M211 228.92V241.78" stroke="#007962" stroke-width="3" opacity=".5"/><circle cx="211" cy="235.35" r="3.5" fill="#007962"><title>d1 PPO750: 22.80% ± 0.85</title></circle>
+<path d="M292 184.23V197.93" stroke="#007962" stroke-width="3" opacity=".5"/><circle cx="292" cy="191.08" r="3.5" fill="#007962"><title>d1 PPO1000: 28.65% ± 0.90</title></circle>
+<polyline points="49,310.12 130,281.38 211,235.35 292,191.08" stroke="#007962" stroke-width="2" fill="none"/>
+<text x="136" y="465" font-size="15" fill="#3557be" text-anchor="start">d2</text>
+<path d="M49 300.54V311.38" stroke="#3557be" stroke-width="3" opacity=".5"/><circle cx="49" cy="305.96" r="3.5" fill="#3557be"><title>d2 PPO250: 13.48% ± 0.72</title></circle>
+<path d="M130 230.81V243.58" stroke="#3557be" stroke-width="3" opacity=".5"/><circle cx="130" cy="237.20" r="3.5" fill="#3557be"><title>d2 PPO500: 22.56% ± 0.84</title></circle>
+<path d="M211 204.48V217.98" stroke="#3557be" stroke-width="3" opacity=".5"/><circle cx="211" cy="211.23" r="3.5" fill="#3557be"><title>d2 PPO750: 25.99% ± 0.89</title></circle>
+<path d="M292 202.07V215.58" stroke="#3557be" stroke-width="3" opacity=".5"/><circle cx="292" cy="208.82" r="3.5" fill="#3557be"><title>d2 PPO1000: 26.31% ± 0.89</title></circle>
+<polyline points="49,305.96 130,237.20 211,211.23 292,208.82" stroke="#3557be" stroke-width="2" fill="none"/>
+<text x="223" y="465" font-size="15" fill="#c54022" text-anchor="start">d3</text>
+<path d="M49 317.64V327.74" stroke="#c54022" stroke-width="3" opacity=".5"/><circle cx="49" cy="322.69" r="3.5" fill="#c54022"><title>d3 PPO250: 11.27% ± 0.67</title></circle>
+<path d="M130 267.13V279.18" stroke="#c54022" stroke-width="3" opacity=".5"/><circle cx="130" cy="273.15" r="3.5" fill="#c54022"><title>d3 PPO500: 17.81% ± 0.80</title></circle>
+<path d="M211 262.35V274.34" stroke="#c54022" stroke-width="3" opacity=".5"/><circle cx="211" cy="268.35" r="3.5" fill="#c54022"><title>d3 PPO750: 18.44% ± 0.79</title></circle>
+<path d="M292 254.36V266.80" stroke="#c54022" stroke-width="3" opacity=".5"/><circle cx="292" cy="260.58" r="3.5" fill="#c54022"><title>d3 PPO1000: 19.47% ± 0.82</title></circle>
+<polyline points="49,322.69 130,273.15 211,268.35 292,260.58" stroke="#c54022" stroke-width="2" fill="none"/>
+<text x="49" y="489" font-size="15" fill="#735099" text-anchor="start">d4</text>
+<path d="M49 338.33V347.35" stroke="#735099" stroke-width="3" opacity=".5"/><circle cx="49" cy="342.84" r="3.5" fill="#735099"><title>d4 PPO250: 8.61% ± 0.60</title></circle>
+<path d="M130 314.53V324.75" stroke="#735099" stroke-width="3" opacity=".5"/><circle cx="130" cy="319.64" r="3.5" fill="#735099"><title>d4 PPO500: 11.67% ± 0.67</title></circle>
+<path d="M211 294.33V305.40" stroke="#735099" stroke-width="3" opacity=".5"/><circle cx="211" cy="299.86" r="3.5" fill="#735099"><title>d4 PPO750: 14.28% ± 0.73</title></circle>
+<path d="M292 283.81V295.21" stroke="#735099" stroke-width="3" opacity=".5"/><circle cx="292" cy="289.51" r="3.5" fill="#735099"><title>d4 PPO1000: 15.65% ± 0.75</title></circle>
+<polyline points="49,342.84 130,319.64 211,299.86 292,289.51" stroke="#735099" stroke-width="2" fill="none"/>
+<text x="361" y="112" font-size="18" fill="#193638" text-anchor="start">Width &amp; FFN</text>
+<text x="353" y="412.0" font-size="12" fill="#597175" text-anchor="end">0</text>
+<path d="M361 408.0h248" stroke="#d7e1e1"/>
+<text x="353" y="374.14285714285717" font-size="12" fill="#597175" text-anchor="end">5</text>
+<path d="M361 370.14285714285717h248" stroke="#d7e1e1"/>
+<text x="353" y="336.2857142857143" font-size="12" fill="#597175" text-anchor="end">10</text>
+<path d="M361 332.2857142857143h248" stroke="#d7e1e1"/>
+<text x="353" y="298.42857142857144" font-size="12" fill="#597175" text-anchor="end">15</text>
+<path d="M361 294.42857142857144h248" stroke="#d7e1e1"/>
+<text x="353" y="260.57142857142856" font-size="12" fill="#597175" text-anchor="end">20</text>
+<path d="M361 256.57142857142856h248" stroke="#d7e1e1"/>
+<text x="353" y="222.71428571428572" font-size="12" fill="#597175" text-anchor="end">25</text>
+<path d="M361 218.71428571428572h248" stroke="#d7e1e1"/>
+<text x="353" y="184.85714285714286" font-size="12" fill="#597175" text-anchor="end">30</text>
+<path d="M361 180.85714285714286h248" stroke="#d7e1e1"/>
+<text x="353" y="147.0" font-size="12" fill="#597175" text-anchor="end">35</text>
+<path d="M361 143.0h248" stroke="#d7e1e1"/>
+<text x="361" y="429" font-size="12" fill="#597175" text-anchor="middle">250</text>
+<text x="442" y="429" font-size="12" fill="#597175" text-anchor="middle">500</text>
+<text x="523" y="429" font-size="12" fill="#597175" text-anchor="middle">750</text>
+<text x="604" y="429" font-size="12" fill="#597175" text-anchor="middle">1000</text>
+<text x="361" y="465" font-size="15" fill="#3557be" text-anchor="start">d2</text>
+<path d="M361 300.54V311.38" stroke="#3557be" stroke-width="3" opacity=".5"/><circle cx="361" cy="305.96" r="3.5" fill="#3557be"><title>d2 PPO250: 13.48% ± 0.72</title></circle>
+<path d="M442 230.81V243.58" stroke="#3557be" stroke-width="3" opacity=".5"/><circle cx="442" cy="237.20" r="3.5" fill="#3557be"><title>d2 PPO500: 22.56% ± 0.84</title></circle>
+<path d="M523 204.48V217.98" stroke="#3557be" stroke-width="3" opacity=".5"/><circle cx="523" cy="211.23" r="3.5" fill="#3557be"><title>d2 PPO750: 25.99% ± 0.89</title></circle>
+<path d="M604 202.07V215.58" stroke="#3557be" stroke-width="3" opacity=".5"/><circle cx="604" cy="208.82" r="3.5" fill="#3557be"><title>d2 PPO1000: 26.31% ± 0.89</title></circle>
+<polyline points="361,305.96 442,237.20 523,211.23 604,208.82" stroke="#3557be" stroke-width="2" fill="none"/>
+<text x="448" y="465" font-size="15" fill="#2c7277" text-anchor="start">w128</text>
+<text x="535" y="465" font-size="15" fill="#c93571" text-anchor="start">f128</text>
+<path d="M361 306.02V316.63" stroke="#c93571" stroke-width="3" opacity=".5"/><circle cx="361" cy="311.32" r="3.5" fill="#c93571"><title>f128 PPO250: 12.77% ± 0.70</title></circle>
+<path d="M442 227.99V241.04" stroke="#c93571" stroke-width="3" opacity=".5"/><circle cx="442" cy="234.52" r="3.5" fill="#c93571"><title>f128 PPO500: 22.91% ± 0.86</title></circle>
+<path d="M523 211.10V224.29" stroke="#c93571" stroke-width="3" opacity=".5"/><circle cx="523" cy="217.70" r="3.5" fill="#c93571"><title>f128 PPO750: 25.13% ± 0.87</title></circle>
+<path d="M604 203.19V216.50" stroke="#c93571" stroke-width="3" opacity=".5"/><circle cx="604" cy="209.84" r="3.5" fill="#c93571"><title>f128 PPO1000: 26.17% ± 0.88</title></circle>
+<polyline points="361,311.32 442,234.52 523,217.70 604,209.84" stroke="#c93571" stroke-width="2" fill="none"/>
+<text x="361" y="489" font-size="15" fill="#815709" text-anchor="start">f256</text>
+<text x="448" y="489" font-size="15" fill="#525c68" text-anchor="start">d3f128</text>
+<text x="673" y="112" font-size="18" fill="#193638" text-anchor="start">Weight sharing</text>
+<text x="665" y="412.0" font-size="12" fill="#597175" text-anchor="end">0</text>
+<path d="M673 408.0h248" stroke="#d7e1e1"/>
+<text x="665" y="374.14285714285717" font-size="12" fill="#597175" text-anchor="end">5</text>
+<path d="M673 370.14285714285717h248" stroke="#d7e1e1"/>
+<text x="665" y="336.2857142857143" font-size="12" fill="#597175" text-anchor="end">10</text>
+<path d="M673 332.2857142857143h248" stroke="#d7e1e1"/>
+<text x="665" y="298.42857142857144" font-size="12" fill="#597175" text-anchor="end">15</text>
+<path d="M673 294.42857142857144h248" stroke="#d7e1e1"/>
+<text x="665" y="260.57142857142856" font-size="12" fill="#597175" text-anchor="end">20</text>
+<path d="M673 256.57142857142856h248" stroke="#d7e1e1"/>
+<text x="665" y="222.71428571428572" font-size="12" fill="#597175" text-anchor="end">25</text>
+<path d="M673 218.71428571428572h248" stroke="#d7e1e1"/>
+<text x="665" y="184.85714285714286" font-size="12" fill="#597175" text-anchor="end">30</text>
+<path d="M673 180.85714285714286h248" stroke="#d7e1e1"/>
+<text x="665" y="147.0" font-size="12" fill="#597175" text-anchor="end">35</text>
+<path d="M673 143.0h248" stroke="#d7e1e1"/>
+<text x="673" y="429" font-size="12" fill="#597175" text-anchor="middle">250</text>
+<text x="754" y="429" font-size="12" fill="#597175" text-anchor="middle">500</text>
+<text x="835" y="429" font-size="12" fill="#597175" text-anchor="middle">750</text>
+<text x="916" y="429" font-size="12" fill="#597175" text-anchor="middle">1000</text>
+<text x="673" y="465" font-size="15" fill="#3557be" text-anchor="start">d2</text>
+<path d="M673 300.54V311.38" stroke="#3557be" stroke-width="3" opacity=".5"/><circle cx="673" cy="305.96" r="3.5" fill="#3557be"><title>d2 PPO250: 13.48% ± 0.72</title></circle>
+<path d="M754 230.81V243.58" stroke="#3557be" stroke-width="3" opacity=".5"/><circle cx="754" cy="237.20" r="3.5" fill="#3557be"><title>d2 PPO500: 22.56% ± 0.84</title></circle>
+<path d="M835 204.48V217.98" stroke="#3557be" stroke-width="3" opacity=".5"/><circle cx="835" cy="211.23" r="3.5" fill="#3557be"><title>d2 PPO750: 25.99% ± 0.89</title></circle>
+<path d="M916 202.07V215.58" stroke="#3557be" stroke-width="3" opacity=".5"/><circle cx="916" cy="208.82" r="3.5" fill="#3557be"><title>d2 PPO1000: 26.31% ± 0.89</title></circle>
+<polyline points="673,305.96 754,237.20 835,211.23 916,208.82" stroke="#3557be" stroke-width="2" fill="none"/>
+<text x="760" y="465" font-size="15" fill="#735099" text-anchor="start">d4</text>
+<path d="M673 338.33V347.35" stroke="#735099" stroke-width="3" opacity=".5"/><circle cx="673" cy="342.84" r="3.5" fill="#735099"><title>d4 PPO250: 8.61% ± 0.60</title></circle>
+<path d="M754 314.53V324.75" stroke="#735099" stroke-width="3" opacity=".5"/><circle cx="754" cy="319.64" r="3.5" fill="#735099"><title>d4 PPO500: 11.67% ± 0.67</title></circle>
+<path d="M835 294.33V305.40" stroke="#735099" stroke-width="3" opacity=".5"/><circle cx="835" cy="299.86" r="3.5" fill="#735099"><title>d4 PPO750: 14.28% ± 0.73</title></circle>
+<path d="M916 283.81V295.21" stroke="#735099" stroke-width="3" opacity=".5"/><circle cx="916" cy="289.51" r="3.5" fill="#735099"><title>d4 PPO1000: 15.65% ± 0.75</title></circle>
+<polyline points="673,342.84 754,319.64 835,299.86 916,289.51" stroke="#735099" stroke-width="2" fill="none"/>
+<text x="847" y="465" font-size="15" fill="#567520" text-anchor="start">loop</text>
+<text x="673" y="489" font-size="15" fill="#594ea9" text-anchor="start">variable</text>
+<text x="917" y="510" font-size="13" fill="#597175" text-anchor="end">PPO updates</text>
+</svg>

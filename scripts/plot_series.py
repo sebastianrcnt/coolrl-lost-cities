@@ -12,7 +12,7 @@ from plot_behavior import axis, figure, gray, ink, label, rust, save, teal
 
 
 def main():
-    results = json.loads(Path("runs/robust/series-sample/results.json").read_text())
+    results = json.loads(Path("runs/archive/2026-12-27-pre-docker/robust/series-sample/results.json").read_text())
     steps = sorted(map(int, results["paths"]))
 
     def values(bot, key):

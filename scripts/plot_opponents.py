@@ -11,7 +11,7 @@ from plot_behavior import figure, gray, rust, teal, save, ink
 
 
 def scores(name):
-    return json.loads((Path("runs/robust") / name / "results.json").read_text())["scores"]
+    return json.loads((Path("runs/archive/2026-12-27-pre-docker/robust") / name / "results.json").read_text())["scores"]
 
 
 def comparison():

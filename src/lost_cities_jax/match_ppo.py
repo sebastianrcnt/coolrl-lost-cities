@@ -91,18 +91,22 @@ class MatchActorCritic(nn.Module):
     hidden_size: int = 512
     num_layers: int = 3
     card_head: str = "none"
+    bf16: bool = False
 
     @nn.compact
     def __call__(self, obs: jax.Array, critic_obs: jax.Array) -> tuple[jax.Array, jax.Array]:
+        # Dense keeps FP32 master parameters. Return to FP32 before masking,
+        # probability calculations, value targets and PPO losses.
+        dtype = jnp.bfloat16 if self.bf16 else None
         x = obs
         for _ in range(self.num_layers):
-            x = nn.relu(nn.Dense(self.hidden_size)(x))
-        logits = nn.Dense(N_ACTIONS)(x)
+            x = nn.relu(nn.Dense(self.hidden_size, dtype=dtype)(x))
+        logits = nn.Dense(N_ACTIONS, dtype=dtype)(x).astype(jnp.float32)
 
         v = critic_obs
         for _ in range(self.num_layers):
-            v = nn.relu(nn.Dense(self.hidden_size)(v))
-        value = nn.Dense(1)(v)
+            v = nn.relu(nn.Dense(self.hidden_size, dtype=dtype)(v))
+        value = nn.Dense(1, dtype=dtype)(v).astype(jnp.float32)
         if self.card_head != "none":
             if self.card_head not in ("opened", "context"):
                 raise ValueError("Unknown card head")
@@ -111,7 +115,9 @@ class MatchActorCritic(nn.Module):
 
 
 def create_match_train_state(cfg: JaxPPOConfig, rng: jax.Array) -> TrainState:
-    model = MatchActorCritic(cfg.network.hidden_size, cfg.network.num_layers, cfg.network.card_head)
+    model = MatchActorCritic(
+        cfg.network.hidden_size, cfg.network.num_layers, cfg.network.card_head, cfg.network.bf16
+    )
     params = model.init(
         rng,
         jnp.zeros((1, MATCH_OBS_DIM), dtype=jnp.float32),
@@ -211,16 +217,19 @@ def make_match_rollout_fn(cfg: JaxPPOConfig):
                 legal = jax.vmap(restrict_openings, (0, 0, None))(env.round, legal, limit)
             legal_both = jnp.broadcast_to(legal, (N_SEATS, batch, N_ACTIONS))
 
-            logits, value = state.apply_fn(state.params, obs, critic_obs)
-            masked = mask_logits(logits, legal_both)
-            sampled = jax.random.categorical(act_key, masked, axis=-1).astype(jnp.int32)
-            log_prob = jax.vmap(action_log_prob)(masked, sampled)
-            entropy = jax.vmap(categorical_entropy)(masked)
-
             to_move = env.round.to_move.astype(jnp.int32)
+            actor_obs = obs[to_move, jnp.arange(batch)]
+            logits, value = state.apply_fn(state.params, actor_obs, critic_obs)
+            masked = mask_logits(logits, legal)
+            # Keep the original per-seat random draws for seeded rollouts.
+            sampled = jax.random.categorical(
+                act_key, masked, axis=-1, shape=(N_SEATS, batch)
+            ).astype(jnp.int32)
             active = ~env.done
             actor_mask = (seats[:, None] == to_move[None, :]) & active[None, :]
             actions = jnp.take_along_axis(sampled, to_move[None, :], axis=0)[0]
+            log_prob = jnp.where(actor_mask, action_log_prob(masked, actions), 0)
+            entropy = jnp.where(actor_mask, categorical_entropy(masked), 0)
 
             before = jax.vmap(match_lead)(env)
             next_env, _, _, board = jax.vmap(match_step_with_round)(env, actions)
@@ -283,9 +292,16 @@ def match_ppo_update(
     returns: jax.Array,
     rng: jax.Array,
     cfg: JaxPPOConfig,
+    *,
+    paired_seats: bool = False,
 ) -> tuple[TrainState, dict[str, jax.Array]]:
     batch_size = int(transitions.reward.size)
-    minibatch_size = batch_size // cfg.ppo.minibatches
+    # Self-play has one policy sample and two value targets per turn.
+    # Single-seat attacker runs and uneven splits keep the row-wise path.
+    games = transitions.reward.shape[1] // N_SEATS
+    paired = paired_seats and batch_size % (N_SEATS * cfg.ppo.minibatches) == 0
+    samples = batch_size // N_SEATS if paired else batch_size
+    minibatch_size = samples // cfg.ppo.minibatches
     flat = jax.tree_util.tree_map(lambda x: x.reshape((-1, *x.shape[2:])), transitions)
     flat_advantages = advantages.reshape((batch_size,))
     flat_returns = returns.reshape((batch_size,))
@@ -295,14 +311,15 @@ def match_ppo_update(
     adv_std = jnp.sqrt(masked_mean((flat_advantages - adv_mean) ** 2, actor_mask) + 1.0e-8)
     flat_advantages = (flat_advantages - adv_mean) / adv_std
 
-    def loss_fn(params, mb, mb_adv, mb_returns):
-        logits, value = state.apply_fn(params, mb.obs, mb.critic_obs)
+    def loss_fn(params, mb, mb_adv, critic_idx):
+        logits, value = state.apply_fn(params, mb.obs, flat.critic_obs[critic_idx])
+        mb_returns = flat_returns[critic_idx]
         masked_logits = mask_logits(logits, mb.legal_mask)
         log_prob = action_log_prob(masked_logits, mb.action)
         entropy = categorical_entropy(masked_logits)
         ratio = jnp.exp(log_prob - mb.log_prob)
         actor_weight = mb.actor_mask.astype(jnp.float32)
-        active_weight = mb.active.astype(jnp.float32)
+        active_weight = flat.active[critic_idx].astype(jnp.float32)
         unclipped = ratio * mb_adv
         clipped = jnp.clip(ratio, 1.0 - cfg.ppo.clip_epsilon, 1.0 + cfg.ppo.clip_epsilon) * mb_adv
         actor_loss = -masked_mean(jnp.minimum(unclipped, clipped), actor_weight)
@@ -319,14 +336,22 @@ def match_ppo_update(
 
     def epoch_update(carry, key):
         train_state = carry
-        permutation = jax.random.permutation(key, batch_size)
+        permutation = jax.random.permutation(key, samples)
 
         def minibatch_update(carry, idx):
             train_state, accum = carry
             mb_idx = jax.lax.dynamic_slice(permutation, (idx * minibatch_size,), (minibatch_size,))
+            if paired:
+                # Rollout columns are [all seat 0 games, all seat 1 games].
+                first = mb_idx + (mb_idx // games) * games
+                second = first + games
+                critic_idx = jnp.concatenate((first, second))
+                mb_idx = jnp.where(flat.actor_mask[first], first, second)
+            else:
+                critic_idx = mb_idx
             mb = jax.tree_util.tree_map(lambda x: x[mb_idx], flat)
             (_, metrics), grads = jax.value_and_grad(loss_fn, has_aux=True)(
-                train_state.params, mb, flat_advantages[mb_idx], flat_returns[mb_idx]
+                train_state.params, mb, flat_advantages[mb_idx], critic_idx
             )
             train_state = train_state.apply_gradients(grads=grads)
             accum = jax.tree_util.tree_map(lambda a, b: a + b, accum, metrics)
@@ -363,7 +388,7 @@ def make_match_train_iteration(cfg: JaxPPOConfig):
             last_value,
         )
         state, update_metrics = match_ppo_update(
-            state, transitions, advantages, returns, update_key, cfg
+            state, transitions, advantages, returns, update_key, cfg, paired_seats=True
         )
         return state, env, rng, {**stats, **update_metrics}
 

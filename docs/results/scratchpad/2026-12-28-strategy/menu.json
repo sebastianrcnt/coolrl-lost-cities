@@ -1,0 +1,36 @@
+{
+  "models": {
+    "m1": [
+      "runs/tmp/cuda-dD9GNZ/state.bin",
+      1000
+    ],
+    "m10": [
+      "runs/tmp/cuda-esGzvN/state.bin",
+      10000
+    ],
+    "c1": [
+      "runs/tmp/cuda-SlKdlW/state.bin.update1000",
+      1000
+    ],
+    "c65": [
+      "runs/tmp/dual10000-TgA1rU/card/state.bin.update6500",
+      6500
+    ],
+    "b10": [
+      "runs/tmp/cuda-JQWibv/state.bin",
+      10000
+    ]
+  },
+  "targets": [
+    "m10",
+    "c65",
+    "m1",
+    "c1",
+    "b10"
+  ],
+  "seed_fit": 615827,
+  "seed_test": 9152297,
+  "fit": 12,
+  "test": 24,
+  "pairs": 4096
+}

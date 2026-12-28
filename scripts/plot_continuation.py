@@ -12,7 +12,7 @@ from plot_behavior import axis, figure, gray, ink, label, rust, save, teal
 
 
 def main():
-    root = Path("runs/ppo3000")
+    root = Path("runs/archive/2026-12-27-pre-docker/ppo3000")
     banks = [json.loads((root / name / "results.json").read_text()) for name in ("eval", "confirm")]
     steps = np.array(sorted(map(int, banks[0]["snapshots"])))
     rows = [[bank["snapshots"][str(step)] for step in steps] for bank in banks]
