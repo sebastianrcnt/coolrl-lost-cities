@@ -23,6 +23,7 @@ from lost_cities_jax.expert import (
     expert_v3_action,
     expert_v4_action,
 )
+from lost_cities_jax.expert_v5 import expert_v5_action
 from lost_cities_jax.match import (
     match_legal_action_mask,
     match_reset_from,
@@ -44,7 +45,8 @@ from lost_cities_jax.types import (
 
 DEFAULT_BOTS = ("discard", "racer", "staller")
 SERIES_BOTS = (*DEFAULT_BOTS, "expert")
-BOTS = (*SERIES_BOTS, "expert2", "expert3", "expert3_no_delay", "expert4")
+GREEDY_BOTS = (*SERIES_BOTS, "expert2", "expert3", "expert3_no_delay", "expert4")
+BOTS = (*GREEDY_BOTS, "expert5")
 FIELDS = (
     "length",
     "forced",
@@ -82,6 +84,8 @@ def bot_action(mask, bot):
 
 def opponent_actions(boards, masks, bot):
     """Dispatch once per batch. Expert also needs the visible game state."""
+    if BOTS[bot] == "expert5":
+        return search_actions(boards, masks.any(-1))
     if BOTS[bot] == "expert4":
         return jax.vmap(expert_v4_action)(boards)
     if BOTS[bot] in ("expert3", "expert3_no_delay"):
@@ -92,6 +96,23 @@ def opponent_actions(boards, masks, bot):
     if BOTS[bot] == "expert":
         return jax.vmap(expert_action)(boards)
     return jax.vmap(bot_action, (0, None))(masks, bot)
+
+
+def search_actions(boards, active):
+    """Batch live V5 turns first, bounding temporary rollout memory."""
+    size = len(active)
+    width = min(128, size)
+    order = jnp.argsort(~active)
+
+    def chunk(i, result):
+        # dynamic_slice clamps a partial final block. Overlapping moves are deterministic.
+        ids = jax.lax.dynamic_slice_in_dim(order, i * width, width)
+        selected = jax.tree.map(lambda a: a[ids], boards)
+        return result.at[ids].set(jax.vmap(expert_v5_action)(selected))
+
+    batches = (active.sum() + width - 1) // width
+    moves = jax.lax.fori_loop(0, batches, chunk, jnp.zeros(size, dtype=jnp.int32))
+    return jnp.where(active, moves, 0)
 
 
 def actor_weights(params):
@@ -189,7 +210,11 @@ def evaluate(net, initial, seats, bot, key, threshold=None, *, temperature=1.0, 
         )
         if threshold is not None:
             choice = break_stall(choice, idle, threshold)
-        act = jnp.where(own, choice, opponent_actions(env.round, mask, bot))
+        if BOTS[bot] == "expert5":
+            other = search_actions(env.round, active & ~own)
+        else:
+            other = opponent_actions(env.round, mask, bot)
+        act = jnp.where(own, choice, other)
         after, _, _, board = jax.vmap(match_step_with_round)(env, act)
         ended = active & board.done
         rival = active & ~own

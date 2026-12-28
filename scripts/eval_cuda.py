@@ -1,4 +1,4 @@
-"""Evaluate a native CUDA checkpoint against native, Orbax or Expert v4 opponents."""
+"""Evaluate a native CUDA checkpoint against native, Orbax or Expert v4/v5 opponents."""
 
 import argparse
 import json
@@ -15,7 +15,7 @@ from lost_cities_jax.opponents import paired_bank
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("candidate", type=Path)
-    parser.add_argument("opponents", nargs="+", help="state.bin, Orbax checkpoint or expert4")
+    parser.add_argument("opponents", nargs="+", help="state.bin, Orbax checkpoint, expert4 or expert5")
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--deals", type=int, default=4096)
     parser.add_argument("--seed", type=int, default=2026122701)
@@ -37,13 +37,15 @@ def main():
     for i, name in enumerate(args.opponents):
         path = Path(name)
         cap = 5
-        if name == "expert4":
+        if name in ("expert4", "expert5"):
             rival = None
         elif path.is_file():
             rival, _ = load_native(path)
         else:
             rival, cap = load(path)
-        stats, margins = record(net, rival, bank, key, other_cap=cap)
+        stats, margins = record(
+            net, rival, bank, key, other_cap=cap, expert=name if rival is None else "expert4"
+        )
         stats["wins"] = int((margins > 0).sum())
         stats["losses"] = int((margins < 0).sum())
         stats["margins"] = f"margins-{i}.npy"

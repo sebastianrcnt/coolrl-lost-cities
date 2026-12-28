@@ -27,7 +27,7 @@ def main():
         if adam != step * 128:
             raise ValueError(f"Incorrect checkpoint {path}")
         margins = {}
-        for bot, name in enumerate(op.BOTS):
+        for bot, name in enumerate(op.GREEDY_BOTS):
             hist, lead, done = jax.device_get(op.evaluate(net, *bank, bot, key))
             if not done or lead.shape != (8192,):
                 raise RuntimeError(f"Incomplete matches at {step} vs {name}")

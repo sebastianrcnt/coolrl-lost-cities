@@ -52,9 +52,10 @@ def transfer_probability(logits, donor, group):
     return logits + jnp.where(group, (odds(donor) - odds(logits))[:, None], 0.0)
 
 
-@jax.jit(static_argnames=("track_entropy",))
+@jax.jit(static_argnames=("track_entropy", "expert"))
 def paired(
-    net, other, initial, seats, key, cap, other_cap, bias=None, donor=None, *, track_entropy=False
+    net, other, initial, seats, key, cap, other_cap, bias=None, donor=None, *, track_entropy=False,
+    expert="expert4",
 ):
     idx = jnp.arange(len(seats))
 
@@ -96,9 +97,11 @@ def paired(
             policy += jnp.stack([jnp.where(active, categorical_entropy(logits), 0.0), active], 1)
         move = jax.random.categorical(jax.random.fold_in(key, t), logits)
         if other is None:
-            move = jnp.where(
-                own, move, op.opponent_actions(s.round, mask, op.BOTS.index("expert4"))
-            )
+            if expert == "expert5":
+                rival = op.search_actions(s.round, ~s.done & ~own)
+            else:
+                rival = op.opponent_actions(s.round, mask, op.BOTS.index(expert))
+            move = jnp.where(own, move, rival)
         after, _, _, board = jax.vmap(op.match_step_with_round)(s, move)
         ended = board.done & ~s.done
         opened = (board.col_len[idx, seats] > 0).sum(1)
@@ -136,8 +139,10 @@ def paired(
     return score[idx, seats] - score[idx, 1 - seats], stats, env.done.all()
 
 
-def record(net, other, bank, key, cap=5, other_cap=5, bias=None, donor=None):
-    x, s, done = jax.device_get(paired(net, other, *bank, key, cap, other_cap, bias, donor))
+def record(net, other, bank, key, cap=5, other_cap=5, bias=None, donor=None, *, expert="expert4"):
+    x, s, done = jax.device_get(
+        paired(net, other, *bank, key, cap, other_cap, bias, donor, expert=expert)
+    )
     if not done or not (s[:, 0] == 3).all() or (s[:, 1] > cap * 3).any():
         raise RuntimeError("Invalid match or cap")
     result = dict(
