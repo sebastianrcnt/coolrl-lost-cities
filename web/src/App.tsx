@@ -28,11 +28,13 @@ import { expertV4Action } from "./model/expertV4";
 import { expertV3Action } from "./model/expertV3";
 import { expertAction } from "./model/expert";
 import { useCardMotion } from "./ui/useCardMotion";
+import { flushMoves, lan, lanPolicy, newId, recordMove } from "./model/lan";
 
 /** One deal, or the classic three-round match decided on the summed total. */
 export type Mode = 1 | 3;
 
-const opponent = selectedOpponent(new URLSearchParams(window.location.search).get("bot"));
+const opponent = lan ? { id: "card-060-1000", name: "PPO1000 λ.60", url: undefined }
+  : selectedOpponent(new URLSearchParams(window.location.search).get("bot"));
 const bot = opponent.id;
 const expert = !opponent.url;
 const modelName = opponent.name.toUpperCase();
@@ -128,7 +130,7 @@ function publishSeed(seed: string): void {
   window.history.replaceState(null, "", url);
 }
 
-function initialGame(): Pick<SavedGame, "seed" | "frames" | "cursor" | "resultOpen" | "mode"> {
+function initialGame(): SavedGame {
   const requested = new URLSearchParams(window.location.search).get("seed");
   const mode = loadMode();
   const saved = parseSavedGame(window.localStorage.getItem(SAVE_KEY));
@@ -138,7 +140,7 @@ function initialGame(): Pick<SavedGame, "seed" | "frames" | "cursor" | "resultOp
     return saved;
   }
   const seed = requestedSeed || randomSeed();
-  return { seed, mode, frames: [openingFrame(seed, mode)], cursor: 0, resultOpen: true };
+  return { version: 2, seed, mode, frames: [openingFrame(seed, mode)], cursor: 0, resultOpen: true };
 }
 
 function App() {
@@ -149,7 +151,9 @@ function App() {
   const [cursor, setCursor] = useState(initial.cursor);
   const [seedDraft, setSeedDraft] = useState("");
   const [resultOpen, setResultOpen] = useState(initial.resultOpen);
-  const [policy, setPolicy] = useState<Opponent | null>(expert ? expertBot : null);
+  const [gameId, setGameId] = useState(() => lan ? initial.gameId ?? newId() : undefined);
+  const [recordStatus, setRecordStatus] = useState("기보 자동 저장");
+  const [policy, setPolicy] = useState<Opponent | null>(lan ? lanPolicy : expert ? expertBot : null);
   const [modelMessage, setModelMessage] = useState(expert ? modelName : `${modelName} 불러오는 중`);
   const [thinking, setThinking] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -176,9 +180,15 @@ function App() {
     window.localStorage.setItem(UNDO_KEY, undoEnabled ? "on" : "off");
   }, [undoEnabled]);
   useEffect(() => {
-    const saved: SavedGame = { version: 2, seed, mode, frames, cursor, resultOpen };
+    const saved: SavedGame = { version: 2, gameId, seed, mode, frames, cursor, resultOpen };
     window.localStorage.setItem(SAVE_KEY, JSON.stringify(saved));
-  }, [cursor, frames, mode, resultOpen, seed]);
+  }, [cursor, frames, mode, resultOpen, seed, gameId]);
+  useEffect(() => {
+    if (!lan) return;
+    void flushMoves(setRecordStatus);
+    const timer = window.setInterval(() => void flushMoves(setRecordStatus), 5000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   useEffect(() => {
     function onResize() { setViewportWidth(window.innerWidth); }
@@ -226,6 +236,11 @@ function App() {
   /** Record a new step and make it the position on screen. Anything that had
    *  been undone is discarded — acting is what branches the game. */
   function pushFrame(frame: Frame) {
+    if (gameId && frame.move) {
+      const actions = frames.slice(0, cursor + 1).flatMap(f => f.move ? [f.move.action] : []);
+      recordMove(gameId, seed, match, frame.state, actions, frame.move.action);
+      void flushMoves(setRecordStatus);
+    }
     setFrames((items) => [...items.slice(0, cursor + 1), frame]);
     setCursor(cursor + 1);
   }
@@ -275,6 +290,7 @@ function App() {
     generation.current += 1;
     resetMotion();
     setSeed(nextSeed);
+    if (lan) setGameId(newId());
     setMode(nextMode);
     setFrames([openingFrame(nextSeed, nextMode)]);
     setCursor(0);
@@ -384,7 +400,7 @@ function App() {
   return (
     <main className="app-shell">
       <section className="score-plaque score-plaque--rival" aria-label={`상대 점수 ${scores[1]}`}>
-        <div><strong>상대</strong><small>{modelMessage}</small></div><b>{scores[1]}</b>
+        <div><strong>{lan ? recordStatus : "상대"}</strong><small>{modelMessage}</small></div><b>{scores[1]}</b>
       </section>
 
       <div className="opponent-hand" aria-label="상대 손패">
@@ -399,6 +415,7 @@ function App() {
         <button className="menu-button" onClick={() => setMenuOpen((open) => !open)}>메뉴</button>
         {menuOpen && (
           <div className="menu-popover">
+            {lan ? <span>Card Head PPO1000 · λ 0.60</span> : <>
             <label className="opponent-label" htmlFor="opponent">대전 상대</label>
             <select
               id="opponent"
@@ -412,6 +429,7 @@ function App() {
                 </optgroup>
               ))}
             </select>
+            </>}
             <button onClick={() => restart()}>새 게임</button>
             <button onClick={() => restart(seed)}>같은 시드로 다시</button>
             <div className="menu-modes" role="group" aria-label="게임 길이">

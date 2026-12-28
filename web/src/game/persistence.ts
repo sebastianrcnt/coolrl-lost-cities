@@ -15,6 +15,7 @@ export interface SavedFrame {
 }
 
 export interface SavedGame {
+  gameId?: string;
   version: 2;
   seed: string;
   /** 1 for a one-off deal, 3 for the classic match. */
