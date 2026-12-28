@@ -29,6 +29,7 @@ import LostCities.Sequence
 import LostCities.OnPath
 import LostCities.Tradeoff
 import LostCities.OpenCap
+import LostCities.CapValue
 import LostCities.Rush
 
 /-! Public entry point and axiom audit of the game-theoretic results. -/
@@ -387,3 +388,9 @@ import LostCities.Rush
 #print axioms LostCities.OpenCap.zero_fails
 #print axioms LostCities.Rush.round_exhausts
 #print axioms LostCities.Rush.round_short
+#print axioms LostCities.OpenCap.holds_iff
+#print axioms LostCities.OpenCap.negative_iff
+#print axioms LostCities.OpenCap.four_zero_iff
+#print axioms LostCities.OpenCap.four_negative_iff
+#print axioms LostCities.OpenCap.exists_safe
+#print axioms LostCities.OpenCap.four_attack_iff
