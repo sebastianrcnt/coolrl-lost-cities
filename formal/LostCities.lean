@@ -28,6 +28,8 @@ import LostCities.OpenChoice
 import LostCities.Sequence
 import LostCities.OnPath
 import LostCities.Tradeoff
+import LostCities.OpenCap
+import LostCities.Rush
 
 /-! Public entry point and axiom audit of the game-theoretic results. -/
 #print axioms LostCities.exists_nash
@@ -378,3 +380,10 @@ import LostCities.Tradeoff
 #print axioms LostCities.Tree.series_nodes
 #print axioms LostCities.Tree.node_ratio
 #print axioms LostCities.Tree.node_digits
+#print axioms LostCities.OpenCap.Holds.mono
+#print axioms LostCities.OpenCap.five_iff
+#print axioms LostCities.OpenCap.beaten
+#print axioms LostCities.OpenCap.zero_gap
+#print axioms LostCities.OpenCap.zero_fails
+#print axioms LostCities.Rush.round_exhausts
+#print axioms LostCities.Rush.round_short
