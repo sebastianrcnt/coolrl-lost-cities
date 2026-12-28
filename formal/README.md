@@ -1,5 +1,7 @@
 # Lost Cities의 혼합전략 내시 균형
 
+[절대적 악수와 내시 균형에서 제외되는 수](../docs/results/scratchpad/2026-12-28-absolute.md)에서 숨은 패 전체에 통하는 판정과 덱 두 장인 실제 국면을 다룬다.
+
 [게임 트리의 크기](../docs/results/scratchpad/2026-12-28-tree-size.md)에서 세 라운드의 합법 종료 경로와 전체 노드 수를 구분하고 상·하한을 증명했다.
 
 [균형 경로에서 실제 행동이 갈리는 조건](../docs/results/scratchpad/2026-12-28-pure-path.md)에서 최선 대응과 균형 상대를 구분하고 두 셔플 종반의 순수 균형을 확인했다.

@@ -42,3 +42,10 @@ def recycle : Plan := fun i =>
 def capped := play recycle recycle 0 (fun _ _ => none) 400 start
 #guard capped.stock.length == 42 && (capped.past false 0 399).isSome
 end Checks
+
+#print axioms LostCities.Absolute.terminal_iff
+#print axioms LostCities.Absolute.reply_gap
+#print axioms LostCities.Absolute.excluded
+#print axioms LostCities.Absolute.Example.seven
+#print axioms LostCities.Absolute.Example.eight
+#print axioms LostCities.Absolute.Example.only_ten
