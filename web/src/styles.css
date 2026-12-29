@@ -36,9 +36,6 @@
   -webkit-user-select: text;
 }
 html, body, #root { min-width: 1024px; min-height: 100%; margin: 0; }
-/* Below the supported minimum width/height the board no longer shrinks
-   (app-shell keeps a 1024x720 floor), so allow scrolling instead of clipping
-   content the user has no other way to reach. */
 body { min-height: 100vh; overflow: auto; background: #101313; }
 button { color: inherit; font: inherit; }
 button:focus-visible { outline: 2px solid var(--gold); outline-offset: 4px; }
@@ -805,3 +802,97 @@ button.card:disabled { cursor: default; }
 }
 .menu-toggle input { width: 15px; height: 15px; accent-color: var(--gold); cursor: pointer; }
 .menu-toggle span { padding: 0; color: #9a9d97; }
+
+.history-list summary { cursor: pointer; padding: 10px 4px; font-size: 13px; }
+.history-list { min-width: 0; }
+.history-list label { display: grid; gap: 6px; padding: 8px 0; font-size: 12px; }
+.history-list input { width: 100%; min-width: 0; }
+.menu-popover button, .menu-popover span { font-size: 12px; letter-spacing: .02em; }
+.history-list button { width: 100%; height: auto; min-height: 46px; overflow-wrap: anywhere; }
+.review-bar {
+  position: absolute;
+  bottom: 4px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 15;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.review-bar input { accent-color: var(--gold); }
+.review-bar button, .prompt-row button {
+  background: #101817;
+  border: 1px solid var(--gold-dim);
+  border-radius: 8px;
+  font-size: 13px;
+  padding: 7px 10px;
+  cursor: pointer;
+}
+.review-bar button:disabled { opacity: .45; }
+.review-bar button:enabled:hover, .prompt-row button:hover { border-color: var(--gold); }
+@media (min-width: 1024px) {
+  .app-shell:has(.review-bar) .human-hand { bottom: 43px; }
+  .app-shell:has(.review-bar) .prompt-row { bottom: 214px; }
+}
+@media (min-width: 1024px) and (max-height: 820px) {
+  .app-shell:has(.review-bar) .human-hand { transform: translateX(-50%) scale(.86); transform-origin: bottom; }
+  .app-shell:has(.review-bar) .prompt-row { bottom: 166px; }
+}
+@media (max-width: 1023px) {
+  html, body, #root, .app-shell { min-width: 0; }
+  .app-shell { height: 100dvh; min-height: 660px; --mini: clamp(58px, 17vw, 88px); }
+  .score-plaque { left: 6px; width: 104px; height: 36px; padding: 4px 7px; }
+  .score-plaque > b { font-size: 18px; }
+  .score-plaque strong { letter-spacing: 0; font-size: 11px; }
+  .score-plaque--rival { top: 6px; }
+  .score-plaque--human { bottom: 8px; }
+  .menu-wrap { top: 6px; right: 6px; }
+  .menu-button { width: 56px; height: 36px; }
+  .record-status { position: absolute; right: 0; top: 40px; font-size: 10px; margin: 0; }
+  .round-strip { top: 9px; left: 50%; transform: translateX(-50%); padding: 5px 9px; }
+  .round-strip em { display: none; }
+  .opponent-hand { top: 47px; transform: translateX(-50%) scale(.59); transform-origin: top center; }
+  .table-center { top: 90px; bottom: 220px; width: min(98%, 620px); }
+  .lane { padding: 0 2px; grid-template-rows: minmax(0, 1fr) var(--mini) 18px minmax(0, 1fr); }
+  .lane__ghost, .lane__discard .lane__ghost, .card--compact { width: min(15vw, 68px); height: var(--mini); }
+  .card-stack .card + .card { margin-top: calc(5px - var(--mini)); }
+  .score-chip { font-size: 10px; padding: 2px; min-width: 28px; }
+  .lane__zone .score-chip { right: 0; }
+  .deck-stack { top: auto; bottom: 153px; right: 5px; width: 62px; height: 60px; transform: none; }
+  .deck-stack .card--back { width: 46px; height: 58px; }
+  .deck-stack strong { position: absolute; margin: 0; top: 16px; font-size: 20px; }
+  .deck-stack > span, .deck-stack .card__back-frame { display: none; }
+  .prompt-row { left: 5px; right: 70px; bottom: 174px; }
+  .turn-prompt { font-size: 13px; white-space: normal; }
+  .human-hand {
+    bottom: 64px;
+    width: min(98%, 680px);
+    height: 84px;
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 12%;
+    gap: .5%;
+  }
+  .human-hand .card { width: 100%; height: clamp(65px, 18vw, 82px); margin-left: 0 !important; }
+  .card .card__center b { font-size: 20px; }
+  .card .card__center i { font-size: 15px; margin: 0; }
+  .card .card__center small, .card .card__corner--bottom { display: none; }
+  .card .card__corner--top { left: 2px; top: 1px; }
+  .card .card__corner--top b { font-size: 10px; }
+  .card .card__corner--top i { display: none; }
+  .human-hand .card__corner--top { background: transparent; box-shadow: none; padding: 0; }
+  .human-hand .card__center--handshake::before { content: "투자"; white-space: nowrap; font-size: 12px; }
+  .human-hand .card__center { padding-top: 7px; }
+  .lane__name { font-size: 9px; letter-spacing: .06em; }
+  .control-stack { bottom: 9px; right: 6px; width: auto; flex-direction: row; gap: 4px; }
+  .control-stack button, .review-bar button { padding: 0 6px; height: 32px; font-size: 11px; }
+  .review-bar { width: 99%; gap: 3px; flex-wrap: wrap; }
+  .review-bar input { order: -1; flex-basis: 95%; margin: 0; }
+  .app-shell:has(.review-bar) .score-plaque--human { bottom: 160px; width: 70px; }
+  .app-shell:has(.review-bar) .prompt-row { left: 80px; }
+  .result-card { width: 96%; padding: 14px 6px; }
+  .result-card button { padding: 0 12px; }
+  .result-table td, .result-table th { padding: 6px 2px; }
+}

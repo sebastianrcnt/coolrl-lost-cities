@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import { emptySelection as EMPTY_SELECTION, previousDecision, replay, timeline, type RecordEntry } from "./game/timeline";
 import { Board } from "./components/Board";
 import { Card, CardBack } from "./components/Card";
 import { ResultCard, RoundOverlay } from "./components/Scoreboard";
@@ -15,13 +16,12 @@ import {
   matchAdvanceRound,
   matchFromOrders,
   matchLegalActionMask,
-  matchScore,
   matchStep,
   roundScore,
   type MatchState,
 } from "./game/match";
 import { matchFromSeed, normalizeSeed, randomSeed } from "./game/random";
-import { parseSavedGame, SAVED_GAME_KEY, type SavedGame } from "./game/persistence";
+import { parseSavedGame, SAVED_GAME_KEY, type SavedGame, type SavedFrame as Frame } from "./game/persistence";
 import { DRAW_DECK, N_CARDS, PLAY, type PlaceType } from "./game/types";
 import { opponentGroups, selectedOpponent } from "./model/catalog";
 import { expertV4Action } from "./model/expertV4";
@@ -65,29 +65,21 @@ function loadMode(): Mode {
   return window.localStorage.getItem(MODE_KEY) === "1" ? 1 : 3;
 }
 
-// Off by default: taking moves back is a training aid, not how the game is played,
-// and the default should be the honest game. When on, undo/redo walk the whole
-// timeline -- across the rival's moves and earlier rounds, not just your turn.
+const HISTORY_KEY = SAVE_KEY + ".history";
+function readHistory(): RecordEntry[] {
+  try {
+    const entries = JSON.parse(localStorage.getItem(HISTORY_KEY) ?? "[]");
+    return Array.isArray(entries) ? entries.filter(e => typeof e?.seed === "string" && Array.isArray(e.actions)) : [];
+  } catch { return []; }
+}
+
 const UNDO_KEY = "lost-cities.undo";
 
 function loadUndoEnabled(): boolean {
   return window.localStorage.getItem(UNDO_KEY) === "on";
 }
 
-type Selection = { handSlot: number | null; placeType: PlaceType | null };
-const EMPTY_SELECTION: Selection = { handSlot: null, placeType: null };
-
-/**
- * One undoable step. A turn is several of these — picking a card, choosing where
- * it goes, then drawing — and each is undone on its own, so undo never throws
- * away a whole turn's thinking. A rival move is one frame too, which is what
- * makes a finished game reviewable ply by ply.
- */
-interface Frame {
-  state: MatchState;
-  selection: Selection;
-  move?: { player: 0 | 1; action: number };
-}
+type Selection = Frame["selection"];
 
 // The hand row is centered, so the binding constraint is the score plaque
 // column on the left (mirrored as a keep-out on the right to stay centered).
@@ -124,9 +116,10 @@ function openingFrame(seed: string, mode: Mode): Frame {
 }
 
 /** Keep the address bar in sync so the current deal stays shareable. */
-function publishSeed(seed: string): void {
+function publishSeed(seed: string, mode: Mode): void {
   const url = new URL(window.location.href);
   url.searchParams.set("seed", seed);
+  url.searchParams.set("rounds", String(mode));
   window.history.replaceState(null, "", url);
 }
 
@@ -147,11 +140,19 @@ function App() {
   const [initial] = useState(initialGame);
   const [seed, setSeed] = useState(initial.seed);
   const [mode, setMode] = useState<Mode>(initial.mode as Mode);
-  const [frames, setFrames] = useState<Frame[]>(initial.frames);
-  const [cursor, setCursor] = useState(initial.cursor);
+  const [frames, setFrames] = useState<Frame[]>(() => timeline(initial.frames));
+  const [draft, setDraft] = useState<Selection>(initial.frames[initial.frames.length - 1].selection);
+  const [review, setReview] = useState<{ frames: Frame[]; index: number; seed: string } | null>(() =>
+    initial.cursor < initial.frames.length - 1 ? {
+      frames: timeline(initial.frames), seed: initial.seed,
+      index: timeline(initial.frames.slice(0, initial.cursor + 1)).length - 1,
+    } : null);
+  const [history, setHistory] = useState(readHistory);
+  const [error, setError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [seedDraft, setSeedDraft] = useState("");
   const [resultOpen, setResultOpen] = useState(initial.resultOpen);
-  const [gameId, setGameId] = useState(() => lan ? initial.gameId ?? newId() : undefined);
+  const [gameId, setGameId] = useState(() => initial.gameId ?? newId());
   const [recordStatus, setRecordStatus] = useState("기보 자동 저장");
   const [policy, setPolicy] = useState<Opponent | null>(lan ? lanPolicy : expert ? expertBot : null);
   const [modelMessage, setModelMessage] = useState(expert ? modelName : `${modelName} 불러오는 중`);
@@ -162,27 +163,35 @@ function App() {
   const generation = useRef(0);
   const { cardRef, deckRef, overlayRef, resetMotion } = useCardMotion();
 
-  const { state: match, selection } = frames[cursor];
-  // The board on screen is the round in play; the match is what decides the game.
+  const current = frames[frames.length - 1].state;
+  const match = review ? review.frames[review.index].state : current;
+  const selection = review ? EMPTY_SELECTION : draft;
   const state = match.round;
-  // When enabled, undo/redo walk the whole timeline -- back through your committed
-  // moves, the rival's replies, and earlier rounds, not just the current turn. The
-  // rival is held whenever there are moves ahead to redo, so stepping back never
-  // makes it replay the move you are reviewing.
-  const canUndo = undoEnabled && cursor > 0;
-  const canRedo = undoEnabled && cursor < frames.length - 1;
-  const latestMatch = useRef(match);
+  const decision = previousDecision(frames);
+  const canUndo = undoEnabled && !review && decision >= 0;
+  const canAct = !review && !match.done && !match.roundComplete && state.toMove === 0;
+  const actions = useMemo(() => frames.flatMap(f => f.move ? [f.move.action] : []), [frames]);
 
-  useEffect(() => { publishSeed(seed); }, [seed]);
-  useEffect(() => { latestMatch.current = match; }, [match]);
+  useEffect(() => { publishSeed(seed, mode); }, [seed, mode]);
   useEffect(() => { window.localStorage.setItem(MODE_KEY, String(mode)); }, [mode]);
   useEffect(() => {
     window.localStorage.setItem(UNDO_KEY, undoEnabled ? "on" : "off");
   }, [undoEnabled]);
   useEffect(() => {
-    const saved: SavedGame = { version: 2, gameId, seed, mode, frames, cursor, resultOpen };
-    window.localStorage.setItem(SAVE_KEY, JSON.stringify(saved));
-  }, [cursor, frames, mode, resultOpen, seed, gameId]);
+    const cursor = frames.length - 1;
+    const saved: SavedGame = { version: 2, gameId, seed, mode, frames: frames.map((f, i) =>
+      i === cursor ? { ...f, selection: draft } : f), cursor, resultOpen };
+    try { localStorage.setItem(SAVE_KEY, JSON.stringify(saved)); }
+    catch { setRecordStatus("브라우저 저장 공간 부족"); }
+  }, [frames, draft, mode, resultOpen, seed, gameId]);
+  useEffect(() => {
+    if (!actions.length) return;
+    const item = { game: gameId, seed, mode, actions, done: current.done, time: new Date().toISOString() };
+    const next = [item, ...readHistory().filter(e => e.game !== gameId)].slice(0, 100);
+    setHistory(next);
+    try { localStorage.setItem(HISTORY_KEY, JSON.stringify(next)); }
+    catch { setRecordStatus("브라우저 저장 공간 부족"); }
+  }, [actions, seed, gameId, mode, current.done]);
   useEffect(() => {
     if (!lan) return;
     void flushMoves(setRecordStatus);
@@ -233,25 +242,21 @@ function App() {
     return () => { cancelled = true; };
   }, []);
 
-  /** Record a new step and make it the position on screen. Anything that had
-   *  been undone is discarded — acting is what branches the game. */
   function pushFrame(frame: Frame) {
-    if (gameId && frame.move) {
-      const actions = frames.slice(0, cursor + 1).flatMap(f => f.move ? [f.move.action] : []);
-      recordMove(gameId, seed, match, frame.state, actions, frame.move.action);
-      void flushMoves(setRecordStatus);
+    if (lan && frame.move) {
+      try {
+        recordMove(gameId, seed, current, frame.state, actions, frame.move.action);
+        void flushMoves(setRecordStatus);
+      } catch { setRecordStatus("기보 저장 실패 · 저장 공간 확인"); }
     }
-    setFrames((items) => [...items.slice(0, cursor + 1), frame]);
-    setCursor(cursor + 1);
+    setDraft(EMPTY_SELECTION);
+    setFrames(items => [...items, frame]);
+    setResultOpen(true);
   }
-
-  // Suspended while there are undone moves ahead: otherwise stepping back into
-  // the rival's turn would instantly replay the very move being reviewed.
-  const rivalSuspended = canRedo;
 
   useEffect(() => {
     // No move while a finished round is being shown -- the player advances it.
-    if (!policy || rivalSuspended || match.done || match.roundComplete || state.toMove !== 1) return;
+    if (!policy || review || error || match.done || match.roundComplete || state.toMove !== 1) return;
     const currentGeneration = generation.current;
     const timer = window.setTimeout(async () => {
       setThinking(true);
@@ -264,24 +269,35 @@ function App() {
           move: { player: 1, action },
         });
       } catch (error) {
+        if (generation.current !== currentGeneration) return;
         console.error("AI action failed", error);
-        setModelMessage("모델 추론 오류");
+        setError(true);
       } finally {
         if (generation.current === currentGeneration) setThinking(false);
       }
     }, 620);
-    return () => window.clearTimeout(timer);
-  }, [policy, rivalSuspended, match, seed, state.toMove]);
+    return () => {
+      window.clearTimeout(timer);
+      generation.current++;
+    };
+  }, [policy, review, match, seed, state.toMove, error, attempt]);
+
+  function retry() {
+    setError(false);
+    setAttempt(n => n + 1);
+  }
+
+  useEffect(() => {
+    if (!error || review) return;
+    window.addEventListener("online", retry);
+    return () => window.removeEventListener("online", retry);
+  }, [error, review]);
 
   /** Deal the next round from the round-complete pause. */
   function advanceRound() {
     generation.current += 1;
     resetMotion();
-    setFrames((items) => [...items.slice(0, cursor + 1), {
-      state: matchAdvanceRound(match),
-      selection: EMPTY_SELECTION,
-    }]);
-    setCursor(cursor + 1);
+    pushFrame({ state: matchAdvanceRound(current), selection: EMPTY_SELECTION });
   }
 
   /** Deal a game. Without a seed this rolls a fresh one; the same seed always
@@ -290,10 +306,12 @@ function App() {
     generation.current += 1;
     resetMotion();
     setSeed(nextSeed);
-    if (lan) setGameId(newId());
+    setGameId(newId());
+    setReview(null);
+    setError(false);
     setMode(nextMode);
     setFrames([openingFrame(nextSeed, nextMode)]);
-    setCursor(0);
+    setDraft(EMPTY_SELECTION);
     setSeedDraft("");
     setResultOpen(true);
     setThinking(false);
@@ -305,41 +323,77 @@ function App() {
     if (requested !== "") restart(requested);
   }
 
-  function moveCursor(next: number) {
-    if (next < 0 || next >= frames.length) return;
-    generation.current += 1;
-    setCursor(next);
+  function showReview(items = frames, gameSeed = seed, index = items.length - 1) {
+    generation.current++;
     setThinking(false);
     setMenuOpen(false);
+    setReview({ frames: items, index, seed: gameSeed });
   }
 
-  const undo = () => { if (canUndo) moveCursor(cursor - 1); };
-  const redo = () => { if (canRedo) moveCursor(cursor + 1); };
+  function openRecord(entry: RecordEntry) {
+    try { showReview(replay(entry), entry.seed, 0); }
+    catch { window.alert("이 기보를 재생할 수 없습니다."); }
+  }
+
+  async function importRecord(file: File) {
+    try {
+      if (file.size > 1024 * 1024) throw new Error();
+      openRecord(JSON.parse(await file.text()));
+    } catch { window.alert("기보 JSON 파일을 확인해 주세요."); }
+  }
+
+  function seek(index: number) {
+    if (!review || index < 0 || index >= review.frames.length) return;
+    if (review.frames[index].state.roundIdx !== match.roundIdx) resetMotion();
+    setReview({ ...review, index });
+  }
+
+  function branch(items: Frame[], index: number, gameSeed: string) {
+    const target = items[index].state;
+    if (target.done) return;
+    restart(gameSeed, target.totalRounds as Mode);
+    setFrames(items.slice(0, index + 1));
+  }
+
+  function undo() {
+    if (canUndo) branch(frames, decision, seed);
+  }
 
   function chooseCard(handSlot: number) {
-    if (state.toMove !== 0 || match.done) return;
-    const next = selection.handSlot !== handSlot || selection.placeType !== null
-      ? { handSlot, placeType: null }
-      : EMPTY_SELECTION;
-    pushFrame({ state: match, selection: next });
+    if (!canAct) return;
+    setDraft(selection.handSlot !== handSlot || selection.placeType !== null
+      ? { handSlot, placeType: null } : EMPTY_SELECTION);
   }
 
   function choosePlace(placeType: PlaceType) {
-    if (selection.handSlot === null) return;
-    pushFrame({ state: match, selection: { ...selection, placeType } });
+    if (canAct && selection.handSlot !== null) setDraft({ ...selection, placeType });
   }
 
   function cancelPlace() {
-    if (selection.handSlot === null || selection.placeType === null) return;
-    pushFrame({ state: match, selection: { ...selection, placeType: null } });
+    setDraft({ ...selection, placeType: null });
   }
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
-      if (event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement) return;
-      if (event.key === "Escape") undo();
-      if (event.key === "ArrowLeft") undo();
-      if (event.key === "ArrowRight") redo();
+      if (event.altKey || event.metaKey || event.ctrlKey || event.shiftKey || event.isComposing ||
+          event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement) return;
+      if (event.key === "Escape") {
+        if (menuOpen) setMenuOpen(false);
+        else if (review) setReview(null);
+        else if (match.done) setResultOpen(false);
+        else setDraft(EMPTY_SELECTION);
+        return;
+      }
+      if (menuOpen) return;
+      if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+        if (review) {
+          event.preventDefault();
+          seek(review.index + (event.key === "ArrowLeft" ? -1 : 1));
+        } else if (event.key === "ArrowLeft" && canUndo && !event.repeat) {
+          event.preventDefault();
+          undo();
+        }
+      }
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
@@ -379,12 +433,9 @@ function App() {
     ? "무승부"
     : scores[0] > scores[1] ? "승리" : "패배";
 
-  // While the rival is paused on its own turn (or on the final position) nothing
-  // will happen until the move is redone or play is resumed — say so. On your own
-  // turn the normal prompt still applies: you can simply play on from here.
-  const reviewingRival = rivalSuspended && (match.done || state.toMove === 1);
-  const status = reviewingRival
-    ? "되돌리는 중 — 다시 진행하려면 앞으로"
+  const status = review
+    ? `복기 · ${match.roundIdx + 1}라운드 ${state.stepCount}수 · ${match.done ? outcome : match.roundComplete ? "라운드 종료" : state.toMove ? "상대 차례" : "내 차례"}`
+    : error ? "AI 응답 실패"
     : match.done
       ? outcome
       : match.roundComplete
@@ -399,6 +450,7 @@ function App() {
 
   return (
     <main className="app-shell">
+      <div inert={!review && (match.roundComplete || (match.done && resultOpen))}>
       <section className="score-plaque score-plaque--rival" aria-label={`상대 점수 ${scores[1]}`}>
         <div><strong>상대 점수</strong><small>{modelMessage}</small></div><b>{scores[1]}</b>
       </section>
@@ -464,13 +516,26 @@ function App() {
                 checked={undoEnabled}
                 onChange={(event) => setUndoEnabled(event.target.checked)}
               />
-              <span>되돌리기 / 다시 · 전체 되감기</span>
+              <span>되돌리기 · 복기에서 이어두기</span>
             </label>
+            <details className="history-list">
+              <summary>이전 대국 · 이 브라우저 ({history.length})</summary>
+              <label>기보 JSON 열기
+                <input type="file" accept=".json,application/json" onChange={event => {
+                  const file = event.currentTarget.files?.[0];
+                  event.currentTarget.value = "";
+                  if (file) void importRecord(file);
+                }}/>
+              </label>
+              {history.map(entry => <button key={entry.game} onClick={() => openRecord(entry)}>
+                {entry.seed} · {entry.mode}R · {entry.actions.length}수 · {entry.done ? "종료" : "진행"}<br/>
+                {new Date(entry.time).toLocaleString("ko-KR")}</button>)}
+            </details>
           </div>
         )}
       </div>
 
-      {mode === N_ROUNDS && (
+      {match.totalRounds === N_ROUNDS && (
         <div className="round-strip" aria-label={`${N_ROUNDS}라운드 중 ${match.roundIdx + 1}라운드`}>
           {Array.from({ length: N_ROUNDS }, (_, round) => (
             <span
@@ -515,9 +580,10 @@ function App() {
       </button>
 
       <div className="prompt-row">
-        <p className={`turn-prompt ${thinking ? "turn-prompt--thinking" : ""} ${reviewingRival ? "turn-prompt--review" : ""}`}>
+        <p className={`turn-prompt ${thinking ? "turn-prompt--thinking" : ""} ${review ? "turn-prompt--review" : ""}`}>
           {status}
         </p>
+        {error && !review && <button onClick={retry}>다시 시도</button>}
       </div>
 
       <section className="human-hand" aria-label="내 손패">
@@ -526,7 +592,7 @@ function App() {
             card={card}
             key={card}
             selected={selection.handSlot === slot}
-            disabled={state.toMove !== 0 || match.done}
+            disabled={!canAct}
             onClick={() => chooseCard(slot)}
             style={position === 0 ? undefined : { marginLeft: handCardMarginLeft }}
             innerRef={cardRef(card)}
@@ -538,48 +604,46 @@ function App() {
         <div><strong>나 <i /></strong><small>{state.toMove === 0 && !match.done ? "내 차례" : "현재 점수"}</small></div><b>{scores[0]}</b>
       </section>
 
-      <div className="control-stack">
-        {undoEnabled && (
-          <>
-            <button type="button" onClick={undo} disabled={!canUndo} aria-label="한 단계 되돌리기" title="되돌리기 (←)">
-              ↶ <span>되돌리기</span>
-            </button>
-            <button type="button" onClick={redo} disabled={!canRedo} aria-label="한 단계 다시" title="다시 (→)">
-              ↷ <span>다시</span>
-            </button>
-          </>
-        )}
-        <button
-          type="button"
-          className={`control-stack__score ${match.done && !resultOpen ? "is-available" : ""}`}
-          onClick={() => setResultOpen(true)}
-          disabled={!match.done || resultOpen}
-          aria-hidden={!match.done || resultOpen}
-        >
-          결과
-        </button>
-      </div>
+      {review ? <nav className="review-bar" aria-label="복기">
+        <button onClick={() => seek(0)} disabled={!review.index}>처음</button>
+        <button onClick={() => seek(review.index - 1)} disabled={!review.index}>← 이전</button>
+        <input type="range" min={0} max={review.frames.length - 1} value={review.index}
+          aria-label="복기 위치" onChange={e => seek(Number(e.target.value))}/>
+        <button onClick={() => seek(review.index + 1)} disabled={review.index === review.frames.length - 1}>다음 →</button>
+        <button onClick={() => seek(review.frames.length - 1)}>끝</button>
+        {undoEnabled && !match.done && <button onClick={() => branch(review.frames, review.index, review.seed)}>여기서 계속</button>}
+        <button onClick={() => setReview(null)}>복기 종료</button>
+      </nav> : !match.roundComplete && (!match.done || !resultOpen) && <div className="control-stack">
+        {draft.handSlot !== null && <button onClick={() => setDraft(EMPTY_SELECTION)}>선택 취소</button>}
+        {undoEnabled && <button onClick={undo} disabled={!canUndo}>되돌리기</button>}
+        <button onClick={() => showReview()} disabled={!actions.length}>복기</button>
+        {match.done && !resultOpen && <button onClick={() => setResultOpen(true)}>결과</button>}
+      </div>}
 
       {/* Cards in flight back to the deck (undo of a draw) are re-parented here
           after React has already removed them from the table. */}
       <div className="motion-overlay" ref={overlayRef} aria-hidden="true" />
+      </div>
 
-      {match.roundComplete && (
+      {!review && match.roundComplete && (
         <RoundOverlay
           state={state}
           roundIdx={match.roundIdx}
           totalRounds={mode}
           matchTotals={scores}
           onContinue={advanceRound}
+          onReview={() => showReview()}
         />
       )}
 
-      {match.done && resultOpen && (
+      {!review && match.done && resultOpen && (
         <ResultCard
           state={state}
           outcome={outcome}
           roundHistory={mode > 1 ? match.roundHistory : [roundScore(match)]}
           totalRounds={mode}
+          onClose={() => setResultOpen(false)}
+          onReview={() => { setResultOpen(false); showReview(); }}
           onPlayAgain={() => restart()}
         />
       )}

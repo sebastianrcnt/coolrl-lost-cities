@@ -10,6 +10,7 @@ import { N_CARDS, type GameState, type PlaceType } from "./types";
 export const SAVED_GAME_KEY = "lost-cities-jax-ppo.game.v2";
 
 export interface SavedFrame {
+  move?: { player: 0 | 1; action: number };
   state: MatchState;
   selection: { handSlot: number | null; placeType: PlaceType | null };
 }

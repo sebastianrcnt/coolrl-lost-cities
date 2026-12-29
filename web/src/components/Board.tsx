@@ -41,7 +41,7 @@ function expeditionScore(cards: number[]): string | null {
   const handshakes = cards.filter(isHandshake).length;
   const ranks = cards.reduce((sum, card) => sum + cardRank(card), 0);
   const score = (ranks - 20) * (1 + handshakes) + (cards.length >= 8 ? 20 : 0);
-  return `${score >= 0 ? "+" : ""}${score}${handshakes ? ` ×${handshakes + 1}` : ""}`;
+  return `${score >= 0 ? "+" : ""}${score}${handshakes ? ` (투자 ${handshakes}장)` : ""}`;
 }
 
 export function Board({

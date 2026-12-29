@@ -10,7 +10,7 @@ function scoreClass(value: number): string {
   return value < 0 ? "is-negative" : value > 0 ? "is-positive" : "";
 }
 
-/** Per-expedition breakdown of one round's board: cards (with the wager multiplier)
+/** Per-expedition breakdown of one round's board: cards (including wager count)
  *  and score, for both players. */
 function ColorTable({ state }: { state: GameState }) {
   const you = scoreBreakdown(state, 0);
@@ -36,7 +36,7 @@ function ColorTable({ state }: { state: GameState }) {
           const mine = you.colors[color];
           const theirs = rival.colors[color];
           const cards = (c: { cards: number; handshakes: number }) =>
-            c.cards ? `${c.cards}${c.handshakes ? ` ·×${c.handshakes + 1}` : ""}` : "—";
+            c.cards ? `${c.cards}${c.handshakes ? ` (투자 ${c.handshakes})` : ""}` : "—";
           return (
             <tr key={name}>
               <th scope="row" style={{ "--lane-color": COLOR_HEX[color] } as React.CSSProperties}>
@@ -71,12 +71,14 @@ export function RoundOverlay({
   totalRounds,
   matchTotals,
   onContinue,
+  onReview,
 }: {
   state: GameState;
   roundIdx: number;
   totalRounds: number;
   matchTotals: [number, number];
   onContinue: () => void;
+  onReview: () => void;
 }) {
   return (
     <div className="result-overlay">
@@ -88,6 +90,7 @@ export function RoundOverlay({
         </header>
         <ColorTable state={state} />
         <footer className="result-card__foot">
+          <button type="button" onClick={onReview}>복기</button>
           <button type="button" className="is-primary" onClick={onContinue}>
             {roundIdx + 1 >= totalRounds - 1 ? "마지막 라운드로" : `${roundIdx + 2}라운드 시작`}
           </button>
@@ -100,6 +103,8 @@ export function RoundOverlay({
 /** The end of the game: the outcome, the final round's per-colour breakdown, and --
  *  for a match -- a single table summarising all three rounds. */
 export function ResultCard({
+  onClose,
+  onReview,
   state,
   outcome,
   roundHistory,
@@ -112,6 +117,8 @@ export function ResultCard({
   roundHistory: [number, number][];
   totalRounds: number;
   onPlayAgain: () => void;
+  onClose: () => void;
+  onReview: () => void;
 }) {
   const isMatch = totalRounds > 1;
   const totals = roundHistory.reduce(
@@ -159,7 +166,11 @@ export function ResultCard({
         )}
 
         <footer className="result-card__foot">
-          <button type="button" className="is-primary" onClick={onPlayAgain}>다시 하기</button>
+          <div>
+            <button type="button" onClick={onClose}>판 보기</button>
+            <button type="button" onClick={onReview}>복기</button>
+            <button type="button" className="is-primary" onClick={onPlayAgain}>다시 하기</button>
+          </div>
         </footer>
       </section>
     </div>
