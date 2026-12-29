@@ -28,12 +28,12 @@ import { expertV4Action } from "./model/expertV4";
 import { expertV3Action } from "./model/expertV3";
 import { expertAction } from "./model/expert";
 import { useCardMotion } from "./ui/useCardMotion";
-import { flushMoves, lan, lanPolicy, newId, recordMove } from "./model/lan";
+import { flushMoves, lan, lanPolicy, newId, recordMove, updates } from "./model/lan";
 
 /** One deal, or the classic three-round match decided on the summed total. */
 export type Mode = 1 | 3;
 
-const opponent = lan ? { id: "card-060-5000", name: "PPO5000 λ.60", url: undefined }
+const opponent = lan ? { id: `card-060-${updates}`, name: `PPO${updates} λ.60`, url: undefined }
   : selectedOpponent(new URLSearchParams(window.location.search).get("bot"));
 const bot = opponent.id;
 const expert = !opponent.url;
@@ -416,7 +416,7 @@ function App() {
         <button className="menu-button" onClick={() => setMenuOpen((open) => !open)}>메뉴</button>
         {menuOpen && (
           <div className="menu-popover">
-            {lan ? <span>Card Head PPO5000 · λ 0.60</span> : <>
+            {lan ? <span>Card Head PPO{updates} · λ 0.60</span> : <>
             <label className="opponent-label" htmlFor="opponent">대전 상대</label>
             <select
               id="opponent"

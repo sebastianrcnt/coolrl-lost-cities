@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { matchFromOrders, matchStep } from "../game/match";
 import { currentHandSorted } from "../game/engine";
 import { matchFromSeed } from "../game/random";
-import { flushMoves, recordMove } from "./lan";
+import { flushMoves, recordMove, updates } from "./lan";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -28,8 +28,9 @@ it("retains unsent actions and retries the same event with its original deal", a
   await flushMoves(status);
   expect(Object.keys(items)).toHaveLength(0);
   expect(send.mock.calls[0][1].body).toBe(send.mock.calls[1][1].body);
+  expect(send.mock.calls[1][0]).toBe(`/api/${updates}/move`);
   expect(JSON.parse(send.mock.calls[1][1].body)).toMatchObject({
-    actions: [6], before, player: before.round.toMove, card: currentHandSorted(before.round)[0],
+    updates, actions: [6], before, player: before.round.toMove, card: currentHandSorted(before.round)[0],
     drawn: deckOrders[0][16], placeType: 1, drawSource: 0, done: false,
   });
   expect(status).toHaveBeenLastCalledWith("기보 저장됨");

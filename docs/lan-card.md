@@ -1,8 +1,22 @@
-# LAN에서 Card Head PPO5000과 대국하기
+# LAN 또는 Tailscale에서 Card Head와 대국하기
 
 전용 웹 빌드가 같은 서버의 CPU 액터를 호출한다. 기본 웹 빌드와 배포용 ONNX 파일은 그대로 쓴다. 이 서버는 인증이 없는 HTTP이므로 신뢰하는 로컬 네트워크에만 바인딩한다. 접속자는 모두 같은 체크포인트와 대국한다. 다른 사람도 접근 가능한 네트워크에는 노출하지 않는다.
 
-## 실행
+## Tailscale에서 PPO10000과 대국하기
+
+[대전 결과](results/scratchpad/2026-12-28-card10000.md)의 시드 0, λ 0.60 체크포인트를 사용한다. Tailscale IPv4 주소에만 바인딩한다. 브라우저에서도 같은 IP와 포트를 사용해야 서버의 Host 및 Origin 검사를 통과한다. 해당 주소에 접근할 수 있는 기기에는 별도 로그인이 필요 없다.
+
+```bash
+site="$PWD/runs/tmp/lan-card-10000"
+(cd web && VITE_LAN_CARD=1 VITE_LAN_UPDATES=10000 npm run build -- --outDir "$site")
+JAX_PLATFORMS=cpu uv run python scripts/serve_card_lan.py \
+  --bind "$(tailscale ip -4)" --port 8791 --site "$site" --updates 10000 \
+  --checkpoint runs/tmp/cuda-4x7NqS/state.bin
+```
+
+기보는 `runs/records/card060-10000/`에 저장한다. 진행 중인 게임과 전송 대기열도 PPO5000과 분리한다.
+
+## LAN에서 PPO5000 실행
 
 저장소 루트에서 아래처럼 실행한다. 주소는 서버의 LAN IPv4에 맞춘다. 모델은 시드 0, 공유 Card Head, λ 0.60, PPO5000 체크포인트를 사용한다. λ는 파일 헤더에 없으므로 실행 이력과 대조한다. 서버 시작 로그의 SHA-256이 기보의 `checkpoint`에 기록된다.
 

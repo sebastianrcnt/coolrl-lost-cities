@@ -1,4 +1,4 @@
-"""Serve Card Head PPO5000 and optionally finish games in existing PPO1000 tabs."""
+"""Serve a Card Head policy and optionally finish games in existing PPO1000 tabs."""
 
 import argparse
 import hashlib
@@ -69,10 +69,13 @@ def main():
     parser.add_argument("--port", type=int, default=8791)
     parser.add_argument("--site", type=Path, required=True)
     parser.add_argument("--checkpoint", type=Path, required=True)
-    parser.add_argument("--records", type=Path, default=Path("runs/records/card060-5000"))
+    parser.add_argument("--updates", type=int, choices=(5000, 10000), default=5000)
+    parser.add_argument("--records", type=Path)
     parser.add_argument("--legacy-checkpoint", type=Path)
     args = parser.parse_args()
-    model, infer = load_policy(args.checkpoint, 5000)
+    model, infer = load_policy(args.checkpoint, args.updates)
+    records = args.records or Path(f"runs/records/card060-{args.updates}")
+    api = f"/api/{args.updates}"
     legacy = load_policy(args.legacy_checkpoint, 1000) if args.legacy_checkpoint else None
     host = f"{args.bind}:{args.port}"
 
@@ -109,22 +112,22 @@ def main():
                 if not 0 < size <= 32768:
                     return self.send_error(413)
                 data = json.loads(self.rfile.read(size))
-                if self.path in ("/api/move", "/api/5000/move"):
+                if self.path in ("/api/move", f"{api}/move"):
                     # Both versions may flush the same browser's offline queue.
                     if not isinstance(data, dict):
                         return self.send_error(400)
-                    if data.get("updates") == 5000:
-                        save_move(args.records, data, model)
+                    if data.get("updates") == args.updates:
+                        save_move(records, data, model)
                     elif legacy and "updates" not in data and self.path == "/api/move":
                         save_move(Path("runs/records/card060-1000"), data, legacy[0])
                     else:
                         return self.send_error(409)
                     result = {"saved": True}
-                elif self.path == "/api/5000/logits" or (legacy and self.path == "/api/logits"):
+                elif self.path == f"{api}/logits" or (legacy and self.path == "/api/logits"):
                     obs = np.asarray(data, dtype=np.float32)
                     if obs.shape != (501,) or not np.isfinite(obs).all():
                         return self.send_error(400)
-                    policy = infer if self.path == "/api/5000/logits" else legacy[1]
+                    policy = infer if self.path == f"{api}/logits" else legacy[1]
                     result = np.asarray(policy(obs[None])).tolist()
                 else:
                     return self.send_error(404)
