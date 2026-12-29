@@ -34,10 +34,11 @@ struct Fused {
     algo = candidate.algo;
     CHECK(cublasLtMatmulPreferenceDestroy(pref));
   }
-  void run(cublasLtHandle_t lt, void *work, BF *w, BF *x, BF *y) {
+  void run(cublasLtHandle_t lt, void *work, BF *w, BF *x, BF *y,
+           cudaStream_t stream = cudaStreamPerThread) {
     float one = 1, zero = 0;
     CHECK(cublasLtMatmul(lt, op, &one, w, a, x, b, &zero, y, d, y, d, &algo,
-                         work, workspace_size, cudaStreamPerThread));
+                         work, workspace_size, stream));
   }
   ~Fused() {
     cublasLtMatmulDescDestroy(op);

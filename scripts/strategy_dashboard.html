@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="ko"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lost Cities · 최소 관측 PPO</title>
+<style>
+*{box-sizing:border-box}
+body{background:#f4f3ed;color:#182e30;font:16px/1.6 system-ui,sans-serif;margin:0 auto;padding:36px 4%;max-width:1180px;word-break:keep-all}
+header{border-bottom:2px solid;padding-bottom:16px}
+header small{letter-spacing:.14em;color:#126455;font-weight:700}
+h1{font-size:clamp(24px,4vw,38px);line-height:1.2;margin:12px 0}
+p{margin:5px 0;color:#415556}
+label,select{font:inherit;font-weight:600}
+select{background:#fff;color:inherit;border:1px solid #adbbb8;padding:8px;border-radius:6px;margin:0 8px}
+nav{margin:18px 0;display:flex;flex-wrap:wrap;gap:12px}
+main{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,410px),1fr))}
+article{padding:18px;background:#fff;border-radius:10px;border:1px solid #dee2db}
+h2{font-size:18px;margin:0}
+table{font-variant-numeric:tabular-nums;table-layout:fixed;width:100%;border-spacing:3px;font-size:clamp(12px,2vw,15px)}
+th,td{padding:6px 0;text-align:center;border-radius:4px}
+thead th{font-size:.84em;color:#486260}
+th:first-child{width:14%}
+tr.on th{background:#183f40;color:white}
+tr.on td{box-shadow:inset 0 -2px #183f40}
+article p,footer{font-size:14px}
+footer{margin:18px 0}
+@media(max-width:480px){article{padding:10px}body{padding-top:18px}}
+</style>
+<header><small>LOST CITIES　 /　 PURE MLP D　 /　 SEED 0</small>
+<h1>승률이 오르면 종반 실수도 줄어들까?</h1>
+<p>한 행을 따라가면 같은 λ에서 학습이 진행된 결과를 볼 수 있습니다. 각 열은 PPO 업데이트 횟수입니다.</p></header>
+<nav>
+<label>대전 상대<select id="opp"><option value="v4">Expert V4</option><option value="v5">Expert V5</option></select></label>
+<label>강조할 λ<select id="focusLam"></select></label>
+</nav>
+<main></main>
+<footer>대전은 각 조건 512개 배치에서 자리를 바꿔 1,024경기씩 진행했습니다. 종반 평가는 별도의 V4 자가대국 1,024경기에서 덱이 한 장 남은 최종 라운드를 비교합니다. 상대를 바꿔도 종반 국면은 같습니다. 색이 진할수록 수치가 큽니다. 학습 시드는 하나이며 사람과 대전한 결과는 없습니다.</footer>
+<script>
+const data=/* DATA */null;
+const opp=document.querySelector('#opp'), highlight=document.querySelector('#focusLam');
+for(const l of Object.keys(data)) highlight.add(new Option(l,l));
+highlight.value='0.60';
+const panels=[
+ ['win','승률','무승부는 승리에 포함하지 않습니다.',1],
+ ['conditional_mistake','종료 시 실수율','즉시 끝내는 수 중 최고점을 놓친 비율입니다.',1],
+ ['margin','평균 점수 차','세 라운드 최종 점수에서 상대 점수를 뺍니다.',null],
+ ['conditional_points','종료 시 놓친 점수','즉시 끝내는 선택 간의 평균 득점 손실입니다.',null],
+ ['mistake','종료를 강제한 실수율','모든 국면에서 덱을 뽑아야 할 때 최고점을 놓친 비율입니다.',1],
+ ['missed_win','종료를 강제한 승리 누락률','승패가 선택에 달린 226국면에서 무승부나 패배를 택할 확률입니다.',1],
+ ['opens','원정 개설 수','라운드마다 평균 몇 색을 열었는지 표시합니다.',5],
+ ['scored_mass','즉시 종료 확률','버림패로 계속 두는 경우는 종료 점수 채점에서 빠집니다.',1],
+ ['all_five','다섯 색 개설률','모든 색을 연 라운드의 비율입니다.',1],
+ ['negative_share','적자 원정 비율','개설한 원정만 세며 원정이 없으면 빈칸입니다.',1],
+ ['bonus_round','보너스 획득률','8장 보너스를 한 번 이상 받은 라운드의 비율입니다.',1],
+ ['wager_cards','투자 카드 사용량','라운드마다 원정에 놓은 투자 카드 장수입니다.',null]
+];
+function render(){
+ document.querySelector('main').innerHTML=panels.map(([key,title,help,limit])=>{
+   const fixed=Object.hasOwn(data['0.60'][0],key);
+   const val=r=>fixed?r[key]:r[opp.value][key];
+   const all=Object.values(data).flat().map(val).filter(x=>x!=null);
+   const lo=Math.min(0,...all),hi=limit??Math.max(0,...all);
+   const rows=Object.entries(data).map(([l,series])=>{
+     const cells=series.map(r=>{
+       const x=val(r);
+       if(x==null)return '<td>–</td>';
+       const a=.035+.42*(x-lo)/(hi-lo||1);
+       const s=limit===1?(100*x).toFixed(1)+'%':x.toFixed(2);
+       return '<td style="background:rgba('+(fixed?'230,150,40':'28,154,133')+','+a+')">'+s+'</td>';
+     });
+     return '<tr class="'+(l===highlight.value?'on':'')+'"><th scope="row">'+l+'</th>'+cells.join('')+'</tr>';
+   });
+   return '<article><h2>'+(fixed?'고정 국면':opp.value.toUpperCase())+' · '+title+'</h2><p>'+help+'</p><table><thead><tr><th>λ</th><th>250</th><th>500</th><th>750</th><th>1000</th></tr></thead><tbody>'+rows.join('')+'</tbody></table></article>';
+ }).join('');
+}
+opp.onchange=highlight.onchange=render;
+render();
+</script></html>

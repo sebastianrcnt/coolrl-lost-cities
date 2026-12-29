@@ -164,9 +164,11 @@ __global__ void output_bias(float *x, const float *b, int width, int n) {
 // A warp reads adjacent features. Each group emits one partial bias gradient
 // per feature, so no floating-point atomics or strided full-column reads.
 template <bool scalar>
-__global__ void hidden_grad(const BF *dy, const BF *activation, BF *delta,
-                            float *partial, const BF *head,
-                            const BF *head_grad) {
+__global__ void hidden_grad(const BF *__restrict__ dy,
+                            const BF *__restrict__ activation,
+                            BF *__restrict__ delta, float *__restrict__ partial,
+                            const BF *__restrict__ head,
+                            const BF *__restrict__ head_grad) {
   int m = model_id(), rows = gridDim.y * 16;
   if constexpr (scalar) {
     head += m * BFStep;
@@ -229,14 +231,34 @@ __global__ void bias_grad(const float *dy, float *db, int width, int rows) {
   if (threadIdx.x == 0)
     db[blockIdx.x] = sum;
 }
+// One warp owns the same 256 gradient values as one old reduction block.
+// Keep its exact 128,64,32,...,1 tree. Explicitly round the squares before
+// adding, just as the old shared-memory barrier forced before the sum.
 __global__ void squares(const float *g, int n, float *partial) {
   g += model_id() * WStep;
   partial += model_id() * blocks(model_weights);
-  int i = blockIdx.x * blockDim.x + threadIdx.x;
-  float v = i < n ? g[i] : 0;
-  float s = block_sum(v * v);
-  if (!threadIdx.x)
-    partial[blockIdx.x] = s;
+  int chunk = (blockIdx.x * blockDim.x + threadIdx.x) / 32;
+  if (chunk * 256 >= n)
+    return;
+  int lane = threadIdx.x % 32;
+  float x[8];
+#pragma unroll
+  for (int j = 0; j < 8; ++j) {
+    int i = chunk * 256 + lane + 32 * j;
+    float v = i < n ? g[i] : 0;
+    x[j] = __fmul_rn(v, v);
+  }
+#pragma unroll
+  for (int d = 4; d; d /= 2)
+#pragma unroll
+    for (int j = 0; j < d; ++j)
+      x[j] += x[j + d];
+  float sum = x[0];
+#pragma unroll
+  for (int d = 16; d; d /= 2)
+    sum += __shfl_down_sync(0xffffffff, sum, d);
+  if (lane == 0)
+    partial[chunk] = sum;
 }
 __global__ void clip_scale(float *partial, int n) {
   partial += model_id() * n;
@@ -264,8 +286,10 @@ __global__ void independent_scales(const float *partial, int n, float *stats) {
 #endif
 // One rate per model, held fixed throughout CUDA graph replay.
 __constant__ float learning_rates[Models];
-__global__ void adam(float *w, float *m, float *v, const float *g, int n,
-                     const float *scale, const float2 *correction, BF *bf) {
+__global__ void adam(float *__restrict__ w, float *__restrict__ m,
+                     float *__restrict__ v, const float *__restrict__ g, int n,
+                     const float *__restrict__ scale,
+                     const float2 *__restrict__ correction, BF *__restrict__ bf) {
   int offset = model_id() * WStep;
   w += offset;
   m += offset;
@@ -359,12 +383,12 @@ struct Optimizer {
   void update(const float2 *correction) {
 #ifdef BIDI_SPLIT_CLIP
     int a = blocks(bidi_weights), c = blocks(count - bidi_weights);
-    squares<<<a, 256>>>(g, bidi_weights, partial);
-    squares<<<c, 256>>>(g + bidi_weights, count - bidi_weights, partial + a);
+    squares<<<blocks(a * 32), 256>>>(g, bidi_weights, partial);
+    squares<<<blocks(c * 32), 256>>>(g + bidi_weights, count - bidi_weights, partial + a);
     independent_scales<<<2, 256>>>(partial, a + c, split);
     auto scales = split;
 #else
-    squares<<<grid_for(blocks(count)), 256>>>(g, count, partial);
+    squares<<<grid_for(blocks(blocks(count) * 32)), 256>>>(g, count, partial);
     TRACE_BUF("squares", partial, blocks(count));
     clip_scale<<<grid_for(1), 256>>>(partial, blocks(count));
     auto scales = partial;
@@ -385,6 +409,7 @@ struct Optimizer {
 };
 #include "fused.cuh"
 struct Network {
+  cudaStream_t stream = cudaStreamPerThread;
   cublasLtHandle_t lt;
   Fused small[Models][3], large[Models][3];
   // Training activations are packed by row. Saved critic observations
@@ -453,9 +478,15 @@ struct Network {
       int off = offset[l] + dim[l] * H;
       for (int i = 0; i < Models; i++) {
         auto bias = opt.bf + shadow(off) + i * BFStep;
-        small[i][l].init(lt, capacity / 8, l ? H : stride, l ? H : stride,
-                         bias);
-        large[i][l].init(lt, capacity, l ? H : stride, l ? H : stride, bias);
+        int k = l ? H : stride;
+#ifdef PPO_PURE
+        // Critic channels after 466 are always zero. Keep the original
+        // leading dimension and full dW shape to preserve reduction order.
+        if (!l && in == 681)
+          k = 480;
+#endif
+        small[i][l].init(lt, capacity / 8, k, l ? H : stride, bias);
+        large[i][l].init(lt, capacity, k, l ? H : stride, bias);
       }
     }
   }
@@ -487,14 +518,14 @@ struct Network {
                                    : input[l] + i * rows * (l ? H : stride);
         (rows == batch ? large : small)[i][l].run(
             lt, workspace, opt.bf + shadow(offset[l]) + i * BFStep, x,
-            input[l + 1] + i * rows * H);
+            input[l + 1] + i * rows * H, stream);
       }
       TRACE_BUF(layer("fused", l), input[l + 1], rows * H);
     }
     int e = dim[4];
     gemm(e, rows, H, opt.bf + shadow(offset[3]), input[3], output);
     TRACE_BUF(layer("gemm", 3), output, rows * e);
-    output_bias<<<grid_for(blocks(rows * e)), 256>>>(
+    output_bias<<<grid_for(blocks(rows * e)), 256, 0, stream>>>(
         output, opt.w + offset[3] + H * e, e, rows * e);
     TRACE_BUF(layer("output_bias", 3), output, rows * e);
     return output;
@@ -508,20 +539,20 @@ struct Network {
         dim3 grid = grid_for(2, rows / 16);
         if (l == 2 && dim[4] == 1)
           hidden_grad<true>
-              <<<grid, 256>>>(nullptr, input[l + 1], delta, bias_partial,
+              <<<grid, 256, 0, stream>>>(nullptr, input[l + 1], delta, bias_partial,
                               opt.bf + shadow(offset[3]), scalar_grad);
         else
-          hidden_grad<false><<<grid, 256>>>(hidden_delta, input[l + 1], delta,
+          hidden_grad<false><<<grid, 256, 0, stream>>>(hidden_delta, input[l + 1], delta,
                                             bias_partial, nullptr, nullptr);
         TRACE_BUF(layer("hidden_grad", l), delta, rows * H);
         TRACE_BUF(layer("bias_partial", l), bias_partial, rows / 16 * H);
-        finish_bias<<<grid_for(16), dim3(32, 16)>>>(bias_partial, db,
+        finish_bias<<<grid_for(16), dim3(32, 16), 0, stream>>>(bias_partial, db,
                                                     rows / 16);
         TRACE_BUF(layer("finish_bias", l), db, e);
       } else {
-        bias_grad<<<grid_for(e), 256>>>(output_grad, db, e, rows);
+        bias_grad<<<grid_for(e), 256, 0, stream>>>(output_grad, db, e, rows);
         TRACE_BUF(layer("bias_grad", l), db, e);
-        cast_bf<<<grid_for(blocks(rows * e)), 256>>>(
+        cast_bf<<<grid_for(blocks(rows * e)), 256, 0, stream>>>(
             output_grad, e == 1 ? scalar_grad : delta, rows * e);
         TRACE_BUF(layer("cast_bf", l), e == 1 ? scalar_grad : delta, rows * e);
       }

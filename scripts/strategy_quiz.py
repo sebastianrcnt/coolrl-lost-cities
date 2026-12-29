@@ -42,7 +42,7 @@ def main():
     args = parser.parse_args()
     data = dict(np.load(args.root / "positions.npz"))
     models = {
-        f"λ {lam / 100:.2f}": np.load(args.root / f"d{lam}-1000.npy")
+        f"λ {lam / 100:.2f}": np.load(args.root / f"d{lam}-1000-end.npy")
         for lam in args.lambdas
     }
     models["V4"] = np.eye(96)[data["action"]]

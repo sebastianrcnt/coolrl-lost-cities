@@ -41,10 +41,50 @@ def write_csv(path, rows):
     tmp.replace(path)
 
 
+def ending_exercise(data, manifest, checkpoints):
+    """Require a stock draw before softmax to weight every position equally."""
+    import jax
+
+    from lost_cities_jax.native import load_native
+    from scripts.strategy_data import check_native, predict_all
+
+    jax.config.update("jax_default_matmul_precision", "highest")
+    selected = (data["round"] == 2) & (data["deck_remaining"] == 1)
+    trial = {k: v[selected] for k, v in data.items()}
+    trial["mask"] &= np.arange(96) % 6 == 0
+    if not trial["mask"][np.arange(selected.sum()), trial["action"]].all():
+        raise ValueError("Reference did not always take the last stock card")
+    for row in manifest:
+        step = row["update"]
+        name = "state.bin" if step == 1000 else f"state.bin.update{step}"
+        path = checkpoints / f"d{row['lambda'].split('.')[1]}" / name
+        if digest(path) != row["checkpoint_sha256"]:
+            raise ValueError(f"Different checkpoint for ending exercise {path}")
+        net, _ = load_native(path)
+        prob = predict_all(net, trial)
+        check_native(path.read_bytes(), trial, prob)
+        scores = {s["test"]: s for s in evaluate(trial, prob)}
+        end = scores["final_end"]
+        stakes = scores["final_end_win_at_stake"]
+        missed = scores["final_end_missed_win"]
+        yield {
+            "lambda": row["lambda"],
+            "update": step,
+            "positions": end["positions"],
+            "mistake": end["mistake_mass"],
+            "points": end["points_lost"],
+            "top1_mistake": end["top1_mistake"],
+            "top1_points": end["top1_points"],
+            "stakes": stakes["positions"],
+            "missed_win": missed["scored_mass"],
+        }
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=Path("runs/tmp/strategy-d"))
     parser.add_argument("--out", type=Path, default=Path("runs/tmp/strategy-d/scores"))
+    parser.add_argument("--ending-exercise", type=Path, metavar="CHECKPOINTS")
     parser.add_argument("--lambdas", type=int, nargs="+", default=[50, 60, 70, 80, 90, 97])
     parser.add_argument("--updates", type=int, nargs="+", default=[250, 500, 750, 1000])
     args = parser.parse_args()
@@ -65,6 +105,10 @@ def main():
     args.out.mkdir(parents=True, exist_ok=True)
     for name, rows in [("exact", exact), ("advanced", advanced), ("manifest", manifest)]:
         write_csv(args.out / f"{name}.csv", rows)
+    if args.ending_exercise:
+        write_csv(
+            args.out / "ending.csv", list(ending_exercise(data, manifest, args.ending_exercise))
+        )
 
 
 if __name__ == "__main__":

@@ -18,6 +18,7 @@ extern "C" void end_trace();
 #include <iostream>
 #include <limits>
 #include <string>
+#include <utility>
 
 struct TraceRow {
   int action;
@@ -129,6 +130,49 @@ struct Graph {
     if (exec)
       cudaGraphExecDestroy(exec);
   }
+};
+
+// During graph capture, split independent networks after gather and loss.
+// Rejoin before loss and the shared gradient norm. Rollouts stay sequential.
+struct UpdateStreams {
+#if defined(PPO_PURE) && !defined(PPO_TRACE)
+  cudaStream_t stream;
+  cudaEvent_t ready, done;
+  cublasHandle_t handle;
+
+  UpdateStreams() {
+    CHECK(cudaStreamCreateWithFlags(&stream, cudaStreamNonBlocking));
+    CHECK(cudaEventCreateWithFlags(&ready, cudaEventDisableTiming));
+    CHECK(cudaEventCreateWithFlags(&done, cudaEventDisableTiming));
+    CHECK(cublasCreate(&handle));
+    CHECK(cublasSetStream(handle, stream));
+  }
+  UpdateStreams(const UpdateStreams &) = delete;
+  UpdateStreams &operator=(const UpdateStreams &) = delete;
+  ~UpdateStreams() {
+    cublasDestroy(handle);
+    cudaEventDestroy(ready);
+    cudaEventDestroy(done);
+    cudaStreamDestroy(stream);
+  }
+  template <class A, class C> void run(Network &critic, A policy, C value) {
+    CHECK(cudaEventRecord(ready, cudaStreamPerThread));
+    CHECK(cudaStreamWaitEvent(stream, ready, 0));
+    policy();
+    std::swap(critic.handle, handle);
+    std::swap(critic.stream, stream);
+    value();
+    std::swap(critic.stream, stream);
+    std::swap(critic.handle, handle);
+    CHECK(cudaEventRecord(done, stream));
+    CHECK(cudaStreamWaitEvent(cudaStreamPerThread, done, 0));
+  }
+#else
+  template <class V, class A, class C> void run(V &, A policy, C value) {
+    policy();
+    value();
+  }
+#endif
 };
 
 int main(int argc, char **argv) try {
@@ -289,6 +333,7 @@ int main(int argc, char **argv) try {
   for (int i = 0; i < Models; i++)
     fprintf(stderr, "model=%d seed=%u learning_rate=%.9g entropy_coef=%.9g gae_lambda=%.9g\n",
             i, model_seed(i), rates[i], entropy[i], lambdas[i]);
+  UpdateStreams streams;
 #ifdef BIDI_VARIABLE
   Graph rollouts[3], epochs[3];
 #else
@@ -416,16 +461,17 @@ int main(int argc, char **argv) try {
                                        critic.input[0]);
           TRACE_BUF("gather.actor", actor.input[0], M * AStride);
           TRACE_BUF("gather.critic", critic.input[0], 2 * M * CStride);
-          actor.forward(M);
+          streams.run(critic, [&] {
+            actor.forward(M);
 #if PPO_CARD_HEAD == 5
-          cards::conditional_draw<M><<<grid_for(M * 16 / 128), 128>>>(
-              policy, data, order + k, draw_prob);
+            cards::conditional_draw<M><<<grid_for(M * 16 / 128), 128>>>(
+                policy, data, order + k, draw_prob);
 #endif
 #ifndef PPO_BIDI
-          if constexpr (use_cards)
-            head.train(actor, order + k);
+            if constexpr (use_cards)
+              head.train(actor, order + k);
 #endif
-          critic.forward(2 * M);
+          }, [&] { critic.forward(2 * M); });
 #ifdef PPO_CARD_ID
           card_id_map<false><<<grid_for(M), 96>>>(data, order + k, actor.output, policy);
 #endif
@@ -443,12 +489,13 @@ int main(int argc, char **argv) try {
           head.gradient(actor);
           cards::draw_backward<<<grid_for(M * 16 / 128), 128>>>(policy_grad, draw_prob);
 #endif
-          actor.backward(M);
+          streams.run(critic, [&] {
+            actor.backward(M);
 #ifndef PPO_BIDI
-          if constexpr (use_cards && PPO_CARD_HEAD != 5)
-            head.gradient(actor);
+            if constexpr (use_cards && PPO_CARD_HEAD != 5)
+              head.gradient(actor);
 #endif
-          critic.backward(2 * M);
+          }, [&] { critic.backward(2 * M); });
           opt.update(corrections + k / M);
         }
       });

@@ -23,7 +23,10 @@ tmux new-session -d -s pure3090 'bash scripts/pure_train.sh 3090'
 tmux new-session -d -s pure3060 'bash scripts/pure_train.sh 3060'
 # 두 실행이 끝난 뒤 양쪽 첫 층의 Adam 모멘트, 전체 상태와 반복 결과를 비교한다.
 uv run python scripts/pure_check.py runs/tmp/pured
+tmux new-session -d -s purecheck 'bash cuda/check_pure.sh >runs/tmp/purecheck.log 2>&1'
 ```
+
+[전략 평가 사용법](../docs/strategy.md)에서 대전과 종반 계산, 휴리스틱 진단, 오프라인 퀴즈 실행 방법을 확인할 수 있다. GPU의 규칙 검증기는 별도로 65,536개 국면에서 순차 코드와 워프 병렬 코드의 게임 상태, 손패 순서, 행동 마스크, 관측과 종료 여부를 비교한다.
 
 ## 최소 관측 양방향 Transformer
 
@@ -301,6 +304,7 @@ uv run python cuda/compare_trace.py "$out/state.bin.trace.tsv" "$out/repeat.bin.
 - 첫 층의 BF16 입력과 가중치 사본은 Actor 501차원을 512로, Critic 681차원을 688로 0을 채워 정렬한다. 체크포인트는 원래 크기를 유지한다. 은닉층으로 역전파하는 행렬곱은 FP32 누산 후 BF16으로 저장하고, 파라미터 기울기는 FP32로 저장한다. Critic 출력은 스칼라이므로 마지막 층의 역전파와 ReLU 미분을 한 커널에서 처리한다.
 - 자가대국과 GAE는 첫 업데이트에서 CUDA Graph로 기록한다. 행동 선택에 필요 없는 Critic은 대국 수집 후 저장된 양쪽 관측을 8턴씩 묶어 계산한다. 마지막 상태의 가치는 별도로 계산해 GAE에 사용한다.
 - PPO는 한 에폭의 32개 미니배치 연산을 별도 CUDA Graph로 기록해 재사용한다. 매 에폭 직전에 셔플 순서와 각 Adam 스텝의 편향 보정 계수를 새로 계산한다.
+- 최소 관측 MLP는 미니배치 안에서 액터와 크리틱의 순전파를 서로 다른 스트림에 넣고 손실을 계산하기 전에 합친다. 역전파도 병렬 실행한 뒤 합쳐서 공통 기울기 노름을 계산한다. 각 스트림은 독립 cuBLAS 핸들과 작업 공간을 사용한다. 중간값 추적 모드에서는 순차 실행한다.
 - 각 턴에 시드와 인덱스로 고유한 64비트 키를 부여하고 CUB 기수 정렬로 섞는다. 행동 샘플링과 정책 손실 계산은 32개 스레드가 96개 행동을 나눠 처리한다.
 - `main.cu`는 신경망 초기화, 커널 호출, 에폭별 셔플 시드 생성, 로깅과 저장을 맡는다. 업데이트당 4에폭 × 32미니배치다. 설정은 소스에 고정돼 있다.
 - 초기화 분포, 난수 생성기, 중간 반올림이 JAX와 다르다. 두 구현의 학습 궤적이 같다고 가정하지 않는다. 게임과 정책 샘플링은 게임별 xorshift32 상태를 공유한다.

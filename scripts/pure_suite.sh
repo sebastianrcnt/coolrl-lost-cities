@@ -8,7 +8,7 @@ for gpu in 3090 3060; do test -f "runs/tmp/pured/$gpu.done"; done
 uv run python scripts/pure_check.py runs/tmp/pured > "$root/checkpoints.csv"
 STRATEGY_ROOT="$root" bash scripts/strategy_data.sh collect
 STRATEGY_ROOT="$root" bash scripts/strategy_data.sh infer
-bash scripts/strategy_score.sh
+bash scripts/strategy_score.sh --ending-exercise runs/tmp/pured
 bash scripts/strategy_score.sh --fixtures
 bash scripts/strategy_score.sh --quiz
 bash scripts/strategy_score.sh --pairs

@@ -36,11 +36,44 @@ __global__ void card_id_map(const Sample *data, const int *order, float *full,
     compact = dense;
 }
 #endif
-#if defined(PPO_BIDI) || defined(PPO_PURE)
+#ifdef PPO_BIDI
 __device__ BF minimal_input(int j, BF value, int carry, int mover) {
   if (j == 454)
     return BF(fminf(2.f, fmaxf(-2.f, (1 - 2 * mover) * carry / 75.f)));
   return j <= 420 || j == 422 || (464 <= j && j <= 466) ? value : BF(0.f);
+}
+#endif
+#ifdef PPO_PURE
+// Only 426 coordinates are observed. Bypass the privileged and aggregate
+// feature builder entirely and share the mover's row with the actor.
+__device__ void observe_pure(const Game &g, BF *actor, BF *critic) {
+  constexpr int Chunks = (467 + 7) / 8;
+  __shared__ int4 rows[2][Chunks];
+  int p = threadIdx.x / 64, i = threadIdx.x % 64;
+  if (i < Chunks)
+    rows[p][i] = {};
+  __syncthreads();
+  auto x = reinterpret_cast<BF *>(rows[p]);
+  if (i < 60) {
+    int l = g.loc[i];
+    bool unknown = !l || (l == 2 - p && !g.pub[i]);
+    x[7 * i + g.visible_channel(i, p, l, unknown)] = BF(1.f);
+  }
+  if (!i) {
+    x[420] = BF((60 - g.ptr) / 44.f);
+    x[422] = BF(g.steps / 400.f);
+    x[454] = BF(fminf(2.f, fmaxf(-2.f, (1 - 2 * p) * g.carry / 75.f)));
+    x[464 + g.round] = BF(1.f);
+  }
+  __syncthreads();
+  // The unused suffix is initialized by alloc() and stays zero throughout
+  // rollout and gather. Both strides are multiples of eight BF16s.
+  if (i < Chunks) {
+    int4 v = rows[p][i];
+    reinterpret_cast<int4 *>(critic + p * CStride)[i] = v;
+    if (actor && p == g.turn)
+      reinterpret_cast<int4 *>(actor)[i] = v;
+  }
 }
 #endif
 __global__ void init_games(Game *g, unsigned seed) {
@@ -65,7 +98,6 @@ __global__ void observe(Game *games, Sample *s, BF *actor, BF *critic,
     actor += model_id() * B * AStride;
   critic += model_id() * 2 * (s ? N : B) * CStride;
   Game &g = games[i];
-  __shared__ float views[2][681];
 #ifdef PPO_CARD_INPUT
   static_assert(!use_cards && actor_features == 629);
   __shared__ float extra[128];
@@ -92,24 +124,25 @@ __global__ void observe(Game *games, Sample *s, BF *actor, BF *critic,
   if (s && !t)
     s[i].carry = g.carry;
 #endif
+#ifdef PPO_PURE
+  observe_pure(g, actor ? actor + i * AStride : nullptr, critic + 2 * i * CStride);
+#else
+  __shared__ float views[2][681];
   g.observe(views);
   for (int j = t; j < 681; j += 128) {
     for (int p = 0; p < 2; p++) {
       int index = (2 * i + p) * CStride + j;
       BF v = BF(views[p][j]);
-#ifdef PPO_PURE
-      // Gather uses this same masked buffer for both networks at update time.
-      v = minimal_input(j, v, g.carry, p);
-#endif
       critic[index] = v;
     }
     if (actor && j < 501)
-#if defined(PPO_BIDI) || defined(PPO_PURE)
+#ifdef PPO_BIDI
       actor[i * AStride + j] = minimal_input(j, BF(views[g.turn][j]), g.carry, g.turn);
 #else
       actor[i * AStride + j] = BF(views[g.turn][j]);
 #endif
   }
+#endif
 }
 // One warp handles a 96-way distribution (three actions per lane).
 __device__ float warp_sum(float x) {
@@ -171,34 +204,43 @@ __global__ void act(Game *games, Sample *data, const float *logits) {
       a = j + 31 - __clz(valid);
     u -= __shfl_sync(0xffffffff, x, 31);
   }
-  if (lane)
-    return;
-  s.action = a;
-  s.logp = z[a] - lse;
+  if (!lane) {
+    s.action = a;
+    s.logp = z[a] - lse;
+  }
 #ifdef PPO_BEST_FINISH
   // PPO tracks the sampled proposal. The deterministic execution rule does
   // not renormalize the distribution or change the decision to stop.
-  a = g.best_finish(a, s.mask);
+  if (!lane)
+    a = g.best_finish(a, s.mask);
+  a = __shfl_sync(0xffffffff, a, 0);
 #endif
-  int prev = g.margin;
+  int id = g.warp_hand(a / 12);
+  int over = 0;
+  if (!lane) {
+    int prev = g.margin;
 #ifdef PPO_OPENING_PENALTY
-  int units = 0;
-  bool over = g.play(a, &units);
-  // GAE mirrors player 0's reward for player 1.
-  s.reward = (g.margin - prev - opening_penalty[model_id()] * units) / 50.f;
+    int units = 0;
+    over = g.play_card(a, id, &units);
+    // GAE mirrors player 0's reward for player 1.
+    s.reward = (g.margin - prev - opening_penalty[model_id()] * units) / 50.f;
 #else
-  bool over = g.play(a);
-  s.reward = (g.margin - prev) / 50.f;
+    over = g.play_card(a, id);
+    s.reward = (g.margin - prev) / 50.f;
 #endif
-  s.done = over && g.round == 2;
-  if (over) {
-    g.carry += g.margin;
-    g.round++;
-    if (s.done) {
-      g.round = 0;
-      g.carry = 0;
+    s.done = over && g.round == 2;
+    if (over) {
+      g.carry += g.margin;
+      g.round++;
+      if (s.done) {
+        g.round = 0;
+        g.carry = 0;
+      }
     }
-    g.deal();
+  }
+  if (__shfl_sync(0xffffffff, over, 0)) {
+    __syncwarp();
+    g.warp_deal();
   }
 }
 __global__ void store_values(Sample *data, const float *values) {
@@ -292,6 +334,19 @@ __global__ void gather(const Sample *data, const BF *views, const int *idx,
   critic += model_id() * 2 * M * CStride;
   int b = blockIdx.x, r = idx[b];
   const BF *src = views + 2 * r * CStride;
+#ifdef PPO_PURE
+  // The last live channel is 466. Both destinations are zero-initialized
+  // and all channels beyond it are always zero, including during bootstrap.
+  // Share one 16-byte read between the critic and the moving actor.
+  static_assert(AStride == 512 && CStride % 8 == 0);
+  int seat = threadIdx.x / 64, j = threadIdx.x % 64;
+  if (j * 8 < 467) {
+    int4 v = reinterpret_cast<const int4 *>(src + seat * CStride)[j];
+    reinterpret_cast<int4 *>(critic + (2 * b + seat) * CStride)[j] = v;
+    if (data[r].mover == seat)
+      reinterpret_cast<int4 *>(actor + b * AStride)[j] = v;
+  }
+#else
 #ifdef PPO_CARD_INPUT
   for (int j = threadIdx.x; j < 128; j += blockDim.x)
     actor[b * AStride + 501 + j] = data[r].card_input[j];
@@ -308,6 +363,7 @@ __global__ void gather(const Sample *data, const BF *views, const int *idx,
                                        data[r].carry, data[r].mover);
 #else
     actor[b * AStride + j] = src[data[r].mover * CStride + j];
+#endif
 #endif
 }
 __constant__ float entropy_coefs[Models];

@@ -20,6 +20,7 @@ tmux new-session -d -s pure-suite 'bash scripts/pure_suite.sh'
 | `bash scripts/strategy_data.sh collect` | V4끼리의 실제 수순에서 현재 플레이어가 볼 수 있는 정보 수집 | positions.npz |
 | `bash scripts/strategy_data.sh infer` | 24개 체크포인트에 같은 관측과 합법 수 적용 | d*-*.npy |
 | `bash scripts/strategy_score.sh` | 종반 정답과 일반적인 행동 성향, V4와 균등 선택 포함 | scores/ |
+| `bash scripts/strategy_score.sh --ending-exercise runs/tmp/pured` | 위 평가에 더해 자연 국면에서 모든 정책이 덱을 뽑아 끝낼 때의 손실 | scores/ending.csv |
 | `bash scripts/strategy_score.sh --fixtures` | 투자 배수, 8장 보너스, 신규 개설 등 종반 계산 | fixtures/fixtures.csv |
 | `bash scripts/strategy_score.sh --quiz` | 위 종반 문제 중 24개로 사람도 풀 수 있는 연습지 생성 | fixtures/quiz.html |
 | `bash scripts/strategy_score.sh --pairs` | 손패별 첫 수와 같은 손패의 마지막 수 비교 | pairs/ |
@@ -28,6 +29,13 @@ tmux new-session -d -s pure-suite 'bash scripts/pure_suite.sh'
 | `bash scripts/pure_arena.sh runs/tmp/pured` | V4·V5 각각 1,024경기, GPU 잠금 사용 | runs/tmp/pured/arena/ |
 
 마지막 행을 제외한 경로는 모두 `runs/tmp/strategy-d/` 기준이다. 학습 실행 파일과 모델은 Git에 포함하지 않는다. JSON의 해시는 국면과 확률 파일이 섞이지 않았는지 확인하는 데 쓴다.
+
+결과 폴더에 모은 CSV로 오프라인 비교표를 다시 만들 수 있다. 이때 24개 모델의 원본·재실행·고정 국면·대전 해시를 대조하고 대전 수를 확인한다.
+
+```bash
+uv run python scripts/strategy_dashboard.py docs/results/scratchpad/2026-12-30-pure-strategy \
+  docs/results/scratchpad/2026-12-30-pure-arena/matches.csv
+```
 
 ## 해석할 때
 

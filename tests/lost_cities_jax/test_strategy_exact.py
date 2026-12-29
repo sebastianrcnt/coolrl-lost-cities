@@ -139,3 +139,15 @@ def test_reachable_fixtures_and_reference_controls():
     rows = list(score(data, uniform, "uniform"))
     assert all(row["paired_target_shift"] == 0 for row in rows if row["template"].endswith("_on"))
     assert all(row["loss_given_end"] > 0 for row in rows)
+    # FP32 rounding can zero out all deck draws. Preserve the original
+    # end mass while using a separate ending-only policy for the exercise.
+    piles = data["mask"] & (np.arange(96) % 6 != 0)
+    pile_prob = piles / piles.sum(1, keepdims=True)
+    with pytest.raises(ValueError, match="ending-only"):
+        list(score(data, pile_prob, "test"))
+    rows = list(score(data, pile_prob, "test", np.eye(96)[data["action"]]))
+    assert all(row["zero_end_rows"] == 20 for row in rows)
+    for row in rows:
+        if row["template"].endswith("_on"):
+            assert row["both_top1_among_ends"] == 1
+            assert row["both_top1_correct"] == 0

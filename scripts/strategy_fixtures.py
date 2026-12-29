@@ -17,7 +17,8 @@ import jax.numpy as jnp
 import numpy as np
 
 from lost_cities_jax.match import match_legal_action_mask, match_reset_from, match_step
-from scripts.strategy_data import LAMBDAS, UPDATES, infer, public_rows
+from lost_cities_jax.native import load_native
+from scripts.strategy_data import LAMBDAS, UPDATES, check_native, infer, predict_all, public_rows
 from scripts.strategy_exact import evaluate
 
 
@@ -135,12 +136,18 @@ def bank(seed=2026123002, variants=8):
     return data
 
 
-def score(data, prob, model):
+def score(data, prob, model, end_prob=None):
     """Only compare match-ending moves. A pile pickup is an abstention."""
     prob = np.asarray(prob, dtype=np.float64)
     labels = data["template"]
     target = prob[np.arange(len(prob)), data["target"]]
     end = prob[:, ::6].sum(axis=1)
+    if end_prob is None:
+        if (end == 0).any():
+            raise ValueError("Recompute ending-only probabilities from logits")
+        end_prob = np.zeros_like(prob)
+        end_prob[:, ::6] = prob[:, ::6] / end[:, None]
+    conditional = end_prob[np.arange(len(prob)), data["target"]].astype(float)
     for name in np.unique(labels):
         idx = labels == name
         sub = {key: a[idx] for key, a in data.items()}
@@ -152,8 +159,7 @@ def score(data, prob, model):
             ctrl = labels == name.replace("_on", "_off")
             # Among decisions that close, did a single earlier play shift
             # probability to the newly best card? Use the same pair weights.
-            if np.all(end[idx] > 0) and np.all(end[ctrl] > 0):
-                expected = float(np.mean(target[idx] / end[idx] - target[ctrl] / end[ctrl]))
+            expected = float(np.mean(conditional[idx] - conditional[ctrl]))
             if name == "open_on":
                 acceptable = np.broadcast_to(np.arange(96) % 12 == 6, (idx.sum(), 96))
             else:
@@ -170,13 +176,13 @@ def score(data, prob, model):
 
             if model != "uniform":
                 both = solve_pair(prob.argmax(1))
-                if np.all(end[idx] > 0) and np.all(end[ctrl] > 0):
-                    forced = solve_pair(6 * prob[:, ::6].argmax(1))
+                forced = solve_pair(end_prob.argmax(1))
         yield dict(
             model=model,
             template=name,
             positions=metrics["positions"],
             p_end=metrics["scored_mass"],
+            zero_end_rows=int((end[idx] == 0).sum()),
             p_best_end=metrics["scored_mass"] - metrics["mistake_mass"],
             loss_given_end=metrics["conditional_points"],
             p_target_given_end=float(target[idx].sum() / end[idx].sum())
@@ -203,9 +209,19 @@ def main():
     mask = data["mask"]
     rows = list(score(data, mask / mask.sum(1, keepdims=True), "uniform"))
     rows.extend(score(data, np.eye(96)[data["action"]], "v4"))
+    # On extreme logits the policy can round all deck draws to zero in FP32.
+    # Apply the restriction before softmax for the conditional exercises.
+    restricted = dict(data, mask=mask & (np.arange(96) % 6 == 0))
     for lam, update in itertools.product(args.lambdas, args.updates):
         model = f"d{lam}-{update}"
-        rows.extend(score(data, np.load(args.root / f"{model}.npy"), model))
+        path = args.checkpoints / f"d{lam}" / (
+            "state.bin" if update == 1000 else f"state.bin.update{update}"
+        )
+        net, _ = load_native(path)
+        end_prob = predict_all(net, restricted)
+        check_native(path.read_bytes(), restricted, end_prob)
+        np.save(args.root / f"{model}-end.npy", end_prob)
+        rows.extend(score(data, np.load(args.root / f"{model}.npy"), model, end_prob))
     with (args.root / "fixtures.csv").open("w", newline="") as stream:
         writer = csv.DictWriter(stream, fieldnames=rows[0].keys(), lineterminator="\n")
         writer.writeheader()

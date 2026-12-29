@@ -53,6 +53,62 @@ struct Game {
         return i;
     return -1;
   }
+  // All lanes in the acting warp ask for the same hand slot.
+  __device__ int warp_hand(int slot) const {
+    int lane = threadIdx.x;
+    unsigned low = __ballot_sync(0xffffffff, loc[lane] == turn + 1);
+    unsigned high =
+        __ballot_sync(0xffffffff, lane < 28 && loc[lane + 32] == turn + 1);
+    bool upper = slot >= __popc(low);
+    unsigned bits = upper ? high : low;
+    unsigned bit = 1u << lane;
+    int rank = (upper ? __popc(low) : 0) + __popc(bits & (bit - 1));
+    unsigned selected = __ballot_sync(0xffffffff, (bits & bit) && rank == slot);
+    return (upper ? 32 : 0) + __ffs(selected) - 1;
+  }
+  // Follow the same Fisher-Yates swaps as deal() in reverse to find the
+  // initial card at each final position. All permutations stay in registers.
+  __device__ void warp_deal() {
+    int lane = threadIdx.x;
+    Random r{__shfl_sync(0xffffffff, lane == 0 ? rng.state : 0u, 0)};
+    unsigned a = 0, b = 0;
+#pragma unroll
+    for (int k = 59; k >= 0; --k) {
+      unsigned draw = r.next();
+      if (k == lane)
+        a = draw;
+      if (k == lane + 32)
+        b = draw;
+    }
+    // Draw k=0 is the starting coin, not a swap.
+    int left = a % (lane + 1), right = b % (lane + 33);
+    int lo = lane, hi = lane + 32;
+#pragma unroll
+    for (int k = 1; k < 60; ++k) {
+      int j = __shfl_sync(0xffffffff, k < 32 ? left : right, k & 31);
+      lo = lo == k ? j : (lo == j ? k : lo);
+      if (k >= 32)
+        hi = hi == k ? j : (hi == j ? k : hi);
+    }
+    deck[lane] = lo;
+    loc[lo] = lane < 16 ? 1 + lane / 8 : 0;
+    pub[lane] = 0;
+    if (lane < 28) {
+      deck[32 + lane] = hi;
+      loc[hi] = 0;
+      pub[32 + lane] = 0;
+    }
+    if (lane < 5) {
+      size[lane] = 0;
+      cols[0][lane] = cols[1][lane] = {};
+    }
+    if (!lane) {
+      rng = r;
+      turn = carry ? int(carry < 0) : int(r.state & 1);
+      ptr = 16;
+      steps = margin = 0;
+    }
+  }
   // Public context in the same order as card_features() in card_head.py.
   __device__ void card_context(int id, float *x) const {
     if constexpr (card_dim == 49) {
@@ -154,7 +210,10 @@ struct Game {
   }
   // Only called with a legal action.
   __device__ bool play(int a, int *opening_units = nullptr) {
-    int i = hand(a / 12), c = i / 12, s = a % 6 - 1;
+    return play_card(a, hand(a / 12), opening_units);
+  }
+  __device__ bool play_card(int a, int i, int *opening_units = nullptr) {
+    int c = i / 12, s = a % 6 - 1;
     pub[i] = 0;
     if (a % 12 >= 6) {
       loc[i] = 5;
@@ -186,6 +245,12 @@ struct Game {
     steps++;
     return ptr == 60 || steps == 400;
   }
+  __device__ int visible_channel(int i, int p, int l, bool unknown) const {
+    int c = i / 12;
+    bool top = l == 5 && pile[c][size[c] - 1] == i;
+    return l == 1 + p ? 0 : l == 3 + p ? 1 : l == 4 - p ? 2 :
+           top ? 3 : l == 5 ? 4 : unknown ? 6 : 5;
+  }
   // One block of 128 threads per game, 64 per seat. Shared integer
   // accumulation preserves exact totals regardless of scheduling.
   __device__ void observe(float (&views)[2][681]) const {
@@ -201,14 +266,7 @@ struct Game {
       bool hidden = l == 1 + other && !pub[i], unknown = !l || hidden;
       if (hidden)
         atomicAdd(&totals[p][30], 1);
-      bool top = l == 5 && pile[c][size[c] - 1] == i;
-      int ch = l == 1 + p       ? 0
-               : l == 3 + p     ? 1
-               : l == 3 + other ? 2
-               : top            ? 3
-               : l == 5         ? 4
-               : unknown        ? 6
-                                : 5;
+      int ch = visible_channel(i, p, l, unknown);
       for (int j = 0; j < 7; j++)
         x[7 * i + j] = ch == j;
       x[501 + i * 3] = l == 1 + other;
