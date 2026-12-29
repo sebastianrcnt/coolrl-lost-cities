@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>마지막 한 수 · Lost Cities</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0 auto;padding:24px 16px;max-width:760px;font:16px/1.6 system-ui;color:#f1f5ee;background:#122624}
+header,.row,footer{display:flex;align-items:center;justify-content:space-between;gap:8px}
+header{font-size:13px;letter-spacing:.1em;color:#f0c98b}
+h1{margin:28px 0 8px;font-size:clamp(22px,4vw,30px)}
+p,small{color:#b3c4bf}
+h2{font-size:16px;margin:20px 0 6px}
+button{cursor:pointer;color:#f9f5eb;border:1px solid #74968c;background:#1a3530;border-radius:10px;padding:10px;font:inherit}
+button:hover:not(:disabled),button:focus-visible{outline:2px solid #f0c98b}
+button:disabled{opacity:.33;cursor:default}
+.row{border-bottom:1px solid #304c45;min-height:39px}
+.row b{min-width:70px}
+.row span{flex:1;word-spacing:5px}
+#hand{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.slot{padding:8px 4px;border-radius:10px;background:#1b322e;text-align:center}
+.slot b{display:block}
+.slot button{font-size:14px;padding:6px 0;width:46%;margin:6px 1% 0}
+footer{margin:20px 0}
+progress{width:100%;accent-color:#efbc73}
+#review{overflow:auto}
+footer button{white-space:nowrap}
+h1,p,small{word-break:keep-all}
+table{border-collapse:collapse;font-size:14px;white-space:nowrap}
+td,th{padding:6px 12px;border-bottom:1px solid #304c45;text-align:left}
+@media(max-width:500px){
+  #hand{grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+  body{padding:10px;font-size:14px}h1{margin-top:10px;font-size:19px}p{margin:6px 0}
+  h2{margin:10px 0 2px}.row{min-height:28px}.slot{padding:4px}.slot button{margin-top:2px}
+}
+</style>
+<header><b>LOST CITIES · 종반 계산</b><span id="count"></span></header>
+<progress id="bar"></progress>
+<main id="quiz">
+<h1>마지막 한 수로 가장 높은 점수를 얻으세요</h1>
+<p>3라운드의 마지막 덱 카드를 뽑기로 했습니다. 뽑기 전에 내거나 버릴 카드 한 장을 고르세요. 같은 최고점이면 모두 정답입니다.</p>
+<details><summary>점수 규칙 확인</summary>원정마다 (숫자 합 − 20) × (투자 장수 + 1)에 8장 이상이면 20점을 더합니다. 시작하지 않은 원정은 0점입니다. 버리면 점수가 그대로입니다.</details>
+<h2>내 원정</h2><div id="board"></div>
+<h2>내 손패</h2><div id="hand"></div>
+<footer><small>결과는 마지막에 공개합니다. 답은 이 탭에만 남습니다.</small><button id="prev">이전</button></footer>
+</main>
+<section id="results" hidden>
+<h1>종반 계산 결과</h1>
+<p>8가지 유형에서 3개씩 뽑은 연습 문제입니다. 모델도 덱을 뽑는 수 중 확률이 가장 높은 수만 골랐습니다. 이 점수로 실전 승률이나 인간 수준을 판정할 수 없습니다.</p>
+<div id="totals"></div><footer><button id="save">답안 JSON 저장</button><button id="again">다시 풀기</button></footer>
+<h2>문항별 점수 변화</h2><div id="review"></div>
+</section>
+<script>
+const cases=__CASES__;
+const get=id=>document.getElementById(id);
+const suits=['화산','바다','정글','사막','동굴'], colors=['#ff987e','#8bc7ff','#8cdab0','#f9d375','#d2adff'];
+const color=c=>Math.floor(c/12), rank=c=>c%12<3?'투자':c%12-1;
+const answers=[];
+function draw(){
+  const i=answers.length, n=cases.length;
+  get('bar').max=n;get('bar').value=i;
+  get('count').textContent=i===n?'완료':(i+1)+' / '+n;
+  get('quiz').hidden=i===n;get('results').hidden=i!==n;
+  if(i===n){finish();return}
+  const task=cases[i];
+  get('prev').disabled=i===0;
+  get('board').innerHTML=suits.map((s,k)=>'<div class="row"><b style="color:'+colors[k]+'">'+s+'</b><span>'+(task.board.filter(c=>color(c)===k).map(rank).join(' ')||'—')+'</span></div>').join('');
+  get('hand').replaceChildren();
+  task.cards.forEach((c,j)=>{
+    const slot=document.createElement('div');slot.className='slot';
+    slot.innerHTML='<b style="color:'+colors[color(c)]+'">'+suits[color(c)]+' '+rank(c)+'</b>';
+    ['내기','버리기'].forEach((v,a)=>{
+      const b=document.createElement('button'), index=2*j+a;
+      b.disabled=task.gains[index]===null;b.textContent=v;
+      b.onclick=e=>{if(e.detail>1)return;answers.push(index);draw()};
+      slot.append(b);
+    });
+    get('hand').append(slot);
+  });
+}
+get('prev').onclick=()=>{answers.pop();draw()};
+get('again').onclick=()=>{answers.length=0;draw()};
+function label(t,i){
+  const c=t.cards[Math.floor(i/2)];
+  return suits[color(c)]+' '+rank(c)+' '+(i%2?'버리기':'내기');
+}
+function finish(){
+  const scores={'내 답':cases.map((t,i)=>t.best-t.gains[answers[i]])};
+  Object.keys(cases[0].answers).forEach(k=>scores[k]=cases.map(t=>t.answers[k][1]));
+  get('totals').innerHTML=Object.entries(scores).map(([name,loss])=>'<div class="row"><b>'+name+'</b>'+loss.filter(x=>x===0).length+' / '+loss.length+' 정답 · 평균 손실 '+(loss.reduce((a,b)=>a+b)/loss.length).toFixed(2)+'점</div>').join('');
+  get('review').innerHTML='<table><tr><th>문항</th><th>내 선택</th><th>최선의 예</th></tr>'+cases.map((t,i)=>'<tr><td>'+(i+1)+'</td><td>'+label(t,answers[i])+' ('+t.gains[answers[i]]+')</td><td>'+label(t,t.gains.indexOf(t.best))+' ('+t.best+')</td></tr>').join('')+'</table>';
+}
+get('save').onclick=()=>{
+  const result=cases.map((t,i)=>({fixture:t.id,action:answers[i]*6,loss:t.best-t.gains[answers[i]]}));
+  const link=document.createElement('a');link.download='lost-cities-answers.json';
+  link.href=URL.createObjectURL(new Blob([JSON.stringify(result)],{type:'application/json'}));link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+};
+draw();
+</script>
+</html>

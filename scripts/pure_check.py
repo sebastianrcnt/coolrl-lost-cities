@@ -33,15 +33,30 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path)
     args = parser.parse_args()
-    print("lambda,updates,sha256,repeat_sha256,equal")
+    print("lambda,updates,sha256,repeat_sha256,equal,matches,train_seconds")
     for lam in (50, 60, 70, 80, 90, 97):
+        folder = args.root / f"d{lam}"
+        rows = [
+            dict(field.split("=") for field in line.split())
+            for line in (folder / "run.log").read_text().splitlines()
+            if line.startswith("update=")
+        ]
+        if [int(r["update"]) for r in rows] != list(range(1, 1001)) * 2:
+            raise ValueError(f"Incomplete sweep in {folder}")
+        config = dict(
+            x.split("=") for x in (folder / "config.log").read_text().splitlines()[0].split()
+        )
+        if not np.isclose(float(config["gae_lambda"]), lam / 100):
+            raise ValueError(f"Unexpected lambda for {folder}")
         for u in (250, 500, 750, 1000):
             suffix = "" if u == 1000 else f".update{u}"
             first, second = (
                 audit(args.root / f"d{lam}" / f"{run}.bin{suffix}", u)
                 for run in ("state", "repeat")
             )
-            print(f"0.{lam},{u},{first},{second},{first == second}")
+            games = sum(int(r["matches"]) for r in rows[:u])
+            wall = sum(float(r["seconds"]) for r in rows[:u])
+            print(f"0.{lam},{u},{first},{second},{first == second},{games},{wall:.4f}")
 
 
 if __name__ == "__main__":
