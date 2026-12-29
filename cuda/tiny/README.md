@@ -1,5 +1,7 @@
 # tinygrad MLP PPO
 
+[3090 커널별 프로파일링 결과](../../docs/results/scratchpad/2026-12-29-tinygrad-profile.md)
+
 저장소 루트에서 이 서버의 RTX 3090만 사용한다. 기존 Docker 및 NVIDIA Container Toolkit 외에 호스트의 clang, uv 관리 Python 3.11, tmux, flock이 필요하다. 의존성은 실행별로 분리한다.
 
 ```bash
@@ -14,6 +16,8 @@ tmux new-session -d -s tiny-no-tc 'TC=0 bash cuda/tiny/run.sh --updates 3 --seed
 ```
 
 `TC=0`은 tinygrad의 텐서 코어 최적화를 끄는 대조 조건이다. 로그의 `BF16_TC`는 렌더러가 BF16 텐서 코어 연산을 지원하는지 나타낸다. 실제 사용률은 측정하지 않는다. tinygrad 0.15.0의 PTX 렌더러는 BF16 텐서 코어 연산을 지원하지 않는다.
+
+프로파일링은 `tmux new-session -d -s tiny-trace 'PROFILE_PPO=1 RENDERER=PTX bash cuda/tiny/run.sh'`로 실행한다. 이 모드는 시드 0, λ 0.60, 업데이트 3회로 고정하며 마지막 회에만 CUPTI를 켠다. 학습 인자를 받지 않고 단일 실행으로 끝난다. 동일 조건의 기존 3회 학습 파일과 `cmp`로 대조한다. `activity.tsv`에 개별 실행, `kernels.tsv`에 이름별 합계, `ptx/`에 이름별 대표 PTX가 저장된다.
 
 `runs/tmp/tiny-*/run.log`와 `state.bin`이 생성된다. 기본값은 독립 프로세스에서 두 번 학습한 뒤 전체 파일을 비교하는 `REPEAT=1`이다. 재개하려면 같은 시드와 λ를 지정하고 `--resume runs/tmp/tiny-실행ID/state.bin`을 추가한다. 업데이트 수는 추가로 실행할 횟수다. λ는 파일에 저장되지 않는다.
 

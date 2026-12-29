@@ -30,12 +30,19 @@ docker run --rm --network none --user "$(id -u):$(id -g)" \
   -v "$(command -v uv):/usr/local/bin/uv:ro" -v "$PWD:/work:ro" -v "$out:/out" \
   -w /work -e HOME=/out -e PYTHONPATH=/out/deps:/work -e DEV="$device" -e TC="${TC:-1}" \
   -e CUDA_PATH=/usr/local/cuda -e LD_LIBRARY_PATH=/usr/local/cuda/lib64:/usr/local/nvidia/lib64 \
-  -e REPEAT="${REPEAT:-1}" --entrypoint bash nvidia/cuda:13.0.1-devel-ubuntu24.04 \
+  -e PROFILE_PPO="${PROFILE_PPO:-0}" -e REPEAT="${REPEAT:-1}" --entrypoint bash nvidia/cuda:13.0.1-devel-ubuntu24.04 \
   -ec '
     echo "DEV=$DEV TC=$TC"
     nvcc -O3 -arch=sm_86 -std=c++17 -Xcompiler -fPIC --shared cuda/tiny/bridge.cu \
       -o /out/bridge.so -lcublas -lcublasLt
     run_python() { uv run --no-project --offline --python /opt/python/bin/python3.11 python -u "$@"; }
+    if [[ $PROFILE_PPO == 1 ]]; then
+      [[ $# == 0 ]] || { echo "Profiling uses fixed benchmark arguments"; exit 2; }
+      g++ -O2 -shared -fPIC -I/usr/local/cuda/include cuda/tiny/activity.cpp \
+        -L/usr/local/cuda/lib64 -lcupti -o /out/activity.so
+      run_python cuda/tiny/profile_ppo.py
+      exit
+    fi
     run_python cuda/tiny/check.py
     run_python cuda/tiny/train.py "$@" --output /out/state.bin
     if [[ $REPEAT == 1 ]]; then
