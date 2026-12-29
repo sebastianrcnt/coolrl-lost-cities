@@ -2,6 +2,14 @@
 # Run from the repository root inside tmux on the lab server.
 set -euo pipefail
 : "${TMUX:?start this script inside tmux}"
+case "${RENDERER:-CUDA}" in
+  CUDA|PTX) device="CUDA:${RENDERER:-CUDA}" ;;
+  *) echo "RENDERER must be CUDA or PTX" >&2; exit 2 ;;
+esac
+case "${TC:-1}" in
+  0|1) ;;
+  *) echo "TC must be 0 or 1" >&2; exit 2 ;;
+esac
 exec 9>.compute.lock
 flock -n 9 || { echo "RTX 3090 is busy" >&2; exit 1; }
 mkdir -p runs/tmp
@@ -20,10 +28,11 @@ docker run --rm --network none --user "$(id -u):$(id -g)" \
   --gpus device=GPU-92807059-a94b-5ed5-ad34-ad2eed0b9b46 \
   "${libs[@]}" -v "$(dirname "$(dirname "$python")"):/opt/python:ro" \
   -v "$(command -v uv):/usr/local/bin/uv:ro" -v "$PWD:/work:ro" -v "$out:/out" \
-  -w /work -e HOME=/out -e PYTHONPATH=/out/deps:/work -e DEV=CUDA \
+  -w /work -e HOME=/out -e PYTHONPATH=/out/deps:/work -e DEV="$device" -e TC="${TC:-1}" \
   -e CUDA_PATH=/usr/local/cuda -e LD_LIBRARY_PATH=/usr/local/cuda/lib64:/usr/local/nvidia/lib64 \
   -e REPEAT="${REPEAT:-1}" --entrypoint bash nvidia/cuda:13.0.1-devel-ubuntu24.04 \
   -ec '
+    echo "DEV=$DEV TC=$TC"
     nvcc -O3 -arch=sm_86 -std=c++17 -Xcompiler -fPIC --shared cuda/tiny/bridge.cu \
       -o /out/bridge.so -lcublas -lcublasLt
     run_python() { uv run --no-project --offline --python /opt/python/bin/python3.11 python -u "$@"; }

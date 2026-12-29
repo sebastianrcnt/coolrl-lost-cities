@@ -98,6 +98,10 @@ class Runner:
         if Device.DEFAULT != "CUDA":
             raise RuntimeError("Use DEV=CUDA")
         Device["CUDA"].synchronize()
+        renderer = Device["CUDA"].renderer
+        print(
+            f"renderer={type(renderer).__name__} BF16_TC={any(tc.dtype_in == BF for tc in renderer.tensor_cores)}"
+        )
         self.lib = lib = ct.CDLL(str(library.resolve()))
         ptr = ct.c_void_p
         lib.setup.argtypes = [ct.c_uint, ct.c_float, ct.c_char_p, ct.POINTER(ptr)]

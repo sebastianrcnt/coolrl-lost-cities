@@ -6,6 +6,15 @@
 tmux new-session -d -s tiny-ppo 'bash cuda/tiny/run.sh --updates 10 --seed 0 --lam 0.60'
 ```
 
+기본값은 `RENDERER=CUDA`로 CUDA C를 생성해 NVRTC로 컴파일한다. 다음과 같이 직접 PTX를 생성하는 경로도 선택할 수 있다. 두 경로 모두 같은 CUDA 드라이버와 게임 커널을 사용한다. 세 명령은 GPU 잠금을 공유하므로 하나씩 실행한다.
+
+```bash
+tmux new-session -d -s tiny-ptx 'RENDERER=PTX bash cuda/tiny/run.sh --updates 3 --seed 0 --lam 0.60'
+tmux new-session -d -s tiny-no-tc 'TC=0 bash cuda/tiny/run.sh --updates 3 --seed 0 --lam 0.60'
+```
+
+`TC=0`은 tinygrad의 텐서 코어 최적화를 끄는 대조 조건이다. 로그의 `BF16_TC`는 렌더러가 BF16 텐서 코어 연산을 지원하는지 나타낸다. 실제 사용률은 측정하지 않는다. tinygrad 0.15.0의 PTX 렌더러는 BF16 텐서 코어 연산을 지원하지 않는다.
+
 `runs/tmp/tiny-*/run.log`와 `state.bin`이 생성된다. 기본값은 독립 프로세스에서 두 번 학습한 뒤 전체 파일을 비교하는 `REPEAT=1`이다. 재개하려면 같은 시드와 λ를 지정하고 `--resume runs/tmp/tiny-실행ID/state.bin`을 추가한다. 업데이트 수는 추가로 실행할 횟수다. λ는 파일에 저장되지 않는다.
 
 | 구간 | 구현 |
