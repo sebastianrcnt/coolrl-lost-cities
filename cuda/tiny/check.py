@@ -4,7 +4,7 @@ import ctypes as ct
 from pathlib import Path
 
 import numpy as np
-from train import ACTOR, CRITIC, M, Runner, forward, objective, size
+from train import ACTOR, CRITIC, M, Runner, forward, sample_losses, size
 
 
 def main():
@@ -22,10 +22,11 @@ def main():
     for scale in (1.0, 8.0):
         z = (logits * scale).contiguous().realize(values)
         ref(z.uop.buffer._buf, values.uop.buffer._buf, expected.ctypes.data)
-        loss = objective(z, values, runner.labels)
+        loss = sample_losses(z, values, runner.labels).mean()
         dz, dv = loss.gradient(z, values)
-        dz.realize(dv, loss)
-        np.testing.assert_allclose(loss.item(), expected[98 * M :].mean(), atol=1e-6)
+        dz.realize(dv)
+        reported = runner.report_loss(z, values, runner.labels)
+        np.testing.assert_allclose(reported.item(), expected[98 * M :].mean(), atol=1e-6)
         np.testing.assert_allclose(dz.numpy().ravel(), expected[: 96 * M], atol=1e-8)
         np.testing.assert_allclose(dv.numpy().ravel(), expected[96 * M : 98 * M], atol=1e-8)
         print(f"CUDA loss and gradients OK at logit scale {scale}")

@@ -62,7 +62,7 @@ def backward(layers, dy):
     return list(reversed(grads))
 
 
-def objective(z, v, labels):
+def sample_losses(z, v, labels):
     mask = labels[:, :96] > 0
     lp = mask.where(z, -1e9).log_softmax(axis=1)
     chosen = (labels[:, 96:97] == Tensor.arange(96)).where(lp, 0).sum(1)
@@ -71,16 +71,23 @@ def objective(z, v, labels):
     policy = -(adv * ratio).minimum(adv * ratio.clip(0.8, 1.2))
     entropy = -(lp.exp() * lp).sum(1)
     error = (v.reshape(-1, 2) - labels[:, 99:101]).square().sum(1)
-    return (policy - 0.01 * entropy + 0.25 * error).mean()
+    return policy - 0.01 * entropy + 0.25 * error
+
+
+def report_loss(z, v, labels):
+    # Materialize the parallel per-row work before reducing to one scalar.
+    return sample_losses(z, v, labels).realize().mean().realize()
 
 
 def update(w, m, v, ax, cx, labels, correction):
     z, al = forward(w, ax, ACTOR, 0)
     values, cl = forward(w, cx, CRITIC, size(ACTOR))
     z.realize(values)
-    loss = objective(z, values, labels)
+    loss = sample_losses(z, values, labels).mean()
     dz, dv = loss.gradient(z, values)
-    dz.realize(dv, loss)
+    # Only the output gradients are needed for the optimizer. Keep the
+    # pre-step predictions for logging without reducing the loss every time.
+    dz.realize(dv)
     parts = backward(al, dz) + backward(cl, dv)
     Tensor.realize(*parts)  # Keep the eight GEMMs out of the concat reduction.
     grad = Tensor.cat(*parts, Tensor.zeros(STRIDE - PARAMS)).contiguous().realize()
@@ -89,7 +96,8 @@ def update(w, m, v, ax, cx, labels, correction):
     m.assign(m * 0.9 + g * 0.1)
     v.assign(v * 0.999 + g.square() * 0.001)
     w.assign(w - 0.0003 * (m * correction[0]) / ((v * correction[1]).sqrt() + 1e-8))
-    return loss.realize(norm, w, m, v), norm
+    norm.realize(w, m, v)
+    return z, values, norm
 
 
 class Runner:
@@ -128,6 +136,7 @@ class Runner:
             lambda w, x: forward(w, x, CRITIC, size(ACTOR))[0].contiguous().realize()
         )
         self.learn = TinyJit(update)
+        self.report_loss = TinyJit(report_loss)
 
     def rollout(self):
         lib = self.lib
@@ -158,12 +167,13 @@ class Runner:
                 c = np.float32(1) / (
                     1 - np.array([0.9, 0.999], dtype=np.float32) ** np.float32(self.step)
                 )
-                loss, norm = self.learn(
+                z, values, norm = self.learn(
                     *self.state, self.ax, self.cx, self.labels, Tensor(c).realize()
                 )
                 if self.step == 1:
+                    loss = self.report_loss(z, values, self.labels)
                     print("first loss", loss.item(), "norm", norm.item(), flush=True)
-        last = loss.item()
+        last = self.report_loss(z, values, self.labels).item()
         if not np.isfinite([last, norm.item()]).all():
             raise ValueError("non-finite training result")
         print(
