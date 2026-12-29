@@ -36,8 +36,8 @@ __global__ void card_id_map(const Sample *data, const int *order, float *full,
     compact = dense;
 }
 #endif
-#ifdef PPO_BIDI
-__device__ BF bidi_input(int j, BF value, int carry, int mover) {
+#if defined(PPO_BIDI) || defined(PPO_PURE)
+__device__ BF minimal_input(int j, BF value, int carry, int mover) {
   if (j == 454)
     return BF(fminf(2.f, fmaxf(-2.f, (1 - 2 * mover) * carry / 75.f)));
   return j <= 420 || j == 422 || (464 <= j && j <= 466) ? value : BF(0.f);
@@ -97,11 +97,15 @@ __global__ void observe(Game *games, Sample *s, BF *actor, BF *critic,
     for (int p = 0; p < 2; p++) {
       int index = (2 * i + p) * CStride + j;
       BF v = BF(views[p][j]);
+#ifdef PPO_PURE
+      // Gather uses this same masked buffer for both networks at update time.
+      v = minimal_input(j, v, g.carry, p);
+#endif
       critic[index] = v;
     }
     if (actor && j < 501)
-#ifdef PPO_BIDI
-      actor[i * AStride + j] = bidi_input(j, BF(views[g.turn][j]), g.carry, g.turn);
+#if defined(PPO_BIDI) || defined(PPO_PURE)
+      actor[i * AStride + j] = minimal_input(j, BF(views[g.turn][j]), g.carry, g.turn);
 #else
       actor[i * AStride + j] = BF(views[g.turn][j]);
 #endif
@@ -300,7 +304,7 @@ __global__ void gather(const Sample *data, const BF *views, const int *idx,
   // any of the critic-only features in the actor's padding.
   for (int j = threadIdx.x; j < 501; j += blockDim.x)
 #ifdef PPO_BIDI
-    actor[b * AStride + j] = bidi_input(j, src[data[r].mover * CStride + j],
+    actor[b * AStride + j] = minimal_input(j, src[data[r].mover * CStride + j],
                                        data[r].carry, data[r].mover);
 #else
     actor[b * AStride + j] = src[data[r].mover * CStride + j];

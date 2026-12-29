@@ -32,7 +32,7 @@ def load_native(path: Path):
     base_count = count
     if raw.startswith(b"LCPPO00D") or raw[:4] in SHAPE_HEADERS:
         return read_bidi(raw, path)
-    minimal = raw.startswith(b"LCPPO00B")
+    minimal = raw.startswith((b"LCPPO00B", b"LCPPO00P"))
     payload = 4 + 3 * count * 4
     header = struct.Struct("<8s8I")
     standard = raw.startswith(b"LCPPO002")

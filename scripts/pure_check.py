@@ -1,0 +1,48 @@
+"""Audit packed D training states for feature leakage and independent repeat equality."""
+
+import argparse
+import hashlib
+import struct
+from pathlib import Path
+
+import numpy as np
+
+
+def audit(path: Path, update: int) -> str:
+    raw = path.read_bytes()
+    magic, n, games, turns, batch, epochs, size, seed, rng, step = struct.unpack_from("<8s9I", raw)
+    if (magic, n, games, turns, batch, epochs, size, seed, step) != (
+        b"LCPPO00P", 1_706_593, 512, 256, 4096, 4, 1168, 0, update * 128
+    ) or len(raw) != 44 + 12 * n + games * size + rng:
+        raise ValueError(f"invalid header or size for {path}")
+    state = np.frombuffer(raw, dtype="<f4", offset=44, count=3 * n).reshape(3, n)
+    if not np.isfinite(state).all() or (state[2] < 0).any():
+        raise ValueError(f"invalid weights or moments for {path}")
+    actor_count = (501 + 1) * 512 + 2 * 513 * 512 + 513 * 96
+    for start, width in [(0, 501), (actor_count, 681)]:
+        moments = state[1:, start : start + width * 512].reshape(2, width, 512)
+        kept = np.zeros(width, dtype=bool)
+        kept[:421] = True
+        kept[[422, 454, 464, 465, 466]] = True
+        if moments[:, ~kept].any() or not moments[1, kept].any():
+            raise ValueError(f"unexpected first-layer gradient support {path} width={width}")
+    return hashlib.sha256(raw).hexdigest()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("root", type=Path)
+    args = parser.parse_args()
+    print("lambda,updates,sha256,repeat_sha256,equal")
+    for lam in (50, 60, 70, 80, 90, 97):
+        for u in (250, 500, 750, 1000):
+            suffix = "" if u == 1000 else f".update{u}"
+            first, second = (
+                audit(args.root / f"d{lam}" / f"{run}.bin{suffix}", u)
+                for run in ("state", "repeat")
+            )
+            print(f"0.{lam},{u},{first},{second},{first == second}")
+
+
+if __name__ == "__main__":
+    main()

@@ -14,6 +14,11 @@ card=${CARD_HEAD:-0}
 card_input=${CARD_INPUT:-0}
 bidi=${BIDI:-off}
 card_id=${CARD_ID:-0}
+pure=${PURE_MLP:-0}
+if [[ ! "$pure" =~ ^[01]$ || ( $pure == 1 && ( $card != 0 || $card_input != 0 || $card_id != 0 || $bidi != off || $mode == --warm-start ) ) ]]; then
+  echo "PURE_MLP=1 requires plain MLP and a fresh run or --resume." >&2
+  exit 2
+fi
 if [[ ! "$card_id" =~ ^[01]$ || ( $card_id == 1 && ( $card != 0 || $card_input != 0 || $bidi != off ) ) ]]; then
   echo "CARD_ID=1 requires CARD_HEAD=0, CARD_INPUT=0 and BIDI=off." >&2
   exit 2
@@ -86,7 +91,7 @@ if [[ ${PROFILE_PPO:-0} == 1 ]]; then
   [[ ${1:-1} -ge 3 ]] || { echo "Profiling requires at least 3 updates"; exit 2; }
   key="$key-cupti-$(sha256sum cuda/tiny/activity.cpp | cut -d' ' -f1)"
 fi
-cache="runs/tmp/cuda-build-$key"
+cache="runs/tmp/cuda-build-$key-pure$pure"
 mkdir -p "$cache"
 mount=()
 if [[ -n "$input" ]]; then
@@ -99,7 +104,7 @@ fi
 date +%s.%N > "$out/start"
 docker run --rm --network none --user "$(id -u):$(id -g)" \
   "${mount[@]}" -e PPO_MODELS="$models" -e PPO_TRACE="${TRACE:-0}" -e SAVE_EVERY="${SAVE_EVERY:-0}" \
-  -e PPO_CARD_HEAD="$card" -e BIDI="$bidi" -e SAME_SEED="${SAME_SEED:-0}" -e LEARNING_RATES="${LEARNING_RATES:-}" \
+  -e PURE_MLP="$pure" -e PPO_CARD_HEAD="$card" -e BIDI="$bidi" -e SAME_SEED="${SAME_SEED:-0}" -e LEARNING_RATES="${LEARNING_RATES:-}" \
   -e OPENING_PENALTIES="$penalties" -e PENALTY_FADE="$fade" -e BEST_FINISH="$finish" \
   -e OPENING_LIMITS="$limits" -e RESTARTS="$restarts" -e CARD_ID="$card_id" \
   -e ENTROPY_COEFS="${ENTROPY_COEFS:-}" -e GAE_LAMBDAS="${GAE_LAMBDAS:-}" \
@@ -109,6 +114,7 @@ docker run --rm --network none --user "$(id -u):$(id -g)" \
   -v "$PWD/$cache:/build" --entrypoint bash "$image" -ec '
   if [[ ! -x /build/train ]]; then
     flags=()
+    if [[ "$PURE_MLP" == 1 ]]; then flags+=(-DPPO_PURE); fi
     if [[ "$PROFILE_PPO" == 1 ]]; then
       flags+=(-DPPO_CUPTI cuda/tiny/activity.cpp -lcupti)
     fi

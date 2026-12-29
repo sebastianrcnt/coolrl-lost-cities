@@ -14,6 +14,17 @@ tmux new-session -d -s native-ppo 'bash cuda/run.sh 100 0'
 
 Docker 이미지 ID, 실행 스크립트와 CUDA 소스가 같으면 `runs/tmp/cuda-build-*/train`을 재사용한다. 실행 폴더의 `end`와 `start` 차이는 컨테이너 실행과 종료를 포함한 초 단위 경과 시간이다. 최초 빌드나 선택적 검증, 반복 실행도 이 시간에 포함된다.
 
+## 최소 관측 MLP
+
+`PURE_MLP=1`은 양쪽에 각각 자기 관점의 동일한 426개 채널만 제공한다. 카드 위치 420개, 남은 덱, 진행률, 이전 라운드 점수 차, 라운드 원핫을 사용한다. 기존 초기화와 정렬을 유지하기 위해 501/681 입력의 나머지를 0으로 채운다. 상대의 비공개 손패와 덱 정보를 크리틱에서도 제거한다. 저장 형식은 `LCPPO00P`다. 재개할 때도 같은 옵션과 λ를 지정한다.
+
+```bash
+tmux new-session -d -s pure3090 'bash scripts/pure_train.sh 3090'
+tmux new-session -d -s pure3060 'bash scripts/pure_train.sh 3060'
+# 두 실행이 끝난 뒤 양쪽 첫 층의 Adam 모멘트, 전체 상태와 반복 결과를 비교한다.
+uv run python scripts/pure_check.py runs/tmp/pured
+```
+
 ## 최소 관측 양방향 Transformer
 
 `BIDI=original`은 [PPO1000 비교](../docs/results/scratchpad/2026-12-27-bidi.md)에 사용한 연산 순서다. `BIDI=fused`는 같은 가중치를 읽는 최적화 경로다. 기본값 `off`는 기존 액터를 유지한다. Transformer 액터의 기본 크리틱은 독립 MLP다. Card Head, 여러 모델 일괄 실행, 레거시 가중치 불러오기는 지원하지 않는다.

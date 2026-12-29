@@ -43,6 +43,8 @@ struct Header {
                    bidi::standard ? '0' : char(bidi::width / 16),
                    bidi::standard ? 'D' : char(bidi::ff / 16)};
 #endif
+#elif defined(PPO_PURE)
+  char magic[8] = {'L', 'C', 'P', 'P', 'O', '0', '0', 'P'};
 #elif PPO_CARD_HEAD == 5
   char magic[8] = {'L', 'C', 'P', 'P', 'O', '0', '0', 'S'};
 #elif defined(PPO_CARD_ID)

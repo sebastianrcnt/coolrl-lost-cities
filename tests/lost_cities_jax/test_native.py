@@ -1,12 +1,14 @@
 """Compatibility of the native CUDA layout with the JAX evaluation policy."""
 
 import struct
+from types import SimpleNamespace
 
 import jax
 import jax.numpy as jnp
 import numpy as np
 import pytest
 
+from lost_cities_jax.bidi import MinimalActor
 from lost_cities_jax.card_head import SplitCardActor, conditional_draw_logits
 from lost_cities_jax.native import load_native
 from lost_cities_jax.opponents import policy_logits
@@ -72,6 +74,15 @@ def test_native_actor_layout(tmp_path):
     for before, after in zip(net, restored, strict=True):
         for x, y in zip(before, after, strict=True):
             np.testing.assert_array_equal(x, y)
+    # Same packed weights, but the only nonzero path uses excluded channel 500.
+    path.write_bytes(b"LCPPO00P" + checkpoint[8:])
+    pure, pure_step = load_native(path)
+    assert isinstance(pure, MinimalActor) and pure_step == step
+    pure_logits = policy_logits(
+        pure, jnp.ones((1, 501)), jnp.ones((1, 96), dtype=bool),
+        state=SimpleNamespace(carry=jnp.zeros((1, 2))), who=jnp.array([0]),
+    )
+    assert float(pure_logits[0, -1]) == 15
     path.write_bytes(checkpoint[:-1])
     with pytest.raises(ValueError, match="Incompatible"):
         load_native(path)
