@@ -1,4 +1,8 @@
 #include "checkpoint.cuh"
+#ifdef PPO_CUPTI
+extern "C" void begin_trace();
+extern "C" void end_trace();
+#endif
 #include "attention.cuh"
 #ifdef PPO_RESTARTS
 #include "restarts.cuh"
@@ -324,6 +328,10 @@ int main(int argc, char **argv) try {
     auto &rollout = rollouts[mode];
     auto &epoch = epochs[mode];
 #endif
+#ifdef PPO_CUPTI
+    if (u == 3 && std::getenv("PROFILE_PPO"))
+      begin_trace();
+#endif
     auto start = std::chrono::steady_clock::now();
 #ifdef PPO_OPENING_PENALTY
     // Update outside graph capture so replay uses the current global step.
@@ -453,6 +461,10 @@ int main(int argc, char **argv) try {
     double seconds =
         std::chrono::duration<double>(std::chrono::steady_clock::now() - start)
             .count();
+#ifdef PPO_CUPTI
+    if (u == 3 && std::getenv("PROFILE_PPO"))
+      end_trace();
+#endif
     float buffer[Models][M];
 #ifdef BIDI_STATS
     if (u == 1 || (completed_updates + u) % 10 == 0)

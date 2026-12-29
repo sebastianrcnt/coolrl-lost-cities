@@ -82,6 +82,10 @@ out=$(mktemp -d runs/tmp/cuda-XXXXXX)
 echo "$out"
 image=nvidia/cuda:13.0.1-devel-ubuntu24.04
 key=$({ echo "$finish ${penalties:+penalized} ${limits:+capped} $restarts $models $card $card_input $card_id $bidi $shape_flags ${TRACE:-0}"; docker image inspect --format '{{.Id}}' "$image"; sha256sum cuda/{run.sh,bidi_flags.sh,*.cu,*.cuh}; } | sha256sum | cut -d' ' -f1)
+if [[ ${PROFILE_PPO:-0} == 1 ]]; then
+  [[ ${1:-1} -ge 3 ]] || { echo "Profiling requires at least 3 updates"; exit 2; }
+  key="$key-cupti-$(sha256sum cuda/tiny/activity.cpp | cut -d' ' -f1)"
+fi
 cache="runs/tmp/cuda-build-$key"
 mkdir -p "$cache"
 mount=()
@@ -99,12 +103,15 @@ docker run --rm --network none --user "$(id -u):$(id -g)" \
   -e OPENING_PENALTIES="$penalties" -e PENALTY_FADE="$fade" -e BEST_FINISH="$finish" \
   -e OPENING_LIMITS="$limits" -e RESTARTS="$restarts" -e CARD_ID="$card_id" \
   -e ENTROPY_COEFS="${ENTROPY_COEFS:-}" -e GAE_LAMBDAS="${GAE_LAMBDAS:-}" \
-  -e SHAPE_FLAGS="$shape_flags" -e CARD_INPUT="$card_input" \
+  -e SHAPE_FLAGS="$shape_flags" -e CARD_INPUT="$card_input" -e PROFILE_PPO="${PROFILE_PPO:-0}" \
   --gpus "device=$gpu" \
   -v "$PWD:/work:ro" -v "$PWD/$out:/out" -w /work -e HOME=/tmp \
   -v "$PWD/$cache:/build" --entrypoint bash "$image" -ec '
   if [[ ! -x /build/train ]]; then
     flags=()
+    if [[ "$PROFILE_PPO" == 1 ]]; then
+      flags+=(-DPPO_CUPTI cuda/tiny/activity.cpp -lcupti)
+    fi
     if [[ "$BEST_FINISH" == 1 ]]; then flags+=(-DPPO_BEST_FINISH); fi
     if [[ -n "$OPENING_PENALTIES" ]]; then flags+=(-DPPO_OPENING_PENALTY); fi
     if [[ -n "$OPENING_LIMITS" ]]; then flags+=(-DPPO_OPENING_LIMITS); fi
@@ -126,6 +133,7 @@ docker run --rm --network none --user "$(id -u):$(id -g)" \
   if [[ -n "$5" ]]; then extra=("$5" /input.bin); fi
   /out/train "$1" "$2" /out/state.bin "${extra[@]}" 2> >(tee /out/config.log >&2)
   if [[ "$4" == 1 ]]; then
+    unset PROFILE_PPO
     /out/train "$1" "$2" /out/repeat.bin "${extra[@]}"
   fi
 ' bash "${1:-1}" "${2:-0}" "${3:-}" "${REPEAT:-0}" "$mode" | tee "$out/run.log"
