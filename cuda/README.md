@@ -1,5 +1,7 @@
 # 실험용 C++/CUDA PPO
 
+표준 MLP의 [tinygrad 학습 경로](tiny/README.md)도 별도로 제공한다.
+
 이 저장소 루트에서 실행한다. 호스트에 Docker, NVIDIA Container Toolkit, tmux, flock과 RTX 3090이 필요하다. 스크립트는 이 서버의 3090 UUID와 `.compute.lock`을 사용한다. 빌드와 학습은 CUDA 13.0.1 개발 이미지에서 진행한다. Python은 학습 경로에 없다.
 
 ```bash
