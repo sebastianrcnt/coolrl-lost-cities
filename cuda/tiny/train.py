@@ -82,7 +82,8 @@ def report_loss(z, v, labels):
 def update(w, m, v, ax, cx, labels, correction):
     z, al = forward(w, ax, ACTOR, 0)
     values, cl = forward(w, cx, CRITIC, size(ACTOR))
-    z.realize(values)
+    # Keep hidden activations alive across the output-gradient boundary.
+    z.realize(values, *(x for x, _, _ in al[1:] + cl[1:]))
     loss = sample_losses(z, values, labels).mean()
     dz, dv = loss.gradient(z, values)
     # Only the output gradients are needed for the optimizer. Keep the
@@ -119,7 +120,8 @@ class Runner:
         lib.play_turn.argtypes = lib.values.argtypes = [ct.c_int, ptr]
         lib.advantages.argtypes = [ptr]
         lib.save_state.argtypes = [ct.c_char_p, ct.c_int]
-        buf = (ptr * 6)()
+        lib.minibatch.argtypes = [ct.c_int, ptr]
+        buf = (ptr * 7)()
         self.step = lib.setup(seed, lam, os.fsencode(resume) if resume else None, buf)
         if self.step < 0:
             raise RuntimeError("CUDA initialization or checkpoint restore failed")
@@ -131,6 +133,7 @@ class Runner:
         self.ax = borrow(3, (M, 512), BF)
         self.cx = borrow(4, (2 * M, 688), BF)
         self.labels = borrow(5, (M, 101), F32)
+        self.correction = borrow(6, (2,), F32)
         self.policy = TinyJit(lambda w, x: forward(w, x[:B], ACTOR, 0)[0].contiguous().realize())
         self.value = TinyJit(
             lambda w, x: forward(w, x, CRITIC, size(ACTOR))[0].contiguous().realize()
@@ -162,13 +165,14 @@ class Runner:
         print(f"rollout={rollout:.4f}s matches={matches}", flush=True)
         for epoch in range(4):
             for k in range(0, N, M):
-                self.lib.minibatch(k)
                 self.step += 1
                 c = np.float32(1) / (
                     1 - np.array([0.9, 0.999], dtype=np.float32) ** np.float32(self.step)
                 )
+                # Reuse the same device buffer across all TinyJit calls.
+                self.lib.minibatch(k, c.ctypes.data)
                 z, values, norm = self.learn(
-                    *self.state, self.ax, self.cx, self.labels, Tensor(c).realize()
+                    *self.state, self.ax, self.cx, self.labels, self.correction
                 )
                 if self.step == 1:
                     loss = self.report_loss(z, values, self.labels)

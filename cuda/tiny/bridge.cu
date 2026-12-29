@@ -9,7 +9,7 @@ static_assert(AStride == 512 && CStride == 688 && model_weights == 1706593);
 Game *games;
 Sample *samples;
 BF *views, *actor_x, *critic_x;
-float *batch;
+float *batch, *adam_correction;
 int *matches;
 Optimizer *state;
 Permutation *perm;
@@ -79,6 +79,8 @@ extern "C" int setup(unsigned initial, float lambda, const char *resume,
   out[3] = actor_x;
   out[4] = critic_x;
   out[5] = batch;
+  adam_correction = alloc<float>(2);
+  out[6] = adam_correction;
   return state->step;
 } catch (const std::exception &e) {
   fprintf(stderr, "setup: %s\n", e.what());
@@ -113,8 +115,10 @@ extern "C" int advantages(const float *last) {
   CHECK(cudaMemcpy(&count, matches, sizeof(count), cudaMemcpyDeviceToHost));
   return count;
 }
-extern "C" void minibatch(int k) {
+extern "C" void minibatch(int k, const float *host) {
   sync_cuda();
+  if (host)
+    CHECK(cudaMemcpy(adam_correction, host, 2 * sizeof(float), cudaMemcpyHostToDevice));
   if (!k)
     perm->shuffle(rng());
   gather<<<M, 128>>>(samples, views, perm->order + k, actor_x, critic_x);

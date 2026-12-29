@@ -10,7 +10,7 @@ from train import ACTOR, CRITIC, M, Runner, forward, sample_losses, size
 def main():
     runner = Runner(Path("/out/bridge.so"), 0, 0.60, None)
     runner.rollout()
-    runner.lib.minibatch(0)
+    runner.lib.minibatch(0, None)
     ref = runner.lib.reference_loss
     ref.argtypes = [ct.c_void_p] * 3
     ref.restype = None
