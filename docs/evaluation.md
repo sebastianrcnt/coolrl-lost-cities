@@ -72,6 +72,8 @@
 
 ## 결과를 비교할 때
 
+[학습 시드 현황](results/scratchpad/2026-12-30-seed-coverage.md)에서 조건별로 독립 학습을 몇 번 확인했는지 볼 수 있다.
+
 1. 모델 구조, 관측, λ, 학습 시드, PPO 업데이트 수와 체크포인트를 기록한다. 같은 PPO3000이라도 Pure MLP와 F는 구분한다.
 2. 확률 선택, Top1, 탐색을 구분한다. 탐색은 후보 수, 후보당 가상 배분 수, 시작 시점을 적는다. [탐색 예산별 문제 풀이](results/scratchpad/2026-12-30-f-strategy-search/README.md)와 [실전 대전](results/scratchpad/2026-12-30-f-rollout-budget/README.md)은 따로 보고한다.
 3. 상대, 배분 수, 경기 수, 벤치마크 버전과 개발용·평가용 구분을 적는다. 미측정 항목은 0으로 채우지 않는다.

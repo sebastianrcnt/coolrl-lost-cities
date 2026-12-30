@@ -2,7 +2,7 @@
 
 ### 할인율 γ
 
-`PPO_GAMMA`는 한 실행 안의 모든 모델에 적용하는 0~1 사이의 할인율이다. 기본값은 1이다. 양쪽 플레이어가 두는 수 하나마다 시간 한 단위가 지난다. 각 플레이어의 보상은 그 수에서 생긴 자기 관점 점수 차 변화량을 50으로 나눈 값이다. GAE는 경기 종료에서만 미래 항을 끊고, 라운드 경계는 그대로 넘긴다.
+`PPO_GAMMA`는 한 실행 안의 모든 모델에 적용하며 기본값은 1이다. CUDA 구현에서 허용하는 범위는 0~1.010이다. 1을 넘는 값은 실험용이며 먼 미래의 보상을 증폭한다. 양쪽 플레이어가 두는 수 하나마다 시간 한 단위가 지난다. 각 플레이어의 보상은 그 수에서 생긴 자기 관점 점수 차 변화량을 50으로 나눈 값이다. GAE는 경기 종료에서만 미래 항을 끊고, 라운드 경계는 그대로 넘긴다.
 
 ```text
 δ[t] = r[t] + γ V[t+1] − V[t]
@@ -23,6 +23,18 @@ tmux new-session -d -s gamma-cpu "bash scripts/gamma_strategy.sh $root"
 ```
 
 `$root/<GPU>/arena/gamma.csv`의 delta 열은 같은 GPU와 λ에서 γ=1.0일 때의 결과를 뺀 값이다. `$root/strategy/test/comparison.md`의 모델 이름은 GPU, λ의 100배, γ의 1,000배 순이다. `bash cuda/check_pure.sh`로 CUDA GAE와 스칼라 기준식을 비교할 수 있다.
+
+[γ > 1 스윕](../docs/plans/gamma-above.md)은 기존 대조군을 재사용한다. 아래 예에서 `GAMMA_BASE`는 직전 스윕의 루트이며 `root`는 새 경로다. 3060 Ti는 λ 0.60, 3090은 λ 0.80을 훈련한다. 두 그룹 모두 3090에서 대전 평가를 실행한다. 결과 디렉터리의 GPU 번호는 훈련 장치를 가리킨다.
+
+```bash
+root=runs/tmp/gamma-above500
+for gpu in 3090 3060; do
+  tmux new-session -d -s above$gpu "GAMMA_BASE=runs/tmp/gamma-d500 bash scripts/gamma_train.sh $gpu $root above && TRAIN_GPU=3090 ARENA=gamma bash scripts/pure_arena.sh $root/$gpu 0"
+done
+tmux new-session -d -s above-cpu "bash scripts/gamma_strategy.sh $root"
+```
+
+`moves_per_round`는 한 경기에서 양측이 확정한 모든 행동 수를 3으로 나눈 값의 평균이다. `delta_moves`는 같은 배분과 좌석에서 γ 1.000 대비 라운드당 추가 행동 수다.
 
 ### GAE λ 자동 조정
 

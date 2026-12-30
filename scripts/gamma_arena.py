@@ -10,7 +10,10 @@ import numpy as np
 from scripts.pure_arena import DEALS, checkpoint, op, play, summarize
 
 
-def conditions(gpu):
+def conditions(gpu, *, above=False):
+    if above:
+        lam = {"3090": 80, "3060": 60}[gpu]
+        return {lam: (1000, 1001, 1002, 1005, 1010)}
     if gpu == "3090":
         return {80: (1000, 995, 999, 990, 980, 950, 900), 60: (1000, 995, 999)}
     if gpu == "3060":
@@ -33,21 +36,33 @@ def evaluate(root):
     bank = op.paired_bank(2026122701, DEALS)
     key = jax.random.PRNGKey(2026122702)
     out = root / "arena"
+    above = (root / "above").is_file()
     for opponent in ("v4", "v5"):
-        for lam, gammas in conditions(root.name).items():
+        for lam, gammas in conditions(root.name, above=above).items():
             for g in gammas:
                 actor, digest = load_policy(root, lam, g)
-                ok, totals, margin = jax.device_get(play(actor, *bank, key, opponent))
+                ok, totals, margin, actions, steps = jax.device_get(
+                    play(actor, *bank, key, opponent, record=True)
+                )
                 if not ok or margin.shape != (2 * DEALS,):
                     raise ValueError((opponent, lam, g))
+                # Only the first 'steps' rows have been written. Padding after
+                # an individual match ends is -1, including during later rounds.
+                lengths = (actions[: int(steps)] >= 0).sum(axis=0) / 3
+                if not np.all((lengths >= 44) & (lengths <= 400)):
+                    raise ValueError("Invalid number of moves per round")
                 if g == 1000:
                     baseline = margin.copy()
+                    base_lengths = lengths.copy()
                 gap, half = op.paired_estimate(margin - baseline)
+                extra, extra_half = op.paired_estimate(lengths - base_lengths)
                 win, win_half = op.paired_estimate(
                     (margin > 0).astype(float) - (baseline > 0).astype(float)
                 )
                 result = summarize(totals, margin)
-                np.savez(out / f"{opponent}-{lam}-{g}.npz", totals=totals, margin=margin)
+                np.savez(
+                    out / f"{opponent}-{lam}-{g}.npz", totals=totals, margin=margin, lengths=lengths
+                )
                 print(opponent, lam, g, result["win"], result["margin"], gap, half)
                 yield dict(
                     gpu=root.name,
@@ -58,6 +73,9 @@ def evaluate(root):
                     delta_half95=half,
                     delta_win=win,
                     delta_win_half95=win_half,
+                    moves_per_round=lengths.mean(),
+                    delta_moves=extra,
+                    delta_moves_half95=extra_half,
                     **result,
                     sha=digest,
                 )

@@ -223,8 +223,8 @@ int main(int argc, char **argv) try {
   if (const char *arg = std::getenv("PPO_GAMMA")) {
     std::istringstream value(arg);
     checkpoint::check(bool(value >> gamma) && value.peek() == EOF &&
-                          gamma >= 0 && gamma <= 1,
-                      "PPO_GAMMA must be in [0, 1]");
+                          gamma >= 0 && gamma <= 1.01f,
+                      "PPO_GAMMA must be in [0, 1.01]");
   }
   for (float lambda : lambdas)
     checkpoint::check(lambda <= 1.f, "GAE_LAMBDAS must be in [0, 1]");

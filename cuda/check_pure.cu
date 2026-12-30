@@ -107,7 +107,8 @@ int check_discount() {
   int errors = 0;
   for (float lambda : {0.f, .6f, .8f, 1.f}) {
     CHECK(cudaMemcpyToSymbol(gae_lambdas, &lambda, sizeof(float)));
-    for (float gamma : {0.f, .9f, .95f, .98f, .99f, .995f, .999f, 1.f}) {
+    for (float gamma : {0.f, .9f, .95f, .98f, .99f, .995f, .999f, 1.f,
+                        1.001f, 1.002f, 1.005f, 1.010f}) {
       gae<<<B / 32, 32>>>(data, bootstrap, gamma);
       CHECK(cudaMemcpy(host.data(), data, N * sizeof(Sample), cudaMemcpyDeviceToHost));
       for (int p = 0; p < 2; ++p) {
@@ -127,7 +128,7 @@ int check_discount() {
   }
   CHECK(cudaFree(bootstrap));
   CHECK(cudaFree(data));
-  printf("32 discount/trace combinations. Mismatches: %d\n", errors);
+  printf("48 discount/trace combinations. Mismatches: %d\n", errors);
   return errors;
 }
 int main() {

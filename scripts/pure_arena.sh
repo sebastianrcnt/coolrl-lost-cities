@@ -18,6 +18,7 @@ if [[ ${RECORD_MOVES:-0} == 1 ]]; then script=pure_replay; fi
 if [[ ${RECORD_MOVES:-0} == gae ]]; then script=gae_replay; fi
 if [[ ${ARENA:-} == meta ]]; then script=meta_arena; fi
 if [[ ${ARENA:-} == gamma ]]; then script=gamma_arena; fi
+if [[ ${ARENA:-} == seeds ]]; then script=seed_arena; fi
 mkdir -p "$root/arena"
 case ${TRAIN_GPU:-3090} in
   3090) gpu=GPU-92807059-a94b-5ed5-ad34-ad2eed0b9b46; exec 9>.compute.lock ;;
@@ -25,7 +26,10 @@ case ${TRAIN_GPU:-3090} in
   *) exit 2 ;;
 esac
 flock 9
+labels=()
+if [[ -n ${LC_RUN_TOKEN:-} ]]; then labels+=(--label "lc.run=$LC_RUN_TOKEN"); fi
 docker run --rm --network none --user "$(id -u):$(id -g)" \
+  "${labels[@]}" \
   --gpus "device=$gpu" \
   -v "$HOME/.local/share/uv/python:/opt/python:ro" -v "$(which uv):/usr/local/bin/uv:ro" \
   -v "$PWD:/work:ro" -v "$(realpath "$envdir/venv"):/out/venv:ro" \

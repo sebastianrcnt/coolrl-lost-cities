@@ -18,8 +18,11 @@ while true; do
       bash scripts/strategy_bench.sh score --split test --model "$model"
     done
   done
-  if [[ -f "$root/3090/done" && -f "$root/3060/done" ]] && \
-     [[ $(find "$testdir" -name 'report-*.json' | wc -l) == 15 ]]; then break; fi
+  if [[ -f "$root/3090/done" && -f "$root/3060/done" ]]; then
+    expected=15
+    if [[ -f "$root/3090/above" && -f "$root/3060/above" ]]; then expected=10; fi
+    if [[ $(find "$testdir" -name 'report-*.json' | wc -l) == "$expected" ]]; then break; fi
+  fi
   sleep 5
 done
 bash scripts/strategy_bench.sh compare --split test

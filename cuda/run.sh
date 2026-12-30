@@ -92,7 +92,7 @@ if [[ -n "$meta" && ( ! "$meta" =~ ^(global|progress|state)$ || $pure != 1 || $m
   echo "META_LAMBDA requires global, progress or state and one fresh unrestricted Pure MLP" >&2
   exit 2
 fi
-flock -n 9
+if [[ -n ${LC_RUN_TOKEN:-} ]]; then flock 9; else flock -n 9; fi
 mkdir -p runs/tmp
 out=$(mktemp -d runs/tmp/cuda-XXXXXX)
 echo "$out"
@@ -113,6 +113,7 @@ if [[ -n "$input" ]]; then
     mount+=(-v "$(realpath "$input.bank"):/input.bin.bank:ro")
   fi
 fi
+if [[ -n ${LC_RUN_TOKEN:-} ]]; then mount+=(--label "lc.run=$LC_RUN_TOKEN"); fi
 date +%s.%N > "$out/start"
 docker run --rm --network none --user "$(id -u):$(id -g)" \
   "${mount[@]}" -e PPO_MODELS="$models" -e PPO_TRACE="${TRACE:-0}" -e SAVE_EVERY="${SAVE_EVERY:-0}" \

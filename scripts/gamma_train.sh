@@ -10,12 +10,23 @@ case $gpu in
   *) exit 2 ;;
 esac
 mkdir -p "$root/$gpu"
+if [[ ${3:-} == above ]]; then
+  lam=80
+  if [[ $gpu == 3060 ]]; then lam=60; fi
+  control="${GAMMA_BASE:-runs/tmp/gamma-d500}/$gpu/$lam-1000"
+  test -s "$control/state.bin"
+  ln -srT "$control" "$root/$gpu/$lam-1000"
+  jobs=("$lam-1001" "$lam-1002" "$lam-1005" "$lam-1010")
+  touch "$root/$gpu/above"
+elif [[ -n ${3:-} ]]; then
+  exit 2
+fi
 for job in "${jobs[@]}"; do
   lam=${job%-*}
   g=${job#*-}
   dst="$root/$gpu/$job"
   [[ ! -e "$dst.log" && ! -L "$dst" ]]
-  gamma="0.$g"
+  printf -v gamma '%d.%03d' "$((g / 1000))" "$((g % 1000))"
   repeat=1
   if [[ $g == 1000 ]]; then
     gamma=1

@@ -29,16 +29,21 @@ def test_reject_inconsistent_discount(tmp_path, config):
 
 def test_evaluate_compares_matching_lambda_and_seat(tmp_path, monkeypatch):
     monkeypatch.setattr(arena, "DEALS", 2)
-    monkeypatch.setattr(arena, "conditions", lambda gpu: {60: (1000, 990), 80: (1000, 995)})
+    monkeypatch.setattr(
+        arena, "conditions", lambda gpu, **kwargs: {60: (1000, 990), 80: (1000, 995)}
+    )
     monkeypatch.setattr(arena.op, "paired_bank", lambda *args: ())
     monkeypatch.setattr(arena, "load_policy", lambda root, lam, g: ((lam, g), "hash"))
 
-    def play(actor, key, opponent):
+    def play(actor, key, opponent, record):
+        assert record
         lam, g = actor
         margins = np.array([1, -1, -3, 2]) + (lam - 60) + (1000 - g)
         totals = np.zeros((4, 12), dtype=int)
         totals[:, 0] = 3
-        return True, totals, margins
+        actions = np.zeros((180, 4), dtype=np.int8)
+        actions[132 + (1000 - g) * 3 : 165] = -1
+        return True, totals, margins, actions, 165
 
     monkeypatch.setattr(arena, "play", play)
     (tmp_path / "arena").mkdir()
@@ -46,3 +51,10 @@ def test_evaluate_compares_matching_lambda_and_seat(tmp_path, monkeypatch):
     assert [r["delta_margin"] for r in rows] == [0, 10, 0, 5] * 2
     assert [r["delta_win"] for r in rows] == [0, 0.5, 0, 0] * 2
     assert not any(r["delta_half95"] for r in rows)
+    assert [r["delta_moves"] for r in rows] == [0, 10, 0, 5] * 2
+    assert [r["moves_per_round"] for r in rows] == [44, 54, 44, 49] * 2
+
+
+def test_above_one_grid():
+    assert arena.conditions("3090", above=True) == {80: (1000, 1001, 1002, 1005, 1010)}
+    assert arena.conditions("3060", above=True) == {60: (1000, 1001, 1002, 1005, 1010)}
