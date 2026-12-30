@@ -19,13 +19,13 @@ UPDATES = (250, 500, 750, 1000)
 DEALS = 512
 
 
-@jax.jit(static_argnames=("opponent",))
-def play(net, initial, seats, key, opponent):
+@jax.jit(static_argnames=("opponent", "record"))
+def play(net, initial, seats, key, opponent, record=False):
     """Accumulate PPO stats from each finished board before the next deal."""
     idx = jnp.arange(len(seats))
 
     def step(carry):
-        t, env, total, invalid = carry
+        t, env, total, invalid, moves = carry
         live = ~env.done
         who = env.round.to_move.astype(jnp.int32)
         mask = jax.vmap(op.match_legal_action_mask)(env)
@@ -64,16 +64,20 @@ def play(net, initial, seats, key, opponent):
             ],
             axis=1,
         )
-        return t + 1, after, total + end[:, None] * fields.astype(jnp.int32), invalid
+        if record:
+            moves = moves.at[t].set(jnp.where(live, move, -1).astype(jnp.int8))
+        return t + 1, after, total + end[:, None] * fields.astype(jnp.int32), invalid, moves
 
-    _, final, totals, invalid = jax.lax.while_loop(
+    moves = jnp.empty((op.MATCH_SCAN_STEPS, len(seats)), jnp.int8) if record else None
+    t, final, totals, invalid, moves = jax.lax.while_loop(
         lambda c: (c[0] < op.MATCH_SCAN_STEPS) & ~c[1].done.all(),
         step,
-        (0, initial, jnp.zeros((len(seats), 12), jnp.int32), jnp.array(False)),
+        (0, initial, jnp.zeros((len(seats), 12), jnp.int32), jnp.array(False), moves),
     )
     score = jax.vmap(op.match_score)(final)
     valid = final.done.all() & ~invalid & (totals[:, 10] == score[idx, seats]).all()
-    return valid, totals, score[idx, seats] - score[idx, 1 - seats]
+    result = valid, totals, score[idx, seats] - score[idx, 1 - seats]
+    return (*result, moves, t) if record else result
 
 
 def summarize(totals, margin):
