@@ -1,0 +1,242 @@
+{
+  "0": {
+    "natural": 34987,
+    "changed": 0,
+    "stages": {
+      "1-1": {
+        "positions": 768,
+        "changed": 0,
+        "pile": 80
+      },
+      "2-6": {
+        "positions": 3867,
+        "changed": 0,
+        "pile": 939
+      },
+      "7-20": {
+        "positions": 11157,
+        "changed": 0,
+        "pile": 2060
+      },
+      "21-44": {
+        "positions": 19195,
+        "changed": 0,
+        "pile": 3161
+      }
+    },
+    "pairs": {
+      "open": {
+        "units": 160,
+        "free_end_both": 92,
+        "free_best_end_both": 54,
+        "forced_correct_both": 98
+      },
+      "multiplier": {
+        "units": 160,
+        "free_end_both": 37,
+        "free_best_end_both": 23,
+        "forced_correct_both": 92
+      },
+      "bonus": {
+        "units": 160,
+        "free_end_both": 74,
+        "free_best_end_both": 1,
+        "forced_correct_both": 2
+      },
+      "bonus20": {
+        "units": 160,
+        "free_end_both": 57,
+        "free_best_end_both": 5,
+        "forced_correct_both": 13
+      },
+      "bonus27": {
+        "units": 160,
+        "free_end_both": 37,
+        "free_best_end_both": 3,
+        "forced_correct_both": 17
+      }
+    },
+    "forced_correct": 1268,
+    "forced_loss": 3294
+  },
+  "32": {
+    "natural": 34987,
+    "changed": 20700,
+    "stages": {
+      "1-1": {
+        "positions": 768,
+        "changed": 31,
+        "pile": 82
+      },
+      "2-6": {
+        "positions": 3867,
+        "changed": 1348,
+        "pile": 1030
+      },
+      "7-20": {
+        "positions": 11157,
+        "changed": 6939,
+        "pile": 2574
+      },
+      "21-44": {
+        "positions": 19195,
+        "changed": 12382,
+        "pile": 3614
+      }
+    },
+    "pairs": {
+      "open": {
+        "units": 160,
+        "free_end_both": 109,
+        "free_best_end_both": 74,
+        "forced_correct_both": 124
+      },
+      "multiplier": {
+        "units": 160,
+        "free_end_both": 59,
+        "free_best_end_both": 49,
+        "forced_correct_both": 143
+      },
+      "bonus": {
+        "units": 160,
+        "free_end_both": 103,
+        "free_best_end_both": 59,
+        "forced_correct_both": 145
+      },
+      "bonus20": {
+        "units": 160,
+        "free_end_both": 51,
+        "free_best_end_both": 43,
+        "forced_correct_both": 159
+      },
+      "bonus27": {
+        "units": 160,
+        "free_end_both": 29,
+        "free_best_end_both": 23,
+        "forced_correct_both": 160
+      }
+    },
+    "forced_correct": 1825,
+    "forced_loss": 546
+  },
+  "128": {
+    "natural": 34987,
+    "changed": 19437,
+    "stages": {
+      "1-1": {
+        "positions": 768,
+        "changed": 41,
+        "pile": 91
+      },
+      "2-6": {
+        "positions": 3867,
+        "changed": 1514,
+        "pile": 991
+      },
+      "7-20": {
+        "positions": 11157,
+        "changed": 6653,
+        "pile": 2348
+      },
+      "21-44": {
+        "positions": 19195,
+        "changed": 11229,
+        "pile": 3478
+      }
+    },
+    "pairs": {
+      "open": {
+        "units": 160,
+        "free_end_both": 109,
+        "free_best_end_both": 74,
+        "forced_correct_both": 124
+      },
+      "multiplier": {
+        "units": 160,
+        "free_end_both": 61,
+        "free_best_end_both": 51,
+        "forced_correct_both": 143
+      },
+      "bonus": {
+        "units": 160,
+        "free_end_both": 102,
+        "free_best_end_both": 58,
+        "forced_correct_both": 145
+      },
+      "bonus20": {
+        "units": 160,
+        "free_end_both": 52,
+        "free_best_end_both": 44,
+        "forced_correct_both": 159
+      },
+      "bonus27": {
+        "units": 160,
+        "free_end_both": 30,
+        "free_best_end_both": 23,
+        "forced_correct_both": 160
+      }
+    },
+    "forced_correct": 1825,
+    "forced_loss": 546
+  },
+  "512": {
+    "natural": 34987,
+    "changed": 18084,
+    "stages": {
+      "1-1": {
+        "positions": 768,
+        "changed": 49,
+        "pile": 96
+      },
+      "2-6": {
+        "positions": 3867,
+        "changed": 1660,
+        "pile": 963
+      },
+      "7-20": {
+        "positions": 11157,
+        "changed": 6288,
+        "pile": 2220
+      },
+      "21-44": {
+        "positions": 19195,
+        "changed": 10087,
+        "pile": 3225
+      }
+    },
+    "pairs": {
+      "open": {
+        "units": 160,
+        "free_end_both": 109,
+        "free_best_end_both": 74,
+        "forced_correct_both": 124
+      },
+      "multiplier": {
+        "units": 160,
+        "free_end_both": 61,
+        "free_best_end_both": 50,
+        "forced_correct_both": 143
+      },
+      "bonus": {
+        "units": 160,
+        "free_end_both": 104,
+        "free_best_end_both": 59,
+        "forced_correct_both": 145
+      },
+      "bonus20": {
+        "units": 160,
+        "free_end_both": 51,
+        "free_best_end_both": 43,
+        "forced_correct_both": 159
+      },
+      "bonus27": {
+        "units": 160,
+        "free_end_both": 30,
+        "free_best_end_both": 23,
+        "forced_correct_both": 160
+      }
+    },
+    "forced_correct": 1825,
+    "forced_loss": 546
+  }
+}
