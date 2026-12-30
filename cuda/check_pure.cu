@@ -85,7 +85,53 @@ __global__ void check_rollout(int *errors) {
     __syncthreads();
   }
 }
+// Compare both players' targets and the mover's advantage to a scalar
+// recurrence. Include a match boundary and a truncated, bootstrapped tail.
+int check_discount() {
+  std::vector<Sample> host(N);
+  std::vector<float> last(2 * B);
+  last[0] = .75f;
+  last[1] = -.25f;
+  for (int t = 0; t < T; ++t) {
+    auto &s = host[t * B];
+    s.mover = t % 2;
+    s.reward = (t % 7 - 3) * .125f;
+    s.value[0] = (t % 3 - 1) * .25f;
+    s.value[1] = (t % 5 - 2) * .25f;
+    s.done = t == T / 2;
+  }
+  Sample *data = alloc<Sample>(N);
+  float *bootstrap = alloc<float>(2 * B);
+  CHECK(cudaMemcpy(data, host.data(), N * sizeof(Sample), cudaMemcpyHostToDevice));
+  CHECK(cudaMemcpy(bootstrap, last.data(), 2 * B * sizeof(float), cudaMemcpyHostToDevice));
+  int errors = 0;
+  for (float lambda : {0.f, .6f, .8f, 1.f}) {
+    CHECK(cudaMemcpyToSymbol(gae_lambdas, &lambda, sizeof(float)));
+    for (float gamma : {0.f, .9f, .95f, .98f, .99f, .995f, .999f, 1.f}) {
+      gae<<<B / 32, 32>>>(data, bootstrap, gamma);
+      CHECK(cudaMemcpy(host.data(), data, N * sizeof(Sample), cudaMemcpyDeviceToHost));
+      for (int p = 0; p < 2; ++p) {
+        double next = last[p], adv = 0;
+        for (int t = T - 1; t >= 0; --t) {
+          auto &s = host[t * B];
+          double discount = s.done ? 0 : gamma;
+          double delta = (1 - 2 * p) * s.reward + discount * next - s.value[p];
+          adv = delta + discount * lambda * adv;
+          next = s.value[p];
+          errors += !(fabs(s.target[p] - (next + adv)) < 1e-5);
+          if (s.mover == p)
+            errors += !(fabs(s.adv - adv) < 1e-5);
+        }
+      }
+    }
+  }
+  CHECK(cudaFree(bootstrap));
+  CHECK(cudaFree(data));
+  printf("32 discount/trace combinations. Mismatches: %d\n", errors);
+  return errors;
+}
 int main() {
+  if (check_discount()) return 1;
   int *d = alloc<int>(6), h[6];
   check_rollout<<<256, 128>>>(d);
   CHECK(cudaMemcpy(h, d, sizeof(h), cudaMemcpyDeviceToHost));

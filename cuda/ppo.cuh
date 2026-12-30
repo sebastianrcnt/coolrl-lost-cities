@@ -283,7 +283,7 @@ __global__ void store_values(Sample *data, const float *values) {
   }
 }
 __constant__ float gae_lambdas[Models];
-__global__ void gae(Sample *data, const float *last) {
+__global__ void gae(Sample *data, const float *last, float gamma = 1.f) {
   data += model_id() * N;
   last += model_id() * 2 * B;
   int i = blockIdx.x * blockDim.x + threadIdx.x;
@@ -298,8 +298,10 @@ __global__ void gae(Sample *data, const float *last) {
 #else
       const float decay = gae_lambdas[model_id()];
 #endif
+      // One time step is a move by either player. Only match end cuts the trace.
+      float next = v + decay * a;
       a = (1 - 2 * p) * s.reward - s.value[p] +
-          (s.done ? 0 : v + decay * a);
+          (s.done ? 0 : gamma * next);
       v = s.value[p];
       s.target[p] = v + a;
       if (s.mover == p)

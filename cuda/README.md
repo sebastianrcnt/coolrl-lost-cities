@@ -1,5 +1,29 @@
 # 실험용 C++/CUDA PPO
 
+### 할인율 γ
+
+`PPO_GAMMA`는 한 실행 안의 모든 모델에 적용하는 0~1 사이의 할인율이다. 기본값은 1이다. 양쪽 플레이어가 두는 수 하나마다 시간 한 단위가 지난다. 각 플레이어의 보상은 그 수에서 생긴 자기 관점 점수 차 변화량을 50으로 나눈 값이다. GAE는 경기 종료에서만 미래 항을 끊고, 라운드 경계는 그대로 넘긴다.
+
+```text
+δ[t] = r[t] + γ V[t+1] − V[t]
+A[t] = δ[t] + γ λ[t] A[t+1]
+target[t] = V[t] + A[t]
+```
+
+예를 들어 20수 뒤 보상에 적용되는 할인은 γ의 20제곱이다. λ와 곱해지는 항 외에 다음 가치 예측에도 γ가 적용된다. 할인율은 `config.log`에 기록한다. 기존 체크포인트 형식에는 포함되지 않으므로 이어 학습할 때 다시 지정한다. 대전 점수와 전략 문제의 채점은 그대로 유지한다.
+
+[PPO500 실험 계획](../docs/plans/gamma.md)을 재현할 때는 빈 결과 폴더와 [전략 벤치마크 v1](../docs/strategy-bench.md)의 test 세트를 준비한다. 아래 작업은 GPU별로 학습을 끝낸 뒤 대전 평가를 진행한다. CPU 채점은 학습과 병행한다.
+
+```bash
+root=runs/tmp/gamma-d500
+for gpu in 3090 3060; do
+  tmux new-session -d -s gamma$gpu "bash scripts/gamma_train.sh $gpu $root && TRAIN_GPU=$gpu ARENA=gamma bash scripts/pure_arena.sh $root/$gpu 0"
+done
+tmux new-session -d -s gamma-cpu "bash scripts/gamma_strategy.sh $root"
+```
+
+`$root/<GPU>/arena/gamma.csv`의 delta 열은 같은 GPU와 λ에서 γ=1.0일 때의 결과를 뺀 값이다. `$root/strategy/test/comparison.md`의 모델 이름은 GPU, λ의 100배, γ의 1,000배 순이다. `bash cuda/check_pure.sh`로 CUDA GAE와 스칼라 기준식을 비교할 수 있다.
+
 ### GAE λ 자동 조정
 
 [비교 계획](../docs/plans/meta-lambda.md)의 세 방법은 `PURE_MLP=1` 단일 모델의 새 학습에 적용한다. `META_LAMBDA`를 생략하면 기존 고정 λ 경로를 쓴다. 예를 들어 `META_LAMBDA=state GAE_LAMBDAS=.80`은 각 플레이어의 현재 관측으로 λ를 계산하고 초기값을 0.80으로 맞춘다. `global`은 전역 값 하나를, `progress`는 절편과 학습 진행률 계수를 조정한다.

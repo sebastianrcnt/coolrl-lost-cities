@@ -219,6 +219,13 @@ int main(int argc, char **argv) try {
   read_values("LEARNING_RATES", rates, .0003f, false);
   read_values("ENTROPY_COEFS", entropy, .01f, true);
   read_values("GAE_LAMBDAS", lambdas, .97f, true);
+  float gamma = 1.f;
+  if (const char *arg = std::getenv("PPO_GAMMA")) {
+    std::istringstream value(arg);
+    checkpoint::check(bool(value >> gamma) && value.peek() == EOF &&
+                          gamma >= 0 && gamma <= 1,
+                      "PPO_GAMMA must be in [0, 1]");
+  }
   for (float lambda : lambdas)
     checkpoint::check(lambda <= 1.f, "GAE_LAMBDAS must be in [0, 1]");
 #ifdef PPO_BEST_FINISH
@@ -347,6 +354,7 @@ int main(int argc, char **argv) try {
   for (int i = 0; i < Models; i++)
     fprintf(stderr, "model=%d seed=%u learning_rate=%.9g entropy_coef=%.9g gae_lambda=%.9g\n",
             i, model_seed(i), rates[i], entropy[i], lambdas[i]);
+  fprintf(stderr, "gamma=%.9g\n", gamma);
   UpdateStreams streams;
 #ifdef BIDI_VARIABLE
   Graph rollouts[3], epochs[3];
@@ -457,7 +465,7 @@ int main(int argc, char **argv) try {
       TRACE_AT(T);
       observe<<<grid_for(B), 128>>>(games, nullptr, nullptr, critic.input[0]);
       TRACE_BUF("bootstrap", critic.input[0], 2 * B * CStride);
-      gae<<<grid_for(B / 32), 32>>>(data, critic.forward(2 * B));
+      gae<<<grid_for(B / 32), 32>>>(data, critic.forward(2 * B), gamma);
       TRACE_BUF("gae", data, N);
       normalize<<<grid_for(1), 256>>>(data, matches);
       TRACE_BUF("normalize", data, N);

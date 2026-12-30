@@ -119,7 +119,7 @@ docker run --rm --network none --user "$(id -u):$(id -g)" \
   -e SETS_BONUS_WEIGHT="$bonus_weight" -e SETS_KERNEL="$sets_kernel" -e DEEP_SETS="$sets" -e PURE_MLP="$pure" -e PPO_CARD_HEAD="$card" -e BIDI="$bidi" -e SAME_SEED="${SAME_SEED:-0}" -e LEARNING_RATES="${LEARNING_RATES:-}" \
   -e OPENING_PENALTIES="$penalties" -e PENALTY_FADE="$fade" -e BEST_FINISH="$finish" \
   -e OPENING_LIMITS="$limits" -e RESTARTS="$restarts" -e CARD_ID="$card_id" -e META_LAMBDA="$meta" \
-  -e ENTROPY_COEFS="${ENTROPY_COEFS:-}" -e GAE_LAMBDAS="${GAE_LAMBDAS:-}" \
+  -e ENTROPY_COEFS="${ENTROPY_COEFS:-}" -e GAE_LAMBDAS="${GAE_LAMBDAS:-}" -e PPO_GAMMA="${PPO_GAMMA:-1}" \
   -e SHAPE_FLAGS="$shape_flags" -e CARD_INPUT="$card_input" -e PROFILE_PPO="${PROFILE_PPO:-0}" \
   --gpus "device=$gpu" \
   -v "$PWD:/work:ro" -v "$PWD/$out:/out" -w /work -e HOME=/tmp \
