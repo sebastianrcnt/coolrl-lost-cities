@@ -186,3 +186,24 @@ def test_bonus_weight_only_changes_gradients_for_completed_expeditions():
     weighted = grad(pred, obs, 32)
     np.testing.assert_allclose(weighted[:, :3], ref[:, :3])
     np.testing.assert_allclose(weighted[:, 3:], 32 * ref[:, 3:])
+
+
+def test_length_bins_by_candidate_and_zero_initialization():
+    from lost_cities_jax.deep_sets import length_features
+
+    cards = jnp.zeros((1, 5, 12, 7))
+    for c, n in enumerate([0, 1, 7, 8, 12]):
+        cards = cards.at[0, c, :n, 1].set(1)
+    hand = jnp.array([[0, 1, 13, 14, 31, 32, 44, 45]])
+    features = np.asarray(length_features(cards, hand))[0]
+    indices = [0, 0, 1, 1, 7, 7, 8, 8, -1, 0, 1, 7, 8, 12]
+    expected = np.eye(16)[indices]
+    expected[8] = 0
+    np.testing.assert_array_equal(features, expected)
+    w = np.random.default_rng(99).normal(0, 0.05, VARIANTS[5].count).astype("f")
+    start = (88 + 416) * 64
+    wide = np.concatenate([w[:start], np.zeros(16 * 64, "f"), w[start:]])
+    assert len(wide) == VARIANTS[8].count
+    obs = jnp.zeros((1, 501)).at[:, :420].set(cards.reshape(1, 420))
+    obs = obs.at[0, 7 * hand[0]].set(1)
+    np.testing.assert_allclose(logits(wide, obs), logits(w, obs), atol=1e-6)

@@ -14,8 +14,8 @@ if [[ $sets_kernel != 0 && $sets_kernel != 2 && ${DEEP_SETS:-0} != 2 && ${DEEP_S
   echo "Split decoders require DEEP_SETS=2 or 4" >&2
   exit 2
 fi
-if [[ ${DEEP_SETS:-0} == 8 && $sets_kernel != 0 ]]; then
-  echo "F auxiliary training requires SETS_KERNEL=reference" >&2
+if [[ ${DEEP_SETS:-0} =~ ^[89]$ && $sets_kernel != 0 ]]; then
+  echo "F auxiliary and length training requires SETS_KERNEL=reference" >&2
   exit 2
 fi
 bonus_weight=${SETS_BONUS_WEIGHT:-1}

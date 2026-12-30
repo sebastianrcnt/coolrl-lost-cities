@@ -78,8 +78,8 @@ if [[ -n "$penalties" && ( -n "$limits" || $bidi != off || $card != 0 || $card_i
   echo "OPENING_PENALTIES requires unrestricted standard MLP training" >&2
   exit 2
 fi
-if [[ ! "$sets" =~ ^[0-8]$ || ( $sets != 0 && ( $models != 1 || $card != 0 || $card_input != 0 || $card_id != 0 || $pure != 0 || $bidi != off || $restarts != 0 || $finish != 0 || -n "$limits" || -n "$penalties" || $mode == --warm-start ) ) ]]; then
-  echo "DEEP_SETS=1..8 requires a single unmodified game with a fresh run or --resume." >&2
+if [[ ! "$sets" =~ ^[0-9]$ || ( $sets != 0 && ( $models != 1 || $card != 0 || $card_input != 0 || $card_id != 0 || $pure != 0 || $bidi != off || $restarts != 0 || $finish != 0 || -n "$limits" || -n "$penalties" || $mode == --warm-start ) ) ]]; then
+  echo "DEEP_SETS=1..9 requires a single unmodified game with a fresh run or --resume." >&2
   exit 2
 fi
 case "${TRAIN_GPU:-3090}" in

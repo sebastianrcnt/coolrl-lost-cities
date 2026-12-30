@@ -13,6 +13,7 @@ class Shape(NamedTuple):
     concat: bool = False
     others: bool = False
     auxiliary: bool = False
+    length_input: bool = False
 
     @property
     def context(self):
@@ -26,7 +27,7 @@ class Shape(NamedTuple):
     def count(self):
         w, h = self.width, self.hidden
         extra = 3 * w * w + h * h if w == 256 else 18 * w * self.auxiliary
-        return 88 * w + (w + self.context + 32 + self.outputs) * h + extra
+        return 88 * w + (w + self.context + 32 + 16 * self.length_input + self.outputs) * h + extra
 
 
 VARIANTS = (
@@ -38,6 +39,7 @@ VARIANTS = (
     Shape(64, 64, True, True),
     Shape(64, 64, True, others=True),
     Shape(64, 64, True, concat=True, auxiliary=True),
+    Shape(64, 64, True, concat=True, length_input=True),
 )
 SHAPES = {s.count: s for s in VARIANTS}
 PARAMETERS = VARIANTS[0].count
@@ -71,6 +73,14 @@ def remaining_context(suits, hand_colors):
     sources = jnp.concatenate([avg, peak], axis=-1)
     held = jnp.take_along_axis(sources, hand_colors[..., None] + 1, axis=1)
     return jnp.concatenate([held, sources], axis=1)
+
+
+def length_features(cards, hand):
+    """Own expedition lengths before playing. The stock has no color."""
+    lengths = cards[..., 1].sum(-1).astype(jnp.int32)
+    held = jnp.take_along_axis(lengths, hand // 12, axis=1)
+    stock = -jnp.ones((len(cards), 1), jnp.int32)
+    return jax.nn.one_hot(jnp.concatenate([held, stock, lengths], axis=1), 16, dtype=cards.dtype)
 
 
 def logits(weights, obs, *, activation=jax.nn.relu, with_aux=False):
@@ -123,6 +133,8 @@ def logits(weights, obs, *, activation=jax.nn.relu, with_aux=False):
     info = jnp.concatenate([obs[:, 420:423], obs[:, 453:471], jnp.ones((n, 1))], axis=1)
     extra = jnp.broadcast_to(info[:, None], (n, 14, 22))
     x = jnp.concatenate([candidate, shared, jax.nn.one_hot(rank, 10), extra], axis=-1)
+    if shape.length_input:
+        x = jnp.concatenate([x, length_features(cards, hand)], axis=-1)
     x = activation(dense(x, h))
     if w == 256:
         x = activation(dense(x, h))

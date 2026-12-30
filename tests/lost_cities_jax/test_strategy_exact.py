@@ -129,9 +129,10 @@ def test_missed_win_counts_ties_uses_carry_and_excludes_continuations():
     assert report(data, 0)["final_end_win_at_stake"]["positions"] == 0
 
 
-def test_reachable_fixtures_and_reference_controls():
-    data = bank(variants=1)
-    assert len(data["hand"]) == 8 * 20
+@pytest.mark.parametrize("controls,templates", [(False, 8), (True, 12)])
+def test_reachable_fixtures_and_reference_controls(controls, templates):
+    data = bank(variants=1, bonus_controls=controls)
+    assert len(data["hand"]) == templates * 20
     v4 = list(score(data, np.eye(96)[data["action"]], "v4"))
     assert all(row["p_best_end"] == 1 for row in v4)
     assert all(row["both_top1_among_ends"] == 1 for row in v4 if row["template"].endswith("_on"))

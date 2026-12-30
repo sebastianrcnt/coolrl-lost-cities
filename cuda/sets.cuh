@@ -48,6 +48,16 @@ __global__ void pool(const BF *obs, const int *ids, Act *s, Act *x, Act *global,
   x += b * tokens * features;
   ids += b * tokens;
   obs += b * AStride;
+  // Only the first 16 lanes write the 13 length bins and 3 padding zeros.
+  int lengths[colors] = {};
+  if constexpr (length_input && !backward) {
+    if (i < length_slots) {
+#pragma unroll
+      for (int c = 0; c < colors; ++c)
+        for (int j = 0; j < 12; ++j)
+          lengths[c] += int(float(obs[84 * c + 7 * j + 1]));
+    }
+  }
   float h[colors], values[colors], mean = 0;
 #pragma unroll
   for (int c = 0; c < colors; ++c) {
@@ -91,6 +101,10 @@ __global__ void pool(const BF *obs, const int *ids, Act *s, Act *x, Act *global,
       if constexpr (concat) {
         for (int c = 0; c < colors; ++c) x[(1 + c) * width + i] = h[c];
       } else if constexpr (!others) x[width + i] = mean;
+      if constexpr (length_input) {
+        if (i < length_slots)
+          x[width + context + 32 + i] = float(color >= 0 && lengths[color] == i);
+      }
       if (i < 32) {
         float v = i < 10 ? float(id >= 0 && rank(id) == i) :
                   i < 13 ? float(obs[420 + i - 10]) :
@@ -254,6 +268,9 @@ struct Actor {
     std::vector<float> w(sets_weights);
     std::normal_distribution<float> normal;
     for (int i = 0; i < readout; ++i) {
+      // Zero new decoder rows without advancing F's random stream.
+      if constexpr (length_input)
+        if (i >= decoder2 - length_slots * hidden) continue;
       // Keep C's initialization for shared rows. Max starts at zero.
       if constexpr (others) {
         constexpr int start = decoder + 2 * width * hidden;

@@ -3,16 +3,18 @@
 // 1=A (original), 2=B (wide/deep), 3=C (interaction), 4=D (both).
 // 5=E and 6=F concatenate the five color vectors in A and C respectively.
 // 7=G pools the remaining colors with mean and max.
-static_assert(PPO_SETS >= 1 && PPO_SETS <= 8);
+static_assert(PPO_SETS >= 1 && PPO_SETS <= 9);
 namespace sets {
 constexpr bool large = PPO_SETS == 2 || PPO_SETS == 4;
 constexpr bool others = PPO_SETS == 7;
 constexpr bool pairs = PPO_SETS == 3 || PPO_SETS == 4 || PPO_SETS >= 6;
 constexpr bool auxiliary = PPO_SETS == 8;
-constexpr bool concat = auxiliary || PPO_SETS == 5 || PPO_SETS == 6;
+constexpr bool length_input = PPO_SETS == 9;
+constexpr int length_slots = length_input ? 16 : 0;
+constexpr bool concat = length_input || auxiliary || PPO_SETS == 5 || PPO_SETS == 6;
 constexpr int colors = 5, tokens = 14, width = large ? 256 : 64, local = 88;
 constexpr int context = (concat ? colors : others ? 2 : 1) * width;
-constexpr int features = width + context + 32, hidden = large ? 512 : 64;
+constexpr int features = width + context + 32 + length_slots, hidden = large ? 512 : 64;
 constexpr int layer = width * width, suit2 = local * width;
 constexpr int global1 = suit2 + layer, global2 = global1 + layer;
 constexpr int decoder = large ? global2 + layer : suit2;

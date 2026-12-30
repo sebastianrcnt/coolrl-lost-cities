@@ -63,6 +63,11 @@ def _recipe(name, a, b, rng):
     b *= 12
     if name == "eight":
         return [*range(a + 3, a + 11), b + 3], [a + 11, b + 11], a + 11
+    if name in ("bonus20", "bonus27"):
+        # The 9 is worth 9 or 29 against another color worth 2*10 or 3*9.
+        bets = [b] if name == "bonus20" else [b, b + 1]
+        other = b + (11 if name == "bonus20" else 10)
+        return [*range(a + 3, a + 10), *bets, b + 3], [a + 10, other], a + 10
     if name == "bonus":
         return [*range(a + 3, a + 10), b + 3], [a + 10, b + 11], a + 10
     if name == "multiplier":
@@ -105,7 +110,7 @@ def _deal(name, a, b, rng):
     actions = [0] * 43
     actions[::2] = _fifo(rest, k, 22)
     actions[1::2] = _fifo(mine, len(plays), 21)
-    if name in ("multiplier", "bonus", "open", "eight"):
+    if name in ("multiplier", "bonus", "open", "eight", "bonus20", "bonus27"):
         control = actions.copy()
         control[1] += 6
         yield name + "_off", deck, control, target
@@ -114,11 +119,12 @@ def _deal(name, a, b, rng):
         yield name, deck, actions, target
 
 
-def bank(seed=2026123002, variants=8):
+def bank(seed=2026123002, variants=8, *, bonus_controls=False):
     rng = np.random.default_rng(seed)
+    extra = ("bonus20", "bonus27") if bonus_controls else ()
     cases = [
         case
-        for name in ("multiplier", "bonus", "open", "rank", "repeat_wager")
+        for name in ("multiplier", "bonus", "open", "rank", "repeat_wager", *extra)
         for a, b in itertools.permutations(range(5), 2)
         for _ in range(variants)
         for case in _deal(name, a, b, rng)
@@ -130,7 +136,7 @@ def bank(seed=2026123002, variants=8):
     if not (hit.sum(1) == 1).all():
         raise ValueError("Missing target card")
     data["target"] = 12 * hit.argmax(1)
-    for name in ("multiplier", "bonus", "open"):
+    for name in ("multiplier", "bonus", "open", *extra):
         for key in ("hand", "mask", "discard", "target"):
             np.testing.assert_array_equal(
                 data[key][labels == name + "_off"], data[key][labels == name + "_on"]
