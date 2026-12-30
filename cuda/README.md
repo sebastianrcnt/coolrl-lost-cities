@@ -1,5 +1,31 @@
 # 실험용 C++/CUDA PPO
 
+### GAE λ 자동 조정
+
+[비교 계획](../docs/plans/meta-lambda.md)의 세 방법은 `PURE_MLP=1` 단일 모델의 새 학습에 적용한다. `META_LAMBDA`를 생략하면 기존 고정 λ 경로를 쓴다. 예를 들어 `META_LAMBDA=state GAE_LAMBDAS=.80`은 각 플레이어의 현재 관측으로 λ를 계산하고 초기값을 0.80으로 맞춘다. `global`은 전역 값 하나를, `progress`는 절편과 학습 진행률 계수를 조정한다.
+
+10회마다 같은 상태에서 두 번의 가상 PPO 업데이트를 수행한다. 각 분기는 동결된 직전 모델을 상대로 256개 배분에 대해 좌석을 교환해 총 512경기를 둔다. [메타 학습 코드](meta.cuh)는 두 분기의 평균 점수 차로 로지스틱 계수의 기울기를 추정한다. Adam 상승 단계의 학습률은 0.04다. 그 뒤 원래 학습 상태에서 새 계수로 본 업데이트를 한다. PPO500에는 본 업데이트 500회와 분기 업데이트 100회가 필요하다.
+
+`state.bin.lambda.csv`는 10회 간격으로 본 업데이트에서 수를 둔 플레이어의 λ 평균·최솟값·최댓값, 두 분기의 점수 차, 갱신 후 계수를 기록한다. `config.log`의 gae_lambda는 초기값이다. 추론에는 기존 Pure 체크포인트만 필요하다. 메타 옵티마이저 상태는 저장하지 않으므로 자동 조정 학습은 재개를 지원하지 않는다.
+
+다음은 두 GPU에서 시드 0으로 PPO500까지 학습하고 같은 조건의 기존 고정 λ 모델과 비교하는 절차다. 실행마다 빈 결과 폴더를 지정한다. 고정 모델 경로에는 [Pure 훈련](../scripts/pure_train.sh)의 PPO250과 PPO500 중간 파일이 필요하다.
+
+```bash
+root=runs/tmp/meta500
+mkdir -p "$root"
+ln -sr runs/tmp/pured/d60 "$root/d60"
+ln -sr runs/tmp/pured/d80 "$root/d80"
+tmux new-session -d -s meta3090 "bash scripts/meta_train.sh 3090 $root"
+tmux new-session -d -s meta3060 "bash scripts/meta_train.sh 3060 $root"
+# 두 GPU의 반복 검증이 끝난 뒤 실행한다.
+test -f "$root/3090.done" && test -f "$root/3060.done" && \
+  tmux new-session -d -s meta-eval "TRAIN_GPU=3090 ARENA=meta bash scripts/pure_arena.sh $root 0"
+```
+
+결과는 `$root/arena/meta.csv`에 저장된다. `delta80`은 고정 0.80 대비 같은 배분·좌석에서의 점수 차 개선량이다. `delta80_half95`는 배분별 차이를 이용한 근사 95% 구간의 반폭이다.
+
+### 일반 실행
+
 표준 MLP의 [tinygrad 학습 경로](tiny/README.md)도 별도로 제공한다.
 
 [두 백엔드의 CUPTI 프로파일 비교 및 재현 방법](../docs/results/scratchpad/2026-12-29-native-tinygrad-profile.md)

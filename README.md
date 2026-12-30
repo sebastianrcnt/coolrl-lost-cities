@@ -2,6 +2,8 @@
 
 [통합 평가 가이드](docs/evaluation.md)에서 실전 성적, 플레이 성향, 전략 이해도의 계산 기준과 모델별 결과를 한눈에 볼 수 있다.
 
+[GAE λ 자동 조정 실험](docs/results/scratchpad/2026-12-30-meta-lambda/README.md)에서 전역 값, 학습 진행도, 게임 국면에 따라 λ를 학습한 결과를 비교한다.
+
 [전략 벤치마크 v1](docs/strategy-bench.md)에서 종반 계산, 손패에 따른 개설, 상대 견제와 템포를 검사한다. [기준 모델 비교표](docs/results/scratchpad/2026-12-30-strategy-bench-v1/comparison.md)
 
 [최소 관측 PPO의 5시드 결과](docs/results/scratchpad/2026-12-30-pure-five-seeds/README.md)에서 시드에 따른 변화와 종반 판단을 비교한다.

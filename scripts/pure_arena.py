@@ -125,13 +125,13 @@ def summarize(totals, margin):
     }
 
 
-def checkpoint(folder, lam, update, seed=0):
+def checkpoint(folder, lam, update, seed=0, *, final_update=1000):
     line = (folder / "config.log").read_text().splitlines()[0]
     fields = dict(x.split("=") for x in line.split())
     settings = [float(fields[k]) for k in ("gae_lambda", "learning_rate", "entropy_coef")]
     if int(fields["seed"]) != seed or not np.allclose(settings, [lam / 100, 0.0003, 0.01]):
         raise ValueError(folder)
-    path = folder / ("state.bin" if update == 1000 else f"state.bin.update{update}")
+    path = folder / ("state.bin" if update == final_update else f"state.bin.update{update}")
     raw = path.read_bytes()
     net, step = load_native(path)
     if (

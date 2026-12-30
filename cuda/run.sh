@@ -87,6 +87,11 @@ case "${TRAIN_GPU:-3090}" in
   3060) gpu=GPU-6f065d8a-f148-1c17-de7b-6810d4a7277e; exec 9>.compute.gpu0.lock ;;
   *) echo "TRAIN_GPU must be 3090 or 3060" >&2; exit 2 ;;
 esac
+meta=${META_LAMBDA:-}
+if [[ -n "$meta" && ( ! "$meta" =~ ^(global|progress|state)$ || $pure != 1 || $models != 1 || -n $mode || $restarts != 0 || $finish != 0 || -n $limits || -n $penalties || ${TRACE:-0} != 0 ) ]]; then
+  echo "META_LAMBDA requires global, progress or state and one fresh unrestricted Pure MLP" >&2
+  exit 2
+fi
 flock -n 9
 mkdir -p runs/tmp
 out=$(mktemp -d runs/tmp/cuda-XXXXXX)
@@ -98,6 +103,7 @@ if [[ ${PROFILE_PPO:-0} == 1 ]]; then
   key="$key-cupti-$(sha256sum cuda/tiny/activity.cpp | cut -d' ' -f1)"
 fi
 cache="runs/tmp/cuda-build-$key-pure$pure"
+if [[ -n "$meta" ]]; then cache="$cache-meta"; fi
 mkdir -p "$cache"
 mount=()
 if [[ -n "$input" ]]; then
@@ -112,7 +118,7 @@ docker run --rm --network none --user "$(id -u):$(id -g)" \
   "${mount[@]}" -e PPO_MODELS="$models" -e PPO_TRACE="${TRACE:-0}" -e SAVE_EVERY="${SAVE_EVERY:-0}" \
   -e SETS_BONUS_WEIGHT="$bonus_weight" -e SETS_KERNEL="$sets_kernel" -e DEEP_SETS="$sets" -e PURE_MLP="$pure" -e PPO_CARD_HEAD="$card" -e BIDI="$bidi" -e SAME_SEED="${SAME_SEED:-0}" -e LEARNING_RATES="${LEARNING_RATES:-}" \
   -e OPENING_PENALTIES="$penalties" -e PENALTY_FADE="$fade" -e BEST_FINISH="$finish" \
-  -e OPENING_LIMITS="$limits" -e RESTARTS="$restarts" -e CARD_ID="$card_id" \
+  -e OPENING_LIMITS="$limits" -e RESTARTS="$restarts" -e CARD_ID="$card_id" -e META_LAMBDA="$meta" \
   -e ENTROPY_COEFS="${ENTROPY_COEFS:-}" -e GAE_LAMBDAS="${GAE_LAMBDAS:-}" \
   -e SHAPE_FLAGS="$shape_flags" -e CARD_INPUT="$card_input" -e PROFILE_PPO="${PROFILE_PPO:-0}" \
   --gpus "device=$gpu" \
@@ -122,6 +128,7 @@ docker run --rm --network none --user "$(id -u):$(id -g)" \
     flags=()
     if [[ "$DEEP_SETS" != 0 ]]; then flags+=(-DSETS_BONUS_WEIGHT="$SETS_BONUS_WEIGHT" -DPPO_SETS="$DEEP_SETS" -DSETS_KERNEL="$SETS_KERNEL"); fi
     if [[ "$PURE_MLP" == 1 ]]; then flags+=(-DPPO_PURE); fi
+    if [[ -n "$META_LAMBDA" ]]; then flags+=(-DPPO_META); fi
     if [[ "$PROFILE_PPO" == 1 ]]; then
       flags+=(-DPPO_CUPTI cuda/tiny/activity.cpp -lcupti)
     fi
@@ -155,6 +162,7 @@ docker run --rm --network none --user "$(id -u):$(id -g)" \
 date +%s.%N > "$out/end"
 if [[ "${REPEAT:-0}" == 1 ]]; then
   result=0
+  if [[ -n "$meta" ]]; then cmp "$out/state.bin.lambda.csv" "$out/repeat.bin.lambda.csv" || result=1; fi
   if [[ "${TRACE:-0}" == 1 ]]; then
     uv run python cuda/compare_trace.py "$out/state.bin.trace.tsv" "$out/repeat.bin.trace.tsv" || result=$?
   fi

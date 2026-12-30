@@ -178,6 +178,9 @@ struct UpdateStreams {
 #endif
 };
 
+#ifdef PPO_META
+#include "meta.cuh"
+#endif
 int main(int argc, char **argv) try {
   if (argc == 3 && std::string(argv[1]) == "--verify")
     return test(argv[2]);
@@ -360,6 +363,10 @@ int main(int argc, char **argv) try {
   static_assert(N % M == 0);
   constexpr int batches = N / M;
   float2 *corrections = alloc<float2>(batches);
+#ifdef PPO_META
+  checkpoint::check(!resume && !legacy, "meta training requires a fresh start");
+  meta::Trainer controller(handle, seed, lambdas[0], argv[3]);
+#endif
   auto save = [&](const std::string &path) {
 #ifdef PPO_RESTARTS
     restarts::save(path, bank);
@@ -400,6 +407,9 @@ int main(int argc, char **argv) try {
                 i, update, coeff[i], int(fade));
     }
     CHECK(cudaMemcpyToSymbol(opening_penalty, coeff, sizeof(coeff)));
+#endif
+#ifdef PPO_META
+    controller.run(u, updates, games, data, rng[0], actor, [&] {
 #endif
     rollout.run([&] {
       // Critic predictions never affect the move. Batch eight turns together
@@ -514,6 +524,9 @@ int main(int argc, char **argv) try {
       epoch.outputs.flush(out, completed_updates + u, e + 1);
 #endif
     }
+#ifdef PPO_META
+    });
+#endif
     CHECK(cudaGetLastError());
     CHECK(cudaDeviceSynchronize());
     double seconds =

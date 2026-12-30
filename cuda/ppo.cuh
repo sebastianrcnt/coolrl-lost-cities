@@ -5,6 +5,9 @@
 constexpr int AStride = (actor_features + 15) / 16 * 16, CStride = 688;
 constexpr int B = 512, T = 256, N = B * T, M = N / 32;
 struct Sample {
+#ifdef PPO_META
+  float trace_decay[2];
+#endif
 #ifdef PPO_CARD_ID
   unsigned char ids[8];
 #endif
@@ -18,6 +21,29 @@ struct Sample {
   int carry;
 #endif
 };
+#ifdef PPO_META
+struct LambdaRule {
+  float theta[6], progress;
+  int mode;
+  __device__ float predict(const Game &g, int p) const {
+    float z = theta[0];
+    if (mode == 2)
+      z += theta[1] * progress;
+    if (mode == 3) {
+      int opened = 0;
+      for (int c = 0; c < 5; ++c)
+        opened += g.cols[p][c].len > 0;
+      z += theta[1] * ((60 - g.ptr) / 22.f - 1.f) +
+           theta[2] * fminf(g.steps / 60.f, 1.f) +
+           theta[3] * (g.round - 1) +
+           theta[4] * tanhf((1 - 2 * p) * g.carry / 75.f) +
+           theta[5] * (opened / 2.5f - 1.f);
+    }
+    return 1.f / (1.f + expf(-z));
+  }
+};
+__constant__ LambdaRule lambda_rule;
+#endif
 #ifdef PPO_CARD_ID
 // Each hand has eight distinct card IDs. Restrict logits before the existing
 // 96-action masked softmax, and apply the transpose to gradients in training.
@@ -120,6 +146,10 @@ __global__ void observe(Game *games, Sample *s, BF *actor, BF *critic,
 #endif
   if (s && !t)
     s[i].mover = g.turn;
+#ifdef PPO_META
+  if (s && t < 2)
+    s[i].trace_decay[t] = lambda_rule.predict(g, t);
+#endif
 #ifdef PPO_BIDI
   if (s && !t)
     s[i].carry = g.carry;
@@ -263,8 +293,13 @@ __global__ void gae(Sample *data, const float *last) {
     float v = last[2 * i + p], a = 0;
     for (int t = T - 1; t >= 0; t--) {
       auto &s = data[t * B + i];
+#ifdef PPO_META
+      const float decay = s.trace_decay[p];
+#else
+      const float decay = gae_lambdas[model_id()];
+#endif
       a = (1 - 2 * p) * s.reward - s.value[p] +
-          (s.done ? 0 : v + gae_lambdas[model_id()] * a);
+          (s.done ? 0 : v + decay * a);
       v = s.value[p];
       s.target[p] = v + a;
       if (s.mover == p)
