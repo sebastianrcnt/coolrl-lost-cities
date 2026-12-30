@@ -1,4 +1,4 @@
-"""Serve Card Head or F with late search, keeping previous tabs playable."""
+"""Serve Card Head, F with late search, and optional Pure MLP opponents."""
 
 import argparse
 import hashlib
@@ -15,6 +15,7 @@ import jax
 import jax.numpy as jnp
 import numpy as np
 
+from lost_cities_jax.bidi import MinimalActor
 from lost_cities_jax.card_head import CardActor
 from lost_cities_jax.native import load_native
 from lost_cities_jax.opponents import policy_logits
@@ -49,17 +50,24 @@ def save_move(root: Path, data: dict, model: str) -> None:
         Path(stream.name).unlink()
 
 
-def load_policy(path: Path, updates: int):
+def load_policy(path: Path, updates: int, *, pure=False):
     model = hashlib.sha256(path.read_bytes()).hexdigest()
     net, step = load_native(path)
-    if not isinstance(net, CardActor) or step != 128 * updates:
-        raise ValueError(f"Expected a Card Head PPO{updates} checkpoint")
+    kind = MinimalActor if pure else CardActor
+    if not isinstance(net, kind) or step != 128 * updates:
+        raise ValueError(f"Expected a {kind.__name__} PPO{updates} checkpoint")
 
     @jax.jit
     def infer(obs):
+        if pure:
+            # Recover the trainer's padded layout from 426 mover-visible inputs.
+            x = jnp.zeros((1, 501), jnp.float32).at[:, :421].set(obs[:, :421])
+            x = x.at[:, 422].set(obs[:, 421]).at[:, 454].set(obs[:, 422])
+            x = x.at[:, 464:467].set(obs[:, 423:])
+            return policy_logits(net.base, x, jnp.ones((1, 96), bool))[0]
         return policy_logits(net, obs, jnp.ones((1, 96), bool))[0]
 
-    infer(jnp.zeros((1, 501), jnp.float32)).block_until_ready()
+    infer(jnp.zeros((1, 426 if pure else 501), jnp.float32)).block_until_ready()
     return model, infer
 
 
@@ -73,11 +81,18 @@ def main():
     parser.add_argument("--search-binary", type=Path)
     parser.add_argument("--gpu")
     parser.add_argument("--previous-card", type=Path)
+    parser.add_argument("--pure-dir", type=Path)
     parser.add_argument("--records", type=Path)
     parser.add_argument("--legacy-checkpoint", type=Path)
     args = parser.parse_args()
     search = None
     previous = None
+    pure = {}
+    if args.pure_dir:
+        for update in (1000, 3000):
+            pure[f"pure{update}"] = load_policy(
+                args.pure_dir / f"ppo{update}.bin", update, pure=True
+            )
     if args.updates == 3000:
         from scripts.lan_search import Search
         from scripts.sets_direct import load
@@ -129,7 +144,25 @@ def main():
                 if not 0 < size <= 32768:
                     return self.send_error(413)
                 data = json.loads(self.rfile.read(size))
-                if previous and self.path == "/api/10000/move":
+                route = re.fullmatch(r"/api/(pure1000|pure3000)/(move|logits)", self.path)
+                if route and route[1] in pure:
+                    name = route[1]
+                    digest, actor = pure[name]
+                    if route[2] == "move":
+                        if (
+                            not isinstance(data, dict)
+                            or data.get("opponent") != name
+                            or data.get("updates") != int(name[4:])
+                        ):
+                            return self.send_error(409)
+                        save_move(records.parent / name, data, digest)
+                        result = {"saved": True}
+                    else:
+                        obs = np.asarray(data, dtype=np.float32)
+                        if obs.shape != (426,) or not np.isfinite(obs).all():
+                            return self.send_error(400)
+                        result = np.asarray(actor(obs[None])).tolist()
+                elif previous and self.path == "/api/10000/move":
                     if not isinstance(data, dict) or data.get("updates") != 10000:
                         return self.send_error(409)
                     save_move(Path("runs/records/card060-10000"), data, previous[0])
@@ -138,7 +171,7 @@ def main():
                     # Both versions may flush the same browser's offline queue.
                     if not isinstance(data, dict):
                         return self.send_error(400)
-                    if data.get("updates") == args.updates:
+                    if data.get("updates") == args.updates and not data.get("opponent"):
                         save_move(records, data, model)
                     elif legacy and "updates" not in data and self.path == "/api/move":
                         save_move(Path("runs/records/card060-1000"), data, legacy[0])

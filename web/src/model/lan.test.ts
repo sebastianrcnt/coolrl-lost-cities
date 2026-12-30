@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { matchFromOrders, matchStep } from "../game/match";
 import { currentHandSorted } from "../game/engine";
 import { matchFromSeed } from "../game/random";
-import { flushMoves, recordMove, searchView, updates } from "./lan";
+import { flushMoves, pureObservation, recordMove, searchView, updates } from "./lan";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -50,4 +50,19 @@ it("hides the opponent's private cards and deck order from search", () => {
   expect(searchView(before).loc.filter(v => v === 0)).toHaveLength(52);
   r.handPublic[stock] = true;
   expect(searchView(other).loc[stock]).toBe(2);
+});
+
+it("packs only the 426 pure inputs with prior scores from the mover's seat", () => {
+  const { deckOrders, coinFlips } = matchFromSeed("prior");
+  const match = matchFromOrders(deckOrders, coinFlips, 3);
+  match.roundIdx = 1;
+  match.carry = [30, 105];
+  const x = pureObservation(match);
+  expect(x).toHaveLength(426);
+  expect(x[420]).toBe(1);
+  expect(x[421]).toBe(0);
+  expect(x[422]).toBe(match.round.toMove === 0 ? -1 : 1);
+  expect(x.slice(423)).toEqual([0, 1, 0]);
+  match.carry = [300, 0];
+  expect(Math.abs(pureObservation(match)[422])).toBe(2);
 });

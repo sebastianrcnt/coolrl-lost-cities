@@ -1,6 +1,10 @@
 # LAN 또는 Tailscale에서 대국하기
 
-## 현재 Tailscale 상대 · F PPO3000
+## Tailscale 상대 선택
+
+메뉴 → 대전 상대에서 Pure MLP PPO1000(`?bot=pure1000`), Pure MLP PPO3000(`?bot=pure3000`), 기본 상대 F PPO3000을 선택한다. 같은 브라우저에서 상대마다 마지막 판을 따로 이어 둔다. 두 Pure 모델은 CPU에서 426개 관측으로 추론하고 브라우저에서 합법 수 확률에 따라 선택한다. 기보는 각각 `runs/records/pure1000/`, `runs/records/pure3000/`에 저장한다.
+
+### 기본 상대 F PPO3000
 
 [종반 탐색 비교](results/scratchpad/2026-12-30-f-late-search/README.md)에서 평균 점수 차가 가장 컸던 설정을 사용한다. 덱 11장 이상에서는 F의 Top1을 선택하고 10장 이하에서는 상위 네 행동에 같은 가상 배분 512개를 적용한다. 후속 수는 양쪽 모두 F의 정책에서 표본을 뽑아 라운드가 끝날 때까지 둔다. 관측에서 난수 키를 만들어 같은 국면에서 재시도할 수 있다. 실험에서는 경기 번호로 키를 만들었으므로 각 수의 결과까지 같다고 보장하지 않는다.
 
@@ -10,10 +14,14 @@
 base="$PWD/runs/serve/f3000"
 bash cuda/build_lan_search.sh "$base"
 cp runs/tmp/cuda-rYHZnz/state.bin "$base/state.bin"
-(cd web && VITE_LAN_CARD=1 VITE_LAN_UPDATES=3000 npm run build -- --outDir "$base/site")
+pure="$PWD/runs/serve/pure"
+mkdir -p "$pure"
+cp runs/tmp/pured/d60/state.bin "$pure/ppo1000.bin"
+cp runs/tmp/cuda-IUAETO/state.bin "$pure/ppo3000.bin"
+(cd web && VITE_LAN_CARD=1 VITE_LAN_UPDATES=3000 VITE_LAN_PURE=1 npm run build -- --outDir "$pure/site")
 JAX_PLATFORMS=cpu uv run --frozen python -m scripts.serve_card_lan \
   --bind "$(tailscale ip -4)" --port 8791 --updates 3000 \
-  --site "$base/site" --checkpoint "$base/state.bin" --search-binary "$base/lan_search" \
+  --site "$pure/site" --pure-dir "$pure" --checkpoint "$base/state.bin" --search-binary "$base/lan_search" \
   --gpu GPU-6f065d8a-f148-1c17-de7b-6810d4a7277e --previous-card runs/tmp/cuda-4x7NqS/state.bin
 ```
 
