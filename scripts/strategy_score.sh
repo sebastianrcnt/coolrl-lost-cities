@@ -5,6 +5,7 @@ envdir=${JAX_ENV_DIR:-runs/tmp/scratch-ppo1000-HFdJMP}
 root=${STRATEGY_ROOT:-runs/tmp/strategy-d}
 [[ $root == runs/tmp/* && -d $root ]]
 case ${1:-} in
+  --sets-low) script=scripts/sets_low_lambda.py; shift ;;
   --sets-gap) script=scripts/sets_bonus_gap.py; shift ;;
   --sets-threshold) script=scripts/sets_length_threshold.py; shift ;;
   --sets-length) script=scripts/sets_length_probe.py; shift ;;

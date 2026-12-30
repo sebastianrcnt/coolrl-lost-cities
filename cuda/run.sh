@@ -137,8 +137,10 @@ docker run --rm --network none --user "$(id -u):$(id -g)" \
       flags+=(-DPPO_BIDI "${shape[@]}")
     fi
     if [[ "$BIDI" == fused ]]; then flags+=(-DPPO_BIDI_FUSED); fi
-    nvcc -DPPO_MODELS="$PPO_MODELS" -DPPO_CARD_HEAD="$PPO_CARD_HEAD" "${flags[@]}" --default-stream per-thread -O3 -std=c++17 -arch=sm_86 cuda/main.cu -lcublas -lcublasLt -o /build/train.tmp
-    mv /build/train.tmp /build/train
+    binary=$(mktemp /build/train.XXXXXXXX)
+    nvcc -DPPO_MODELS="$PPO_MODELS" -DPPO_CARD_HEAD="$PPO_CARD_HEAD" "${flags[@]}" --default-stream per-thread -O3 -std=c++17 -arch=sm_86 cuda/main.cu -lcublas -lcublasLt -o "$binary"
+    chmod 755 "$binary"
+    mv "$binary" /build/train
   fi
   cp /build/train /out/train
   if [[ -n "$3" ]]; then /out/train --verify "$3"; fi
