@@ -1,0 +1,3 @@
+player,games,wins,turns,stock,discards,feedable,wager_discards,wager_live,opens,pips,wagers,multiple,bonus,score,loss,profit,red,pile,taken,blocked_pick,dead_pick,early_blocked,pile_used,high_discards,high_live,high_open,missed_winning_end,taken_high,taken_wagers,used,used_pips,used_wagers,used_high,ends,missed,winning_end_available
+PPO,128,72,9011,8188,2022,65,913,205,1532,37261,1149,6814,1460,14895,-3372,18267,461,823,530,525,295,12,189,42,6,0,0,4,233,149,368,21,1,188,13,52
+V5,128,55,9007,8708,2377,53,1057,91,1459,36338,1022,6078,980,14216,-2414,16630,355,299,189,112,70,0,143,34,3,1,1,4,53,93,254,15,0,196,0,37

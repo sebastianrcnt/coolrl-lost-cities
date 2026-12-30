@@ -1,5 +1,6 @@
 """Record the GAE sweep's 128 V5 games and a matching Pure control."""
 
+import hashlib
 import sys
 from pathlib import Path
 
@@ -34,6 +35,31 @@ def standard(root, seed, update):
 def main(root, mode):
     jax.config.update("jax_default_matmul_precision", "highest")
     initial, seats = op.paired_bank(2026122701, GAMES["v5"] // 2)
+    if mode == "card":
+        path = Path("runs/tmp/cuda-4x7NqS/state.bin")
+        if hashlib.sha256(path.read_bytes()).hexdigest() != (
+            "1ce5dc77f1a5aeceab139fde08a81c098a32139134671543cce7371308d84511"
+        ):
+            raise ValueError(path)
+        net, step = load_native(path)
+        if step != 1280000:
+            raise ValueError(step)
+        valid, total, margin, moves, t = jax.device_get(
+            play(net, initial, seats, jax.random.PRNGKey(2026122702), "v5", record=True)
+        )
+        if not valid:
+            raise ValueError("Invalid Card Head game")
+        np.savez_compressed(
+            root / "arena/card-10000-0.npz",
+            moves=moves[:t],
+            seats=seats,
+            decks=initial.deck_orders,
+            margin=margin,
+            coins=initial.coin_flips,
+            total=total,
+        )
+        print("Card Head", len(margin), (margin > 0).sum())
+        return
     if mode not in ("pure", "standard"):
         raise ValueError(mode)
     for step in [1000] if mode == "pure" else [3000, 1000]:
