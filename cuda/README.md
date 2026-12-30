@@ -196,6 +196,19 @@ tmux new-session -d -s split 'CARD_HEAD=5 REPEAT=1 SAVE_EVERY=250 bash cuda/run.
 tmux new-session -d -s split-check 'CARD_HEAD=5 bash cuda/check_card.sh runs/tmp/실행폴더/state.bin'
 ```
 
+### 색상별 원정 헤드와 인출 헤드
+
+`CARD_HEAD=6`은 기존 공유 Card Head에 원정 헤드를 더한다. 원정 헤드는 다섯 색에 같은 16 → 32 ReLU → 2 신경망을 적용한다. 같은 색 손패에는 등록과 버리기에 각각 같은 점수를 더한다. `CARD_HEAD=7`은 여기에 독립된 같은 크기의 인출 헤드를 더한다. 두 헤드는 같은 색상 입력을 사용한다. 기존 카드 특징에서 카드 숫자·투자 여부를 해당 색 버림패 맨 위 카드 기준으로 바꾸고(빈 더미는 둘 다 0), 손패 최저 카드 여부를 상대 원정 길이/8로 바꾼다.
+
+인출 헤드는 카드를 낸 직후에 해당 더미 맨 위 카드를 원정에 등록할 수 있는 경우와 없는 경우의 보정값을 각각 낸다. 예를 들어 같은 색 7을 가져올 때 5를 등록한 경우와 9를 등록한 경우에 서로 다른 출력을 사용한다. 덱에는 보정을 주지 않는다. 모든 보정값을 더한 뒤 기존 마스크로 96개 행동의 결합 분포를 만든다. 보상, 크리틱, 합법수는 그대로다.
+
+`LCPPO002`에서 본체 뒤에 각각 1,220개와 1,830개의 파라미터를 저장한다. 재개와 `cuda/check_card.sh` 검증에는 학습 때 쓴 `CARD_HEAD`를 지정한다.
+
+```bash
+tmux new-session -d -s expedition 'TRAIN_GPU=3060 CARD_HEAD=6 GAE_LAMBDAS=0.60 REPEAT=1 SAVE_EVERY=250 bash cuda/run.sh 500 0'
+tmux new-session -d -s both 'TRAIN_GPU=3090 CARD_HEAD=7 GAE_LAMBDAS=0.60 REPEAT=1 SAVE_EVERY=250 bash cuda/run.sh 500 0'
+```
+
 ### 손패 셀프 어텐션
 
 `CARD_HEAD=2`는 16개 특징에서 만든 32차원 ReLU 출력을 손패 8장의 토큰으로 사용한다. [CUDA 구현](attention.cuh)은 16차원씩 두 헤드로 전체 손패에 셀프 어텐션을 적용한다. 헤드별로 Q와 K의 내적을 4로 나누고 softmax를 적용한 뒤 V의 가중합을 구한다. 두 헤드의 출력을 이어 붙여 32차원으로 투영하고 기존 ReLU 출력에 더한다. 그 뒤 기존 내기·버리기 층을 적용한다. 위치 인코딩과 추가 정규화 층은 없다.

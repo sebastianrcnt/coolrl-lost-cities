@@ -236,3 +236,62 @@ def test_native_attention_two_heads(tmp_path):
     scores = [np.average(ranks, weights=np.exp(sign * ranks)) for sign in (1, -1)]
     expected = np.broadcast_to(np.array(scores)[None, :, None], (8, 2, 6))
     np.testing.assert_allclose(logits[0].reshape(8, 2, 6), expected, atol=2e-6)
+
+
+@pytest.mark.parametrize("draw", [False, True])
+def test_native_suit_routing(tmp_path, draw):
+    count = 1_706_593 + (3 if draw else 2) * 610
+    state = np.zeros(3 * count, dtype="<f4")
+    exp = state[1_706_593 + 610 : 1_706_593 + 1220]
+    # Copy each color's discard rank to its play output, penalize discards.
+    exp[32] = exp[544] = 1
+    exp[609] = -2
+    if draw:
+        state[count - 2 : count] = [3, -4]
+    header = struct.pack("<8s8Ii", b"LCPPO002", count, 512, 256, 4096, 4, 1168, 0, 3, 64000)
+    path = tmp_path / "suits.bin"
+    path.write_bytes(header + state.tobytes() + bytes(512 * 1168) + b"rng")
+    net, step = load_native(path)
+    assert step == 64000
+    obs = np.zeros((2, 501), np.float32)
+    # Same color 5 and 9, with a 7 available. Second example swaps colors.
+    for row, base in enumerate((0, 12)):
+        obs[row, (base + np.array([6, 10])) * 7] = 1
+        obs[row, np.arange(24, 30) * 7] = 1
+        obs[row, (base + 8) * 7 + 3] = 1
+        obs[row, (12 - base) * 7 + 3] = 1  # Other color has an investment.
+    z = policy_logits(net, jnp.asarray(obs), jnp.ones((2, 96), bool)).reshape(2, 8, 2, 6)
+    for i in (0, 1):
+        np.testing.assert_allclose(z[i, :3, 0, 0], [0.7, 0.7, 0])
+        np.testing.assert_allclose(z[i, :, 1, 0], -2)
+        np.testing.assert_allclose(z[i, :2, 0, i + 1], [3.7, -3.3] if draw else [0.7, 0.7])
+        np.testing.assert_allclose(z[i, :2, 0, 2 - i], 3.7 if draw else 0.7)
+
+
+def test_card_residual_follows_color_swap_and_resorted_hand():
+    from lost_cities_jax.card_head import card_delta
+
+    rng = np.random.default_rng(0)
+    obs = np.zeros((2, 501), np.float32)
+    # Swapping colors 0 and 1 moves both cards of color 0 behind color 1.
+    obs[0, np.array([6, 10, 15, 24, 25, 26, 31, 52]) * 7] = 1
+    obs[0, 8 * 7 + 3] = 1
+    obs[0, 12 * 7 + 3] = 1
+    obs[0, 4 * 7 + 1] = 1
+    obs[0, 423] = 0.3
+    obs[1, :420] = obs[0, :420].reshape(5, 84)[[1, 0, 2, 3, 4]].ravel()
+    obs[1, 424] = 0.3
+
+    def weights(*shape):
+        return jnp.asarray(rng.standard_normal(shape), dtype=jnp.float32)
+
+    head = {
+        "shared": {"kernel": weights(16, 32), "bias": weights(32)},
+        "placement": {"kernel": weights(32, 2), "bias": weights(2)},
+    }
+    for extra in (None, "expedition", "draw"):
+        if extra:
+            head[extra] = weights(610)
+        original, swapped = np.asarray(card_delta(head, jnp.asarray(obs))).reshape(2, 8, 2, 6)
+        expected = original[[2, 0, 1, 3, 4, 5, 6, 7]][..., [0, 2, 1, 3, 4, 5]]
+        np.testing.assert_allclose(swapped, expected, atol=1e-5)

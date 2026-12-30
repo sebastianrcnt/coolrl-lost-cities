@@ -10,7 +10,7 @@ __global__ void features(Game *games, float *views, float *context, Sample *data
   int i = blockIdx.x;
   Game &game = games[i];
   if (threadIdx.x < 32)
-    game.legal(data[i].mask, context + i * hand_dim);
+    game.legal(data[i].mask, context + i * context_dim);
   game.observe(v);
   for (int j = threadIdx.x; j < 501; j += blockDim.x)
     views[i * 501 + j] = v[game.turn][j];
@@ -33,7 +33,7 @@ int main(int argc, char **argv) {
   head.init(opt, &rng);
   checkpoint::restore(argv[1], opt, games, rng, seed, false);
   auto obs = alloc<float>(B * 501);
-  auto context = alloc<float>(B * hand_dim);
+  auto context = head.context;
   auto data = alloc<Sample>(B);
   features<<<B, 128>>>(games, obs, context, data);
   float *w = opt.w + base_weights;
@@ -42,6 +42,12 @@ int main(int argc, char **argv) {
     attention::forward<false><<<B, 256>>>(context, nullptr, w, logits, nullptr, nullptr, {});
   else
     cards::forward<false><<<B, 256>>>(context, nullptr, w, logits, nullptr, nullptr);
+#if PPO_CARD_HEAD >= 6
+  // Reuse the rollout cache across turns. Its contents must be overwritten.
+  auto previous = alloc<float>(B * 96);
+  head.apply_suits<false>(context, nullptr, w, previous);
+  head.apply_suits<false>(context, nullptr, w, logits);
+#endif
 
   std::vector<int> order(M);
   std::vector<float> dy(M * 96);
@@ -64,14 +70,16 @@ int main(int argc, char **argv) {
   CHECK(cublasDestroy(handle));
 #else
   cards::forward<true><<<M, 256>>>(context, idx, w, train, head.inputs, head.hidden);
+  head.apply_suits<true>(context, idx, w, train);
   cards::backward<<<cards::chunks / 4, 128>>>(dz, head.inputs, head.hidden, w, head.partial);
   cards::reduce<<<card_weights * card_copies, 256>>>(head.partial, opt.g + base_weights);
+  head.suit_gradient(dz, w, opt.g + base_weights);
 #endif
 
   std::ofstream f(argv[2], std::ios::binary);
   f.exceptions(std::ios::badbit | std::ios::failbit);
   write_buffer(f, obs, B * 501);
-  write_buffer(f, context, B * hand_dim);
+  write_buffer(f, context, B * context_dim);
   write_buffer(f, logits, B * 96);
   write_buffer(f, train, M * 96);
   write_buffer(f, dz, M * 96);

@@ -28,7 +28,14 @@ def check(path, data):
 
         obs = jnp.asarray(read(512, 501))
         width = 16 if "slots" in net.head else net.head["shared"]["kernel"].shape[0]
-        features = read(512, 8, width)
+        if "expedition" in net.head:
+            context = read(512, 216)
+            features = context[:, :128].reshape(512, 8, 16)
+            np.testing.assert_allclose(
+                context[:, 128:208].reshape(512, 5, 16), card_features(obs, suits=True), atol=2e-7
+            )
+        else:
+            features = read(512, 8, width)
         logits = read(512, 96)
         train = read(4096, 96)
         dz = read(4096, 96)
@@ -67,6 +74,9 @@ def check(path, data):
                 for k in ("kernel", "bias")
             ]
         )
+    for key in ("expedition", "draw"):
+        if key in grad:
+            flat = np.concatenate([flat, grad[key]])
     if "qkv" in grad:
         flat = np.concatenate([flat, np.ravel(grad["qkv"]), np.ravel(grad["projection"])])
     np.testing.assert_allclose(gradients, flat, rtol=1e-4, atol=2e-6)

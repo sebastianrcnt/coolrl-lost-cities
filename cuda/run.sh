@@ -42,7 +42,7 @@ case "$bidi" in
     fi ;;
   *) echo "BIDI must be off, original or fused" >&2; exit 2 ;;
 esac
-[[ "$card" =~ ^[0-5]$ ]] || { echo "CARD_HEAD must be 0 through 5" >&2; exit 2; }
+[[ "$card" =~ ^[0-7]$ ]] || { echo "CARD_HEAD must be 0 through 7" >&2; exit 2; }
 if [[ "$card" == 5 && "$mode" == --warm-start ]]; then
   echo "Split policies require a typed checkpoint. Use --resume." >&2
   exit 2

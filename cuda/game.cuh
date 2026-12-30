@@ -165,6 +165,15 @@ struct Game {
       unsigned opened = __ballot_sync(0xffffffff, lane < 5 && cols[turn][lane].len > 0);
       can_open = __popc(opened) < opening_limit;
     }
+    if constexpr (suit_heads) {
+      if (context && lane < 5) {
+        float *x = context + hand_dim + lane * 16;
+        int n = size[lane];
+        card_context(n ? pile[lane][n - 1] : lane * 12, x);
+        x[2] = n ? x[2] : 0.f;
+        x[9] = cols[1 - turn][lane].len / 8.f;
+      }
+    }
     unsigned low = __ballot_sync(0xffffffff, loc[lane] == turn + 1);
     unsigned high =
         __ballot_sync(0xffffffff, lane < 28 && loc[lane + 32] == turn + 1);
@@ -177,6 +186,8 @@ struct Game {
         ids[slot] = i;
       if (context)
         card_context(i, context + card_dim * slot);
+      if constexpr (suit_heads)
+        if (context) context[color_offset + slot] = i / 12;
       int c = i / 12, top = cols[turn][c].top;
       bool playable = i % 12 < 3 ? top == 0 : i % 12 - 1 > top;
       playable &= can_open || cols[turn][c].len > 0;

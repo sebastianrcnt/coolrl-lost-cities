@@ -41,7 +41,7 @@ def load_native(path: Path):
             raw
         )
         if split or standard:
-            sizes = (610,) if split else (0, 610, 610 + 4 * 32 * 32, 8 * 610, RAW_CARD_WEIGHTS)
+            sizes = (610,) if split else (0, 610, 1220, 1830, 4706, 8 * 610, RAW_CARD_WEIGHTS)
             if params - base_count not in sizes:
                 raise ValueError(f"Incompatible native checkpoint for {path}")
             count = params
@@ -95,6 +95,10 @@ def load_native(path: Path):
                 },
             },
         )
+        if len(card) in (1220, 1830):
+            net.head["expedition"] = card[610:1220]
+            if len(card) == 1830:
+                net.head["draw"] = card[1220:]
         if len(card) == 4706:
             net.head["qkv"] = card[610:-1024].reshape(32, 96)
             net.head["projection"] = card[-1024:].reshape(32, 32)

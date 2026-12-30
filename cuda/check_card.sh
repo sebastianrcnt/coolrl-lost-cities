@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 checkpoint=${1:?Card Head v2 checkpoint required}
 test -f "$checkpoint"
-[[ ${CARD_HEAD:-1} =~ ^[12345]$ ]] || exit 2
+[[ ${CARD_HEAD:-1} =~ ^[1234567]$ ]] || exit 2
 d=$(mktemp -d runs/tmp/card-check-XXXXXX)
 echo "$d"
 case "${TRAIN_GPU:-3090}" in

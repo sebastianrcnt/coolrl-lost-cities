@@ -116,7 +116,7 @@ __host__ __device__ constexpr int shadow(int i) {
 #endif
 // Align each packed parameter slab. Checkpoints omit the inter-model padding.
 #include "card_dims.cuh"
-static_assert(PPO_CARD_HEAD >= 0 && PPO_CARD_HEAD <= 5);
+static_assert(PPO_CARD_HEAD >= 0 && PPO_CARD_HEAD <= 7);
 constexpr bool use_cards = PPO_CARD_HEAD != 0, use_attention = PPO_CARD_HEAD == 2;
 constexpr int card_copies = PPO_CARD_HEAD == 3 ? 8 : 1;
 #ifdef PPO_BIDI
@@ -141,7 +141,7 @@ constexpr int base_weights = bidi_weights + weights(681, 1);
 constexpr int base_weights = weights(actor_features, actor_outputs) + weights(681, 1);
 #endif
 constexpr int card_weights = (card_dim + 1) * 32 + 33 * 2;
-constexpr int head_weights = (use_cards ? card_weights * card_copies : 0) +
+constexpr int head_weights = (use_cards ? card_weights * (card_copies + suit_heads) : 0) +
                              (use_attention ? 4 * 32 * 32 : 0);
 constexpr int model_weights = base_weights + head_weights;
 constexpr int WStep = (model_weights + 127) / 128 * 128;

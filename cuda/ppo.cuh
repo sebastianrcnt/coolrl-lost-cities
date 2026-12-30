@@ -114,7 +114,7 @@ __global__ void observe(Game *games, Sample *s, BF *actor, BF *critic,
 #ifdef PPO_OPENING_LIMITS
     g.legal(s[i].mask, nullptr, nullptr, opening_limits[model_id()]);
 #else
-    g.legal(s[i].mask, use_cards ? context + (model_id() * N + i) * hand_dim : nullptr);
+    g.legal(s[i].mask, use_cards ? context + (model_id() * N + i) * context_dim : nullptr);
 #endif
   }
 #endif

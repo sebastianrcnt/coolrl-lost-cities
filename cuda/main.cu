@@ -298,6 +298,7 @@ int main(int argc, char **argv) try {
   if constexpr (use_cards) {
     head.init(opt, rng);
     fprintf(stderr, "card_head=%s parameters=%d\n",
+            suit_heads == 2 ? "expedition+draw" : suit_heads == 1 ? "expedition" :
             PPO_CARD_HEAD == 5 ? "split" : use_attention ? "attention" :
             (card_copies == 8 ? "unshared" : card_dim == 49 ? "raw" : "context"),
             head_weights);
@@ -401,7 +402,7 @@ int main(int argc, char **argv) try {
         auto s = data + t * B;
         observe<<<grid_for(B), 128>>>(games, s, actor.input[0],
                                       views + t * B * 2 * CStride,
-                                      use_cards ? head.context + t * B * hand_dim : nullptr);
+                                      use_cards ? head.context + t * B * context_dim : nullptr);
         TRACE_BUF("observe.sample", s, B);
         TRACE_BUF("observe.actor", actor.input[0], B * AStride);
         TRACE_BUF("observe.critic", views + t * B * 2 * CStride,
