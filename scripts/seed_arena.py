@@ -13,14 +13,18 @@ import numpy as np
 from scripts.pure_arena import DEALS, load_native, op, play, summarize
 
 
+def training_seed(path):
+    lines = [line for line in path.read_text().splitlines() if line.startswith("model=")]
+    if len(lines) != 1 or not lines[0].startswith("model=0 "):
+        raise ValueError(f"Expected one model in {path}")
+    return int(dict(pair.split("=", 1) for pair in lines[0].split())["seed"])
+
+
 def score(spec, job, opponent, out, bank, key):
     folder = Path(job["folder"])
     path = folder / "state.bin"
-    config = dict(
-        pair.split("=") for pair in (folder / "config.log").read_text().splitlines()[0].split()
-    )
     if (
-        int(config["seed"]) != spec["seed"]
+        training_seed(folder / "config.log") != spec["seed"]
         or hashlib.sha256(path.read_bytes()).hexdigest() != job["sha"]
     ):
         raise ValueError(path)

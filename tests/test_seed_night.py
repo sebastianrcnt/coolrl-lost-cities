@@ -66,3 +66,18 @@ def test_paired_score_uses_common_seeds(tmp_path):
     alt, control = summarize(tmp_path)
     assert alt["n"] == 2 and alt["delta"] == 1.5 and 6.35 < alt["half95"] < 6.36
     assert alt["negative_share"] is None and control["half95"] == 0
+
+
+def test_training_seed_after_architecture_header(tmp_path):
+    import pytest
+
+    from scripts.seed_arena import training_seed
+
+    path = tmp_path / "config.log"
+    path.write_text(
+        "deep_sets=8 actor_parameters=36672 sets_kernel=0\nsets_bonus_weight=1\nmodel=0 seed=2 learning_rate=0.0003\n"
+    )
+    assert training_seed(path) == 2
+    path.write_text("model=0 seed=1\nmodel=1 seed=2\n")
+    with pytest.raises(ValueError):
+        training_seed(path)
