@@ -28,7 +28,7 @@ def gain(col, card):
     return score(col + [card]) - score(col)
 
 
-def replay(data, game, detail=False):
+def replay(data, game, detail=False, *, observer=None):
     seat = int(data["seats"][game])
     carry = [0, 0]
     actions = iter(int(a) for a in data["moves"][:, game] if a >= 0)
@@ -53,6 +53,22 @@ def replay(data, game, detail=False):
             s["turns"] += 1
             origin = source.pop(card, None)
             before = 60 - ptr
+            if observer is not None:
+                observer(
+                    game,
+                    r + 1,
+                    turn,
+                    int(p != seat),
+                    before,
+                    carry[p] - carry[1 - p],
+                    hand,
+                    own,
+                    opp,
+                    card,
+                    discard,
+                    src,
+                    piles,
+                )
             if before == 1:
                 best, alt = max(
                     [(0, -1)]

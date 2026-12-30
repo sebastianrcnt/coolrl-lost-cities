@@ -28,7 +28,7 @@ LAMBDAS = (50, 60, 70, 80, 90, 97)
 UPDATES = (250, 500, 750, 1000)
 
 
-def public_rows(env):
+def public_rows(env, *, include_obs=False):
     """Gather mover-view quantities, also checking against the training input."""
     b = env.round
     p = b.to_move.astype(jnp.int32)
@@ -59,6 +59,8 @@ def public_rows(env):
         data[prefix + "sum"] = ((loc == channel).reshape(-1, 5, 12) * ranks).sum(-1)
     rows = {key: a.astype(jnp.int32) for key, a in data.items()}
     rows["mask"] = jax.vmap(op.match_legal_action_mask)(env)
+    if include_obs:
+        rows["obs"] = obs
     return rows, minimal_features(obs, env.carry, p)
 
 

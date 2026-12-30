@@ -100,7 +100,7 @@ def _replay_batch(decks, coins, moves):
         return jax.lax.scan(apply, match_reset_from(deck, coin), actions)
 
     env, valid = jax.vmap(replay)(decks, coins, moves)
-    return public_rows(env)[0], valid.all() & ~jnp.any(env.done)
+    return public_rows(env, include_obs=True)[0], valid.all() & ~jnp.any(env.done)
 
 
 def reconstruct(data, orders, row, *, donors=None, carry=None, swaps=None):
@@ -282,8 +282,8 @@ def _write(output, rows):
     tmp.replace(output)
 
 
-def paired_report(root, output, lambdas, updates, denial_output=None):
-    """Use exactly the D checkpoints that produced the main policy files."""
+def paired_report(root, output, lambdas, updates, denial_output=None, *, policies=_policies):
+    """Check reconstructed pairs using the supplied policies or the original D suite."""
     from lost_cities_jax.match_eval import match_bank
     from scripts.strategy_data import sha256
 
@@ -310,7 +310,7 @@ def paired_report(root, output, lambdas, updates, denial_output=None):
         np.testing.assert_array_equal(
             positions["margin"] + positions["carry"], np.repeat([target, -target], len(row))
         )
-        for key, prob in _policies(root, digest, positions, lambdas, updates):
+        for key, prob in policies(root, digest, positions, lambdas, updates):
             table.append({**key, **summary, **tempo_response(prob, game)})
         print(f"Tempo ±{target}: {2 * len(row)} verified public positions")
     _write(output, table)
@@ -331,7 +331,7 @@ def paired_report(root, output, lambdas, updates, denial_output=None):
     top = positions["opp_top"][np.arange(len(combined)), hand_id // 12]
     np.testing.assert_array_equal(top, _rank(swaps[1]))
     table = []
-    for key, prob in _policies(root, digest, positions, lambdas, updates):
+    for key, prob in policies(root, digest, positions, lambdas, updates):
         for stats in denial_response(prob, pairs, data["game"]):
             table.append({**key, **stats})
     print(f"Denial: {len(combined)} verified public positions")

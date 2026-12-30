@@ -34,7 +34,7 @@ def _replay(orders, moves):
         return jax.lax.scan(apply, env, jnp.concatenate([jnp.full(88, 6), actions]))
 
     env, valid = jax.vmap(run)(orders, moves)
-    return public_rows(env)[0], valid.all()
+    return public_rows(env, include_obs=True)[0], valid.all()
 
 
 def replay(deck_orders, moves):
