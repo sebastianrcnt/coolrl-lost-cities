@@ -7,7 +7,7 @@ import jax
 import jax.numpy as jnp
 import numpy as np
 
-from lost_cities_jax.deep_sets import SHAPES, logits
+from lost_cities_jax.deep_sets import SHAPES, auxiliary_loss, logits
 from lost_cities_jax.native import load_native
 
 
@@ -61,6 +61,19 @@ def check(path, data, mode="reference"):
         assert not f.read(1)
     expected, vjp = jax.vjp(lambda w: logits(w, jnp.asarray(obs)), actor.weights)
     (g,) = vjp(jnp.asarray(dz))
+    if SHAPES[actor.weights.size].auxiliary:
+        def extra(w):
+            _, pred = logits(w, jnp.asarray(obs), with_aux=True)
+            return auxiliary_loss(pred, jnp.asarray(obs))
+
+        extra_grad = np.asarray(jax.grad(extra)(actor.weights))
+        # The tail is supervised only, so a large policy gradient cannot mask errors.
+        tail = 18 * SHAPES[actor.weights.size].width
+        ref = extra_grad[-tail:]
+        err = np.abs(grad[-tail:] - ref)
+        print(f"aux_max_grad_error={err.max():.8g} aux_norm={np.linalg.norm(ref):.8g}")
+        np.testing.assert_allclose(grad[-tail:], ref, rtol=1e-4, atol=1e-6)
+        g = g + extra_grad
     expected, g = np.asarray(expected), np.asarray(g)
 
     # Measure the legal distribution as well as the unmasked network outputs.

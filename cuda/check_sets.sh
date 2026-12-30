@@ -5,7 +5,7 @@ checkpoint=${1:?Deep Sets checkpoint required}
 test -f "$checkpoint"
 DEEP_SETS=${DEEP_SETS:-1}
 source cuda/sets_flags.sh
-[[ $DEEP_SETS =~ ^[1-7]$ ]] || exit 2
+[[ $DEEP_SETS =~ ^[1-8]$ ]] || exit 2
 d=$(mktemp -d runs/tmp/sets-check-XXXXXX)
 echo "$d"
 case "${TRAIN_GPU:-3090}" in

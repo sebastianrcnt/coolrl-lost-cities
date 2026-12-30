@@ -3,12 +3,13 @@
 // 1=A (original), 2=B (wide/deep), 3=C (interaction), 4=D (both).
 // 5=E and 6=F concatenate the five color vectors in A and C respectively.
 // 7=G pools the remaining colors with mean and max.
-static_assert(PPO_SETS >= 1 && PPO_SETS <= 7);
+static_assert(PPO_SETS >= 1 && PPO_SETS <= 8);
 namespace sets {
 constexpr bool large = PPO_SETS == 2 || PPO_SETS == 4;
 constexpr bool others = PPO_SETS == 7;
 constexpr bool pairs = PPO_SETS == 3 || PPO_SETS == 4 || PPO_SETS >= 6;
-constexpr bool concat = PPO_SETS == 5 || PPO_SETS == 6;
+constexpr bool auxiliary = PPO_SETS == 8;
+constexpr bool concat = auxiliary || PPO_SETS == 5 || PPO_SETS == 6;
 constexpr int colors = 5, tokens = 14, width = large ? 256 : 64, local = 88;
 constexpr int context = (concat ? colors : others ? 2 : 1) * width;
 constexpr int features = width + context + 32, hidden = large ? 512 : 64;
@@ -19,7 +20,8 @@ constexpr int decoder2 = decoder + features * hidden;
 constexpr int readout = decoder2 + (large ? hidden * hidden : 0);
 constexpr int factors = 8, channels = 2 * factors, outputs = pairs ? 3 + 3 * channels : 3;
 } // namespace sets
-constexpr int sets_weights = sets::readout + sets::hidden * sets::outputs;
+constexpr int policy_weights = sets::readout + sets::hidden * sets::outputs;
+constexpr int sets_weights = policy_weights + (sets::auxiliary ? sets::width * 18 : 0);
 
 #ifndef SETS_KERNEL
 #define SETS_KERNEL 0

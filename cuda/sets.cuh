@@ -1,6 +1,7 @@
 #pragma once
 #include "ppo.cuh"
 #include <memory>
+#include "sets_aux.cuh"
 
 namespace sets {
 // Sum embeddings of (rank, visible location) by multiplying their histogram
@@ -41,7 +42,7 @@ __global__ void pack(const BF *obs, Act *x, int *ids) {
 // Each lane owns one hidden coordinate. The 14 candidates are eight hand
 // cards, the stock and five piles. Only concat exposes the color order.
 template<bool backward>
-__global__ void pool(const BF *obs, const int *ids, Act *s, Act *x, Act *global) {
+__global__ void pool(const BF *obs, const int *ids, Act *s, Act *x, Act *global, const Act *aux = nullptr) {
   int b = blockIdx.x, i = threadIdx.x;
   s += b * colors * width + i;
   x += b * tokens * features;
@@ -102,6 +103,9 @@ __global__ void pool(const BF *obs, const int *ids, Act *s, Act *x, Act *global)
     global[b * width + i] = mean;
     mean = 0.f;
   }
+  if constexpr (backward && auxiliary)
+    for (int c = 0; c < colors; ++c)
+      h[c] += float(aux[(b * colors + c) * width + i]);
   if constexpr (backward)
     for (int c = 0; c < colors; ++c)
       s[c * width] = large ? h[c] : (float(s[c * width]) > 0 ? h[c] + mean : 0);
@@ -200,6 +204,8 @@ struct Actor {
   float *output = alloc<float>(M * 96), *output_grad = alloc<float>(M * 96);
   int *ids = alloc<int>(M * tokens);
   Act *hist = alloc<Act>(M * colors * local), *s = alloc<Act>(M * colors * width);
+  Act *aux = auxiliary ? alloc<Act>(M * colors * width) : nullptr;
+  Act *pred = auxiliary ? alloc<Act>(M * colors * 18) : nullptr;
   Act *h = alloc<Act>(M * tokens * hidden), *dh = alloc<Act>(M * tokens * hidden);
   float *scores = alloc<float>(M * tokens * pitch);
   Act *dscores = alloc<Act>(M * tokens * pitch);
@@ -376,7 +382,16 @@ struct Actor {
       rank_reduce<<<10 * hidden / 32, 32>>>(rank_grad, t / tile, opt.g + rank_w);
     } else {
       grad(t, features, hidden, x, decoder, large ? h0 : h, large ? dh0 : dh, dx);
-      pool<true><<<rows, width>>>(input[0], ids, large ? ds : s, dx, dg2);
+      if constexpr (auxiliary) {
+        // s is the pre-activation. ReLU here and apply its derivative once in pool.
+        relu<false><<<blocks(c * width), 256>>>(s);
+        mm(c, 18, width, s, w + policy_weights, pred);
+#if PPO_SETS == 8
+        auxiliary_grad<<<blocks(c * 32), 256>>>(hist, pred, c);
+#endif
+        grad(c, width, 18, s, policy_weights, nullptr, pred, aux);
+      }
+      pool<true><<<rows, width>>>(input[0], ids, large ? ds : s, dx, dg2, aux);
     }
     SETS_MARK(color_grad);
     if constexpr (large) {

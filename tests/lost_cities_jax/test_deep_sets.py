@@ -153,3 +153,20 @@ def test_arena_checks_resumed_update(monkeypatch, tmp_path):
     with pytest.raises(ValueError):
         suit_arena.load(tmp_path, None)
     assert suit_arena.load(tmp_path, None, 3000) is actor
+
+
+def test_auxiliary_targets_and_policy_isolation():
+    from lost_cities_jax.deep_sets import auxiliary_loss, auxiliary_targets
+
+    # One wager and 2..8 earn (35 - 20) * 2 + 20. Two bare wagers cost 60.
+    obs = jnp.zeros((1, 501)).at[0, :56:7].set(1)
+    own = jnp.array([12, *range(15, 22), 24, 25])
+    obs = obs.at[0, 7 * own + 1].set(1)
+    length, bets, score = auxiliary_targets(obs)
+    np.testing.assert_array_equal(length[0], [0, 8, 2, 0, 0])
+    np.testing.assert_array_equal(bets[0], [0, 1, 2, 0, 0])
+    np.testing.assert_array_equal(score[0], [0, 50, -60, 0, 0])
+    weights = jnp.asarray(np.random.default_rng(1).normal(0, 0.1, VARIANTS[7].count), "f")
+    policy, pred = logits(weights, obs, with_aux=True)
+    np.testing.assert_array_equal(policy, logits(weights[: VARIANTS[5].count], obs))
+    assert np.isfinite(auxiliary_loss(pred, obs))

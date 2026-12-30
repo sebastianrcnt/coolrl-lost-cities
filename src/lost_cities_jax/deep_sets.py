@@ -12,6 +12,7 @@ class Shape(NamedTuple):
     paired: bool
     concat: bool = False
     others: bool = False
+    auxiliary: bool = False
 
     @property
     def context(self):
@@ -24,7 +25,7 @@ class Shape(NamedTuple):
     @property
     def count(self):
         w, h = self.width, self.hidden
-        extra = 3 * w * w + h * h if w == 256 else 0
+        extra = 3 * w * w + h * h if w == 256 else 18 * w * self.auxiliary
         return 88 * w + (w + self.context + 32 + self.outputs) * h + extra
 
 
@@ -36,6 +37,7 @@ VARIANTS = (
     Shape(64, 64, False, True),
     Shape(64, 64, True, True),
     Shape(64, 64, True, others=True),
+    Shape(64, 64, True, concat=True, auxiliary=True),
 )
 SHAPES = {s.count: s for s in VARIANTS}
 PARAMETERS = VARIANTS[0].count
@@ -71,7 +73,7 @@ def remaining_context(suits, hand_colors):
     return jnp.concatenate([held, sources], axis=1)
 
 
-def logits(weights, obs, *, activation=jax.nn.relu):
+def logits(weights, obs, *, activation=jax.nn.relu, with_aux=False):
     """Infer the architecture from the static length of the packed checkpoint."""
     shape = SHAPES[weights.size]
     w, h, context = shape.width, shape.hidden, shape.context
@@ -125,5 +127,37 @@ def logits(weights, obs, *, activation=jax.nn.relu):
     if w == 256:
         x = activation(dense(x, h))
     scores = dense(x, shape.outputs)
-    assert offset == weights.size
-    return combine(scores, hand // 12, shape.paired).reshape(*batch, 96)
+    assert offset + 18 * w * shape.auxiliary == weights.size
+    policy = combine(scores, hand // 12, shape.paired).reshape(*batch, 96)
+    if with_aux:
+        if not shape.auxiliary:
+            raise ValueError("This model has no auxiliary heads")
+        return policy, dense(suits, 18).reshape(*batch, 5, 18)
+    return policy
+
+
+def auxiliary_targets(obs):
+    own = obs[..., :420].reshape(*obs.shape[:-1], 5, 12, 7)[..., 1]
+    length = own.sum(-1)
+    bets = own[..., :3].sum(-1)
+    pips = own[..., 3:] @ jnp.arange(2, 11, dtype=own.dtype)
+    score = jnp.where(length > 0, (pips - 20) * (1 + bets) + 20 * (length >= 8), 0)
+    return length, bets, score
+
+
+def auxiliary_loss(pred, obs):
+    length, bets, score = auxiliary_targets(obs)
+
+    def ce(z, target):
+        return -(jax.nn.log_softmax(z) * jax.nn.one_hot(target.astype(jnp.int32), z.shape[-1])).sum(
+            -1
+        )
+
+    return (
+        0.1
+        * (
+            ce(pred[..., :13], length)
+            + ce(pred[..., 13:17], bets)
+            + 0.5 * (pred[..., 17] - score / 40) ** 2
+        ).mean()
+    )
