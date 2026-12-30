@@ -94,6 +94,7 @@ def seed_rows(root, seed):
         if r["model"].startswith("d") and r["template"].endswith("_on"):
             lam, step = r["model"][1:].split("-")
             rows["0." + lam, int(step)][r["template"] + "_both"] = float(r["both_top1_among_ends"])
+            rows["0." + lam, int(step)][r["template"] + "_shift"] = float(r["paired_target_shift"])
     for r in read(pairs / "terminal.csv"):
         if r["policy"] == "D":
             for name in ("open", "suboptimal", "points_lost"):

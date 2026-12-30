@@ -1,5 +1,7 @@
 # Lost Cities 자가대국 연구
 
+[최소 관측 PPO의 5시드 결과](docs/results/scratchpad/2026-12-30-pure-five-seeds/README.md)에서 시드에 따른 변화와 종반 판단을 비교한다.
+
 [최소 관측 MLP와 전략 평가](docs/results/scratchpad/2026-12-30-pure-strategy/README.md)에서 λ별 대전 결과, 종반 점수 계산, 손패와 상대에 대한 반응을 비교한다. [재현 방법](docs/strategy.md)과 [CUDA 성능 측정](docs/results/scratchpad/2026-12-30-pure-cuda.md)을 함께 기록했다.
 
 [실험용 C++/CUDA 백엔드](cuda/README.md)는 RTX 3090에서 게임 시뮬레이션과 PPO 갱신을 실행한다.
