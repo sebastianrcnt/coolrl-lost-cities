@@ -67,7 +67,28 @@ def summarize(mode, data):
     return rows
 
 
-def main(folder):
+def world_count(folder):
+    path = folder / "worlds"
+    # Original 32-world archives predate the sidecar.
+    worlds = int(path.read_text()) if path.exists() else 32
+    if worlds not in (32, 128, 512):
+        raise ValueError(f"Unexpected world count {worlds}")
+    return worlds
+
+
+def diagnostics(data, worlds):
+    turns = int(data["ranks"].sum())
+    return {
+        k: round(
+            int(data["diag"][k].sum()) / turns / (worlds // 2 if k in ("fit", "held") else 1), 5
+        )
+        for k in DIAG
+    }
+
+
+def main(folder, compare=()):
+    worlds = world_count(folder)
+    print("Worlds per action", worlds)
     base = read(folder / "top1.bin")
     search = read(folder / "search.bin")
     for field in ("decks", "coins"):
@@ -101,14 +122,7 @@ def main(folder):
             )
             ranks = data["ranks"].sum(axis=0)
             print("ranks", ranks, "percent", np.round(100 * ranks / ranks.sum(), 2))
-            print(
-                {
-                    k: round(
-                        data["diag"][k].sum() / ranks.sum() / (16 if k in ("fit", "held") else 1), 5
-                    )
-                    for k in DIAG
-                }
-            )
+            print(diagnostics(data, worlds))
             for prefix in ("", "opp_"):
                 print(
                     prefix or "candidate",
@@ -119,9 +133,25 @@ def main(folder):
                 )
     a, b = search["margin"], base["margin"]
     print("delta win pp", interval(100 * (a > 0) - 100 * (b > 0)), "margin", interval(a - b))
+    for other in compare:
+        ref = read(other / "search.bin")
+        for field in ("decks", "coins"):
+            assert np.array_equal(search[field], ref[field])
+        b = ref["margin"]
+        print(
+            worlds,
+            "minus",
+            world_count(other),
+            "win pp",
+            interval(100 * (a > 0) - 100 * (b > 0)),
+            "margin",
+            interval(a - b),
+        )
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("folder", type=Path)
-    main(parser.parse_args().folder)
+    parser.add_argument("--compare", nargs="+", type=Path, default=[])
+    args = parser.parse_args()
+    main(args.folder, args.compare)

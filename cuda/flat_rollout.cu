@@ -7,8 +7,13 @@
 #include <numeric>
 
 namespace flat {
-constexpr int K = 4, W = 32, batch = M / (K * W);
-static_assert(PPO_SETS == 6 && !sets::mixed && batch == 32);
+#ifndef FLAT_WORLDS
+#define FLAT_WORLDS 32
+#endif
+constexpr int K = 4, W = FLAT_WORLDS, batch = 32, capacity = batch * K * W;
+constexpr unsigned key_stride = 1u << 27;  // One range per group of 32 worlds.
+static_assert(PPO_SETS == 6 && !sets::mixed);
+static_assert(W == 32 || W == 128 || W == 512);
 struct Record {
   int decks[3][60], coins[3], moves[1200], total[11], margin, n, ranks[K];
   int agree, fit, held, draws, top_draws, changed_draws;
@@ -137,10 +142,12 @@ __global__ void rank_actions(Root *roots, Sample *data, float *z) {
 }
 
 __global__ void branch(Root *roots, Game *sim, int *ids, int *count, int offset) {
-  int i = blockIdx.x, w = threadIdx.x;
+  int i = blockIdx.x, w = blockIdx.y * 32 + threadIdx.x;
   const Root &r = roots[i];
   if (r.done || r.g.turn != (i & 1)) return;
-  unsigned seed = mix(((offset + i) * 1200u + r.g.round * 400 + r.g.steps) * W + w);
+  // Keep the original 32 keys and add disjoint blocks for larger searches.
+  unsigned key = (offset + i) * 1200u + r.g.round * 400 + r.g.steps;
+  unsigned seed = mix(key * 32 + threadIdx.x + blockIdx.y * key_stride);
   Game g = sample_world(r.g, seed);
   if (!w) {
     // Change hidden hand, stock order and RNG, then resample using the same key.
@@ -174,7 +181,7 @@ __global__ void rollout(Game *games, int *ids, int *next, int *count,
 __global__ void verify_end(Root *roots, Game *sim) {
   int i = blockIdx.x;
   if (roots[i].done || roots[i].g.turn != (i & 1)) return;
-  const Game &g = sim[i * K * W + threadIdx.x];
+  const Game &g = sim[i * K * W + blockIdx.y * 128 + threadIdx.x];
   int delta = 0;
   for (int c = 0; c < 5; c++)
     delta += g.cols[i & 1][c].score() - g.cols[1 - (i & 1)][c].score();
@@ -220,6 +227,10 @@ int main(int argc, char **argv) {
   if (argc != 4) return 2;
   int games = std::stoi(argv[3]);
   if (games <= 0 || games % batch) return 2;
+  if (W > 32 && games > int(key_stride / (1200 * 32))) {
+    fprintf(stderr, "Too many matches for distinct rollout keys\n");
+    return 2;
+  }
   cublasHandle_t handle;
   CHECK(cublasCreate(&handle));
   CHECK(cublasSetStream(handle, cudaStreamPerThread));
@@ -231,9 +242,9 @@ int main(int argc, char **argv) {
   assert(opt.step == 3000 * checkpoint::steps_per_update);
   auto roots = alloc<Root>(batch);
   auto logs = alloc<Record>(batch);
-  auto sim = alloc<Game>(M);
+  auto sim = alloc<Game>(capacity);
   auto data = alloc<Sample>(M);
-  auto ids = alloc<int>(M), next = alloc<int>(M), count = alloc<int>(1);
+  auto ids = alloc<int>(capacity), next = alloc<int>(capacity), count = alloc<int>(1);
   auto read_count = [&]() {
     int n;
     CHECK(cudaMemcpy(&n, count, sizeof(int), cudaMemcpyDeviceToHost));
@@ -268,15 +279,18 @@ int main(int argc, char **argv) {
         actor.forward(batch);
         rank_actions<<<1, batch>>>(roots, data, actor.output);
         if (search) {
-          branch<<<batch, W>>>(roots, sim, ids, count, off);
+          branch<<<dim3(batch, W / 32), 32>>>(roots, sim, ids, count, off);
           while (int n = read_count()) {
             plies += n;
-            encode<<<n, 128>>>(nullptr, sim, ids, data, actor.input[0]);
-            actor.forward(n);
-            rollout<<<n, 32>>>(sim, ids, next, count, data, actor.output);
+            for (int j = 0; j < n; j += M) {
+              int rows = std::min(M, n - j);
+              encode<<<rows, 128>>>(nullptr, sim, ids + j, data, actor.input[0]);
+              actor.forward(rows);
+              rollout<<<rows, 32>>>(sim, ids + j, next, count, data, actor.output);
+            }
             std::swap(ids, next);
           }
-          verify_end<<<batch, K * W>>>(roots, sim);
+          verify_end<<<dim3(batch, K * W / 128), 128>>>(roots, sim);
         }
         choose<<<1, batch>>>(roots, logs, search ? sim : nullptr, count);
       } while (read_count());

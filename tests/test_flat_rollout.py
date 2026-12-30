@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-from scripts.flat_rollout import RECORD, read, summarize
+from scripts.flat_rollout import RECORD, diagnostics, read, summarize, world_count
 
 
 def test_discard_only_trace(tmp_path):
@@ -26,3 +26,17 @@ def test_discard_only_trace(tmp_path):
     records.tofile(path)
     with pytest.raises(AssertionError):
         read(path)
+
+
+@pytest.mark.parametrize("worlds", [32, 128, 512])
+def test_split_diagnostic_per_world(tmp_path, worlds):
+    if worlds != 32:
+        (tmp_path / "worlds").write_text(str(worlds))
+    assert world_count(tmp_path) == worlds
+    records = np.zeros(1, dtype=RECORD)
+    records["ranks"][0, 0] = 4
+    records["agree"] = 2
+    records["fit"] = 4 * (worlds // 2) * 3
+    records["held"] = -4 * (worlds // 2)
+    d = diagnostics(dict(ranks=records["ranks"], diag=records), worlds)
+    assert (d["fit"], d["held"], d["agree"]) == (3, -1, 0.5)
