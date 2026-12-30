@@ -75,9 +75,21 @@ def test_training_seed_after_architecture_header(tmp_path):
 
     path = tmp_path / "config.log"
     path.write_text(
-        "deep_sets=8 actor_parameters=36672 sets_kernel=0\nsets_bonus_weight=1\nmodel=0 seed=2 learning_rate=0.0003\n"
+        "model=0 opening_limit=1\ndeep_sets=8 actor_parameters=36672 sets_kernel=0\nsets_bonus_weight=1\nmodel=0 seed=2 learning_rate=0.0003\n"
     )
     assert training_seed(path) == 2
     path.write_text("model=0 seed=1\nmodel=1 seed=2\n")
     with pytest.raises(ValueError):
         training_seed(path)
+
+
+def test_partial_training_does_not_mark_group_done(tmp_path, monkeypatch):
+    import pytest
+
+    from scripts import seed_night
+
+    (tmp_path / "trained.jsonl").write_text("{}\n")
+    monkeypatch.setattr(seed_night, "launch", lambda *args: 0)
+    with pytest.raises(RuntimeError, match="partial training"):
+        seed_night.training(tmp_path, dict(trials=[{}, {}], gpu="3090"), 0)
+    assert not (tmp_path / "done").exists()

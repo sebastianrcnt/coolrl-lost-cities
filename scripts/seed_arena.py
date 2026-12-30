@@ -14,7 +14,11 @@ from scripts.pure_arena import DEALS, load_native, op, play, summarize
 
 
 def training_seed(path):
-    lines = [line for line in path.read_text().splitlines() if line.startswith("model=")]
+    lines = [
+        line
+        for line in path.read_text().splitlines()
+        if line.startswith("model=") and " seed=" in line
+    ]
     if len(lines) != 1 or not lines[0].startswith("model=0 "):
         raise ValueError(f"Expected one model in {path}")
     return int(dict(pair.split("=", 1) for pair in lines[0].split())["seed"])

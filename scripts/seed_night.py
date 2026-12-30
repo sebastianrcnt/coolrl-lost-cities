@@ -41,7 +41,7 @@ def sets(name, kind=6, lam=0.6, weight=1):
         name,
         dict(DEEP_SETS=kind, SETS_KERNEL="reference", GAE_LAMBDAS=lam, SETS_BONUS_WEIGHT=weight),
         500,
-        310,
+        {1: 210, 2: 1950, 3: 230, 4: 1950, 5: 280}.get(kind, 420),
     )
 
 
@@ -229,7 +229,8 @@ def training(group, spec, end):
     )
     if rc:
         raise RuntimeError(f"arena exit {rc}")
-    if (group / "errors.log").exists():
+    completed = len((group / "trained.jsonl").read_text().splitlines())
+    if completed != len(spec["trials"]) or (group / "errors.log").exists():
         raise RuntimeError(f"partial training in {group}")
     (group / "done").touch()
 
