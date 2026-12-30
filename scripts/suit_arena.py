@@ -1,4 +1,4 @@
-"""Compare CUDA Card, Card + Expedition, and Card + Expedition + Draw at PPO500."""
+"""Evaluate native Card Head variants or the Deep Sets actor on paired deals."""
 
 import csv
 import hashlib
@@ -11,6 +11,7 @@ import jax.numpy as jnp
 import numpy as np
 
 from lost_cities_jax.card_head import CardActor
+from lost_cities_jax.deep_sets import SetsActor
 from lost_cities_jax.native import load_native
 from scripts.pure_arena import op, play, summarize
 from scripts.pure_review import replay
@@ -18,6 +19,10 @@ from scripts.pure_review import replay
 
 def load(path, extras):
     net, step = load_native(path)
+    if extras is None:
+        if step != 500 * 128 or not isinstance(net, SetsActor):
+            raise ValueError(path)
+        return net
     if (
         step != 500 * 128
         or not isinstance(net, CardActor)
@@ -31,7 +36,28 @@ def load(path, extras):
     return net
 
 
-def main(root, opponent):
+def selfplay(root):
+    """Count timeouts before and after the slowdown in completed training matches."""
+    from scripts.opening_arena import record
+
+    jax.config.update("jax_default_matmul_precision", "highest")
+    bank = op.paired_bank(2026122701, 512)
+    with (root / "arena" / "self.csv").open("w") as stream:
+        writer = csv.writer(stream, lineterminator="\n")
+        writer.writerow(["update", "matches", "rounds", "length", "forced_fraction", "opened"])
+        for update, filename in [(250, "sets250.bin"), (500, "sets.bin")]:
+            net, step = load_native(root / filename)
+            if step != update * 128 or not isinstance(net, SetsActor):
+                raise ValueError(filename)
+            stats, _ = record(net, net, bank, jax.random.PRNGKey(2026122702))
+            n = stats["matches"]
+            writer.writerow([update, n, n * 3, stats["length"], stats["forced"], stats["opened"]])
+            stream.flush()
+
+
+def main(root, opponent, sets_only=False):
+    if sets_only and opponent == "self":
+        return selfplay(root)
     jax.config.update("jax_default_matmul_precision", "highest")
     initial, seats = op.paired_bank(2026122701, {"v4": 4096, "v5": 512}[opponent])
     key = jax.random.PRNGKey(2026122702)
@@ -39,11 +65,16 @@ def main(root, opponent):
     previous = None
     out = root / "arena"
     with (out / f"{opponent}.csv").open("w") as stream:
-        for name, extras in [
-            ("card", ()),
-            ("expedition", ("expedition",)),
-            ("both", ("expedition", "draw")),
-        ]:
+        models = (
+            [("sets", None)]
+            if sets_only
+            else [
+                ("card", ()),
+                ("expedition", ("expedition",)),
+                ("both", ("expedition", "draw")),
+            ]
+        )
+        for name, extras in models:
             path = root / f"{name}.bin"
             net = load(path, extras)
             valid, total, margin, *trace = jax.device_get(
@@ -84,4 +115,4 @@ def main(root, opponent):
 
 
 if __name__ == "__main__":
-    main(Path(sys.argv[1]), sys.argv[2])
+    main(Path(sys.argv[1]), sys.argv[2], sys.argv[3:] == ["--sets"])

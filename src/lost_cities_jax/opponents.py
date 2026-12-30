@@ -4,7 +4,7 @@ import jax
 import jax.numpy as jnp
 import numpy as np
 
-from lost_cities_jax import bidi
+from lost_cities_jax import bidi, deep_sets
 from lost_cities_jax.card_head import (
     CardActor,
     CardIdActor,
@@ -122,6 +122,8 @@ def actor_weights(params):
 
 
 def policy_logits(net, x, mask, *, state=None, who=None):
+    if isinstance(net, deep_sets.SetsActor):
+        return mask_logits(deep_sets.logits(net.weights, x), mask)
     if isinstance(net, (bidi.BidiActor, bidi.MinimalActor)):
         if state is None or who is None:
             raise ValueError("Minimal actors need match state and viewer for prior-round scores")

@@ -1,4 +1,7 @@
 #include "checkpoint.cuh"
+#ifdef PPO_SETS
+#include "sets.cuh"
+#endif
 #ifdef PPO_CUPTI
 extern "C" void begin_trace();
 extern "C" void end_trace();
@@ -254,7 +257,13 @@ int main(int argc, char **argv) try {
 #endif
   for (int i = 0; i < Models; i++)
     rng[i].seed(model_seed(i));
-#ifdef PPO_BIDI
+#ifdef PPO_SETS
+  constexpr int nw = model_weights;
+  Optimizer opt(nw);
+  sets::Actor actor(handle, opt, rng[0]);
+  Network critic(handle, opt, sets_weights, 681, 1, 2 * M, rng, 2 * N * CStride);
+  fprintf(stderr, "deep_sets=1 actor_parameters=%d\n", sets_weights);
+#elif defined(PPO_BIDI)
   checkpoint::check(!legacy, "bidi requires a full transformer checkpoint");
   constexpr int nw = model_weights;
   Optimizer opt(nw);
@@ -411,7 +420,7 @@ int main(int argc, char **argv) try {
 #if PPO_CARD_HEAD == 5
         cards::conditional_draw<B><<<grid_for(B * 16 / 128), 128>>>(policy, s, nullptr, nullptr);
 #endif
-#ifndef PPO_BIDI
+#if !defined(PPO_BIDI) && !defined(PPO_SETS)
         if constexpr (use_cards)
           head.apply(actor, t);
 #endif
@@ -468,7 +477,7 @@ int main(int argc, char **argv) try {
             cards::conditional_draw<M><<<grid_for(M * 16 / 128), 128>>>(
                 policy, data, order + k, draw_prob);
 #endif
-#ifndef PPO_BIDI
+#if !defined(PPO_BIDI) && !defined(PPO_SETS)
             if constexpr (use_cards)
               head.train(actor, order + k);
 #endif
@@ -492,7 +501,7 @@ int main(int argc, char **argv) try {
 #endif
           streams.run(critic, [&] {
             actor.backward(M);
-#ifndef PPO_BIDI
+#if !defined(PPO_BIDI) && !defined(PPO_SETS)
             if constexpr (use_cards && PPO_CARD_HEAD != 5)
               head.gradient(actor);
 #endif

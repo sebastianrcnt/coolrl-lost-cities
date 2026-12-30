@@ -108,11 +108,19 @@ __host__ __device__ constexpr int shadow(int i) {
 }
 #endif
 #else
+#ifdef PPO_SETS
+constexpr int sets_weights = (88 + 160 + 3) * 64;
+constexpr int critic_end = sets_weights + 681 * H;
+__host__ __device__ constexpr int shadow(int i) {
+  return i + (i >= critic_end ? 7 * H : 0);
+}
+#else
 constexpr int actor_end = actor_features * H;
 constexpr int critic_end = weights(actor_features, actor_outputs) + 681 * H;
 __host__ __device__ constexpr int shadow(int i) {
   return i + (i >= actor_end ? 11 * H : 0) + (i >= critic_end ? 7 * H : 0);
 }
+#endif
 #endif
 // Align each packed parameter slab. Checkpoints omit the inter-model padding.
 #include "card_dims.cuh"
@@ -138,7 +146,12 @@ constexpr int base_weights = bidi_weights + value_weights;
 constexpr int base_weights = bidi_weights + weights(681, 1);
 #endif
 #else
+#ifdef PPO_SETS
+static_assert(Models == 1 && !use_cards);
+constexpr int base_weights = sets_weights + weights(681, 1);
+#else
 constexpr int base_weights = weights(actor_features, actor_outputs) + weights(681, 1);
+#endif
 #endif
 constexpr int card_weights = (card_dim + 1) * 32 + 33 * 2;
 constexpr int head_weights = (use_cards ? card_weights * (card_copies + suit_heads) : 0) +

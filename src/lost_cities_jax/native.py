@@ -15,6 +15,7 @@ from lost_cities_jax.card_head import (
     CardInputActor,
     SplitCardActor,
 )
+from lost_cities_jax.deep_sets import PARAMETERS, SetsActor
 from lost_cities_jax.match_obs import MATCH_CRITIC_OBS_DIM, MATCH_OBS_DIM
 from lost_cities_jax.types import N_ACTIONS, N_CARDS, N_DRAW_SOURCES, N_PLACE_TYPES
 
@@ -29,6 +30,9 @@ def load_native(path: Path):
     actor = (MATCH_OBS_DIM + (128 if card_input else 0), 512, 512, 512, outputs)
     critic = (MATCH_CRITIC_OBS_DIM, 512, 512, 512, 1)
     count = sum((a + 1) * b for dims in (actor, critic) for a, b in zip(dims, dims[1:]))
+    sets = raw.startswith(b"LCPPO00E")
+    if sets:
+        count = PARAMETERS + sum((a + 1) * b for a, b in zip(critic, critic[1:]))
     base_count = count
     if raw.startswith(b"LCPPO00D") or raw[:4] in SHAPE_HEADERS:
         return read_bidi(raw, path)
@@ -36,7 +40,7 @@ def load_native(path: Path):
     payload = 4 + 3 * count * 4
     header = struct.Struct("<8s8I")
     standard = raw.startswith(b"LCPPO002")
-    if (standard or minimal or card_input or card_id or split) and len(raw) >= header.size:
+    if (standard or minimal or card_input or card_id or split or sets) and len(raw) >= header.size:
         _, params, games, turns, minibatch, epochs, game_bytes, _, rng_bytes = header.unpack_from(
             raw
         )
@@ -60,6 +64,9 @@ def load_native(path: Path):
     state = np.frombuffer(raw, dtype="<f4", offset=4)
     if step < 0 or not np.isfinite(state).all():
         raise ValueError(f"Invalid step, parameters or Adam state in {path}")
+
+    if sets:
+        return SetsActor(jax.device_put(state[:PARAMETERS])), step
 
     # cuBLAS reads [out, in] column-major, equivalent to [in, out] row-major.
     offset = 0

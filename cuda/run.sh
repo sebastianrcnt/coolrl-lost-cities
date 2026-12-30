@@ -15,6 +15,7 @@ card_input=${CARD_INPUT:-0}
 bidi=${BIDI:-off}
 card_id=${CARD_ID:-0}
 pure=${PURE_MLP:-0}
+sets=${DEEP_SETS:-0}
 if [[ ! "$pure" =~ ^[01]$ || ( $pure == 1 && ( $card != 0 || $card_input != 0 || $card_id != 0 || $bidi != off || $mode == --warm-start ) ) ]]; then
   echo "PURE_MLP=1 requires plain MLP and a fresh run or --resume." >&2
   exit 2
@@ -76,6 +77,10 @@ if [[ -n "$penalties" && ( -n "$limits" || $bidi != off || $card != 0 || $card_i
   echo "OPENING_PENALTIES requires unrestricted standard MLP training" >&2
   exit 2
 fi
+if [[ ! "$sets" =~ ^[01]$ || ( $sets == 1 && ( $models != 1 || $card != 0 || $card_input != 0 || $card_id != 0 || $pure != 0 || $bidi != off || $restarts != 0 || $finish != 0 || -n "$limits" || -n "$penalties" || $mode == --warm-start ) ) ]]; then
+  echo "DEEP_SETS=1 requires a single unmodified game with a fresh run or --resume." >&2
+  exit 2
+fi
 case "${TRAIN_GPU:-3090}" in
   3090) gpu=GPU-92807059-a94b-5ed5-ad34-ad2eed0b9b46; exec 9>.compute.lock ;;
   3060) gpu=GPU-6f065d8a-f148-1c17-de7b-6810d4a7277e; exec 9>.compute.gpu0.lock ;;
@@ -86,7 +91,7 @@ mkdir -p runs/tmp
 out=$(mktemp -d runs/tmp/cuda-XXXXXX)
 echo "$out"
 image=nvidia/cuda:13.0.1-devel-ubuntu24.04
-key=$({ echo "$finish ${penalties:+penalized} ${limits:+capped} $restarts $models $card $card_input $card_id $bidi $shape_flags ${TRACE:-0}"; docker image inspect --format '{{.Id}}' "$image"; sha256sum cuda/{run.sh,bidi_flags.sh,*.cu,*.cuh}; } | sha256sum | cut -d' ' -f1)
+key=$({ echo "$sets $finish ${penalties:+penalized} ${limits:+capped} $restarts $models $card $card_input $card_id $bidi $shape_flags ${TRACE:-0}"; docker image inspect --format '{{.Id}}' "$image"; sha256sum cuda/{run.sh,bidi_flags.sh,*.cu,*.cuh}; } | sha256sum | cut -d' ' -f1)
 if [[ ${PROFILE_PPO:-0} == 1 ]]; then
   [[ ${1:-1} -ge 3 ]] || { echo "Profiling requires at least 3 updates"; exit 2; }
   key="$key-cupti-$(sha256sum cuda/tiny/activity.cpp | cut -d' ' -f1)"
@@ -104,7 +109,7 @@ fi
 date +%s.%N > "$out/start"
 docker run --rm --network none --user "$(id -u):$(id -g)" \
   "${mount[@]}" -e PPO_MODELS="$models" -e PPO_TRACE="${TRACE:-0}" -e SAVE_EVERY="${SAVE_EVERY:-0}" \
-  -e PURE_MLP="$pure" -e PPO_CARD_HEAD="$card" -e BIDI="$bidi" -e SAME_SEED="${SAME_SEED:-0}" -e LEARNING_RATES="${LEARNING_RATES:-}" \
+  -e DEEP_SETS="$sets" -e PURE_MLP="$pure" -e PPO_CARD_HEAD="$card" -e BIDI="$bidi" -e SAME_SEED="${SAME_SEED:-0}" -e LEARNING_RATES="${LEARNING_RATES:-}" \
   -e OPENING_PENALTIES="$penalties" -e PENALTY_FADE="$fade" -e BEST_FINISH="$finish" \
   -e OPENING_LIMITS="$limits" -e RESTARTS="$restarts" -e CARD_ID="$card_id" \
   -e ENTROPY_COEFS="${ENTROPY_COEFS:-}" -e GAE_LAMBDAS="${GAE_LAMBDAS:-}" \
@@ -114,6 +119,7 @@ docker run --rm --network none --user "$(id -u):$(id -g)" \
   -v "$PWD/$cache:/build" --entrypoint bash "$image" -ec '
   if [[ ! -x /build/train ]]; then
     flags=()
+    if [[ "$DEEP_SETS" == 1 ]]; then flags+=(-DPPO_SETS); fi
     if [[ "$PURE_MLP" == 1 ]]; then flags+=(-DPPO_PURE); fi
     if [[ "$PROFILE_PPO" == 1 ]]; then
       flags+=(-DPPO_CUPTI cuda/tiny/activity.cpp -lcupti)

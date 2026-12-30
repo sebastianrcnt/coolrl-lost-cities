@@ -6,6 +6,8 @@ root=${1:?runs/tmp directory with d50 through d97}
 [[ $root == runs/tmp/* && -d $root ]]
 envdir=${JAX_ENV_DIR:-runs/tmp/scratch-ppo1000-HFdJMP}
 script=pure_arena
+extra=()
+if [[ ${RECORD_MOVES:-0} == sets ]]; then script=suit_arena; extra=(--sets); fi
 if [[ ${RECORD_MOVES:-0} == suits ]]; then script=suit_arena; fi
 if [[ ${RECORD_MOVES:-0} == 1 ]]; then script=pure_replay; fi
 if [[ ${RECORD_MOVES:-0} == gae ]]; then script=gae_replay; fi
@@ -24,4 +26,4 @@ docker run --rm --network none --user "$(id -u):$(id -g)" \
   -w /work -e HOME=/tmp -e PYTHONPATH=/work/src:/work -e TZ=Asia/Seoul \
   -e JAX_PLATFORMS=cuda -e XLA_PYTHON_CLIENT_PREALLOCATE=false \
   "$(cat "$envdir/image")" uv run --offline --no-project --python /out/venv/bin/python \
-  python -u "scripts/$script.py" "$root" "${2:-0}"
+  python -u "scripts/$script.py" "$root" "${2:-0}" "${extra[@]}"

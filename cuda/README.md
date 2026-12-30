@@ -323,3 +323,25 @@ uv run python cuda/compare_trace.py "$out/state.bin.trace.tsv" "$out/repeat.bin.
 - 초기화 분포, 난수 생성기, 중간 반올림이 JAX와 다르다. 두 구현의 학습 궤적이 같다고 가정하지 않는다. 게임과 정책 샘플링은 게임별 xorshift32 상태를 공유한다.
 
 `checkpoint.cuh`의 v2 파일은 40바이트 헤더(`LCPPO002`, 학습 구조와 시드 등), 모델 데이터, 게임별 난수 상태가 포함된 `Game` 512개, 셔플용 MT19937 상태 순서다. 모델 데이터는 int32 Adam 스텝과 FP32 파라미터, 1차 모멘트, 2차 모멘트 각 1,706,593개다. 각 배열은 Actor, Critic, 선택적 Card Head 순서이며 카드형은 610개, 어텐션 카드형은 4,706개, 슬롯 독립형은 4,880개, 위치 입력 공유형은 1,666개가 추가된다. 층마다 [입력, 출력] 행 우선 가중치와 편향을 저장한다. `scripts/eval_cuda.py`는 이 모델을 모두 읽는다. Orbax 형식과는 호환되지 않는다.
+
+### 계층적 Deep Sets 액터
+
+`DEEP_SETS=1`은 501차원 공개 관측을 받는 액터를 [색상 공유 모델](sets.cuh)로 교체한다. 독립 681차원 MLP 크리틱과 기존 PPO를 사용한다. 체크포인트 태그는 `LCPPO00E`이고 재개할 때도 `DEEP_SETS=1`을 지정한다.
+
+- 같은 색 12장의 (숫자 또는 투자, 관측 위치) 임베딩을 합한다. CUDA에서는 조합별 개수에 가중치 행렬을 곱해 같은 합을 구한다. 투자 카드 세 장은 같은 등급이다.
+- 색별 기존 관측 12개와 편향을 더한 뒤 ReLU를 적용해 64차원 표현을 얻는다. 다섯 색의 평균이 전역 표현이다.
+- 손패 8장과 덱 및 버림 더미 5개에 동일한 디코더를 적용한다. 입력은 해당 색 표현과 전역 표현, 카드 등급 원핫, 색과 무관한 경기 정보 21개, 편향이다. 덱은 해당 색과 카드 등급을 0으로 둔다.
+- 손패의 등록·버리기 점수와 출처별 인출 점수를 더한 뒤 기존 합법수 마스크를 쓴다. 같은 두 인출처가 합법이면 둘의 상대 점수는 배치에 따라 바뀌지 않는다. 색상 번호와 정렬 순번은 점수 계산에 넣지 않는다.
+
+```bash
+tmux new-session -d -s sets 'TRAIN_GPU=3090 DEEP_SETS=1 GAE_LAMBDAS=0.60 SAVE_EVERY=250 REPEAT=1 bash cuda/run.sh 500 0'
+# 학습이 끝난 후 실행 폴더를 root에 지정한다.
+TRAIN_GPU=3060 bash cuda/check_sets.sh "$root/state.bin"
+ln -s state.bin "$root/sets.bin"
+ln -s state.bin.update250 "$root/sets250.bin"
+TRAIN_GPU=3060 RECORD_MOVES=sets bash scripts/pure_arena.sh "$root" v4
+TRAIN_GPU=3090 RECORD_MOVES=sets bash scripts/pure_arena.sh "$root" v5
+TRAIN_GPU=3060 RECORD_MOVES=sets bash scripts/pure_arena.sh "$root" self
+```
+
+검증은 체크포인트에 저장된 512개 게임에서 CUDA 로짓과 임의의 상류 기울기에 대한 전체 액터 미분을 [JAX 참조 구현](../src/lost_cities_jax/deep_sets.py)과 비교한다. 평가에는 기존 JAX Docker 환경을 사용하며 `root`는 저장소 기준 `runs/tmp/` 하위 상대 경로다.
