@@ -1,8 +1,8 @@
 """Evaluate native Card Head variants or the Deep Sets actor on paired deals."""
 
+import argparse
 import csv
 import hashlib
-import sys
 from collections import Counter
 from pathlib import Path
 
@@ -17,10 +17,10 @@ from scripts.pure_arena import op, play, summarize
 from scripts.pure_review import replay
 
 
-def load(path, extras):
+def load(path, extras, update=500):
     net, step = load_native(path)
     if extras is None:
-        if step != 500 * 128 or not isinstance(net, SetsActor):
+        if step != update * 128 or not isinstance(net, SetsActor):
             raise ValueError(path)
         return net
     if (
@@ -36,7 +36,7 @@ def load(path, extras):
     return net
 
 
-def selfplay(root):
+def selfplay(root, update=500):
     """Count timeouts before and after the slowdown in completed training matches."""
     from scripts.opening_arena import record
 
@@ -45,19 +45,18 @@ def selfplay(root):
     with (root / "arena" / "self.csv").open("w") as stream:
         writer = csv.writer(stream, lineterminator="\n")
         writer.writerow(["update", "matches", "rounds", "length", "forced_fraction", "opened"])
-        for update, filename in [(250, "sets250.bin"), (500, "sets.bin")]:
-            net, step = load_native(root / filename)
-            if step != update * 128 or not isinstance(net, SetsActor):
-                raise ValueError(filename)
+        files = [(250, "sets250.bin")] if update == 500 else []
+        for step, filename in [*files, (update, "sets.bin")]:
+            net = load(root / filename, None, step)
             stats, _ = record(net, net, bank, jax.random.PRNGKey(2026122702))
             n = stats["matches"]
-            writer.writerow([update, n, n * 3, stats["length"], stats["forced"], stats["opened"]])
+            writer.writerow([step, n, n * 3, stats["length"], stats["forced"], stats["opened"]])
             stream.flush()
 
 
-def main(root, opponent, sets_only=False):
+def main(root, opponent, sets_only=False, update=500):
     if sets_only and opponent == "self":
-        return selfplay(root)
+        return selfplay(root, update)
     jax.config.update("jax_default_matmul_precision", "highest")
     initial, seats = op.paired_bank(2026122701, {"v4": 4096, "v5": 512}[opponent])
     key = jax.random.PRNGKey(2026122702)
@@ -76,7 +75,7 @@ def main(root, opponent, sets_only=False):
         )
         for name, extras in models:
             path = root / f"{name}.bin"
-            net = load(path, extras)
+            net = load(path, extras, update)
             valid, total, margin, *trace = jax.device_get(
                 play(net, initial, seats, key, opponent, record=record)
             )
@@ -115,4 +114,12 @@ def main(root, opponent, sets_only=False):
 
 
 if __name__ == "__main__":
-    main(Path(sys.argv[1]), sys.argv[2], sys.argv[3:] == ["--sets"])
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("root", type=Path)
+    parser.add_argument("opponent", choices=("self", "v4", "v5"))
+    parser.add_argument("--sets", action="store_true")
+    parser.add_argument("--update", type=int, default=500)
+    args = parser.parse_args()
+    if args.update <= 0 or (not args.sets and (args.update != 500 or args.opponent == "self")):
+        parser.error("Use a positive update. Custom updates and self-play require --sets.")
+    main(args.root, args.opponent, args.sets, args.update)

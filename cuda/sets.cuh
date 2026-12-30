@@ -47,26 +47,49 @@ __global__ void pool(const BF *obs, const int *ids, Act *s, Act *x, Act *global)
   x += b * tokens * features;
   ids += b * tokens;
   obs += b * AStride;
-  float h[colors], mean = 0;
+  float h[colors], values[colors], mean = 0;
 #pragma unroll
   for (int c = 0; c < colors; ++c) {
-    h[c] = backward ? 0 : fmaxf(0, float(s[c * width]));
-    mean += h[c] * .2f;
+    values[c] = backward && !others ? 0 : fmaxf(0, float(s[c * width]));
+    h[c] = backward ? 0 : values[c];
+    if constexpr (!others) mean += h[c] * .2f;
   }
   if constexpr (large) mean = backward ? 0.f : float(global[b * width + i]);
   for (int j = 0; j < tokens; ++j, x += features) {
     int id = ids[j], color = j < 8 ? id / 12 : j - 9;
+    if constexpr (others) {
+      // The stock (color = -1) includes all five. A pile retains its
+      // color even when empty. Share max gradients equally across ties.
+      float sum = 0, peak = 0;
+      int ties = 0;
+      for (int c = 0; c < colors; ++c) {
+        if (c == color) continue;
+        sum += values[c];
+        ties = values[c] > peak ? 1 : ties + (values[c] == peak);
+        peak = fmaxf(peak, values[c]);
+      }
+      float scale = color < 0 ? .2f : .25f;
+      if constexpr (backward) {
+        float avg_grad = float(x[width + i]) * scale;
+        float max_grad = float(x[2 * width + i]) / ties;
+        for (int c = 0; c < colors; ++c)
+          if (c != color) h[c] += avg_grad + (values[c] == peak ? max_grad : 0.f);
+      } else {
+        x[width + i] = sum * scale;
+        x[2 * width + i] = peak;
+      }
+    }
     if constexpr (backward) {
       if constexpr (concat) {
         for (int c = 0; c < colors; ++c) h[c] += float(x[(1 + c) * width + i]);
-      } else mean += (large ? 1.f : .2f) * float(x[width + i]);
+      } else if constexpr (!others) mean += (large ? 1.f : .2f) * float(x[width + i]);
       for (int c = 0; c < colors; ++c)
         if (color == c) h[c] += float(x[i]);
     } else {
       x[i] = color < 0 ? 0.f : fmaxf(0, float(s[color * width]));
       if constexpr (concat) {
         for (int c = 0; c < colors; ++c) x[(1 + c) * width + i] = h[c];
-      } else x[width + i] = mean;
+      } else if constexpr (!others) x[width + i] = mean;
       if (i < 32) {
         float v = i < 10 ? float(id >= 0 && rank(id) == i) :
                   i < 13 ? float(obs[420 + i - 10]) :
@@ -225,6 +248,11 @@ struct Actor {
     std::vector<float> w(sets_weights);
     std::normal_distribution<float> normal;
     for (int i = 0; i < readout; ++i) {
+      // Keep C's initialization for shared rows. Max starts at zero.
+      if constexpr (others) {
+        constexpr int start = decoder + 2 * width * hidden;
+        if (i >= start && i < start + width * hidden) continue;
+      }
       // Start with the same function and RNG stream as mean pooling.
       // The five slices are separate parameters after initialization.
       if constexpr (concat) {

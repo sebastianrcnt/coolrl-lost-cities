@@ -1,4 +1,4 @@
-"""Shared color encoders with mean pooling or ordered concatenation."""
+"""Shared color encoders with invariant pooling or ordered concatenation."""
 
 from typing import NamedTuple
 
@@ -11,10 +11,11 @@ class Shape(NamedTuple):
     hidden: int
     paired: bool
     concat: bool = False
+    others: bool = False
 
     @property
     def context(self):
-        return self.width * (5 if self.concat else 1)
+        return self.width * (5 if self.concat else 2 if self.others else 1)
 
     @property
     def outputs(self):
@@ -34,6 +35,7 @@ VARIANTS = (
     Shape(256, 512, True),
     Shape(64, 64, False, True),
     Shape(64, 64, True, True),
+    Shape(64, 64, True, others=True),
 )
 SHAPES = {s.count: s for s in VARIANTS}
 PARAMETERS = VARIANTS[0].count
@@ -54,6 +56,19 @@ def combine(scores, colors, paired):
         same = colors[:, :, None, None] == (jnp.arange(6) - 1)
         joint += (terms[..., 0] + same * terms[..., 1]) * (8**-0.5)
     return joint
+
+
+def remaining_context(suits, hand_colors):
+    """Mean and coordinatewise max excluding the target, including all for stock."""
+    # Six contexts suffice for all fourteen candidates. Index 0 is stock.
+    include = jnp.arange(5)[None, :] != (jnp.arange(6)[:, None] - 1)
+    keep = include[None, :, :, None]
+    x = suits[:, None]
+    avg = jnp.where(keep, x, 0).sum(2) / include.sum(1)[None, :, None]
+    peak = jnp.where(keep, x, -jnp.inf).max(2)
+    sources = jnp.concatenate([avg, peak], axis=-1)
+    held = jnp.take_along_axis(sources, hand_colors[..., None] + 1, axis=1)
+    return jnp.concatenate([held, sources], axis=1)
 
 
 def logits(weights, obs, *, activation=jax.nn.relu):
@@ -99,13 +114,13 @@ def logits(weights, obs, *, activation=jax.nn.relu):
     rank = jnp.concatenate([ranks[hand % 12], -jnp.ones((n, 1), jnp.int32), pile_rank], 1)
     own = jnp.take_along_axis(suits, hand[..., None] // 12, axis=1)
     candidate = jnp.concatenate([own, jnp.zeros((n, 1, w)), suits], axis=1)
-    global_info = jnp.concatenate(
-        [pooled, obs[:, 420:423], obs[:, 453:471], jnp.ones((n, 1))], axis=1
-    )
-    shared = jnp.broadcast_to(global_info[:, None], (n, 14, context + 22))
-    x = jnp.concatenate(
-        [candidate, shared[..., :context], jax.nn.one_hot(rank, 10), shared[..., context:]], axis=-1
-    )
+    if shape.others:
+        shared = remaining_context(suits, hand // 12)
+    else:
+        shared = jnp.broadcast_to(pooled[:, None], (n, 14, context))
+    info = jnp.concatenate([obs[:, 420:423], obs[:, 453:471], jnp.ones((n, 1))], axis=1)
+    extra = jnp.broadcast_to(info[:, None], (n, 14, 22))
+    x = jnp.concatenate([candidate, shared, jax.nn.one_hot(rank, 10), extra], axis=-1)
     x = activation(dense(x, h))
     if w == 256:
         x = activation(dense(x, h))

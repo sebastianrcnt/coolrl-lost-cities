@@ -358,8 +358,9 @@ TRAIN_GPU=3060 RECORD_MOVES=sets bash scripts/pure_arena.sh "$root" self
 | D | 4 | 256 × 2 | 256 × 2 | 512 × 2 | 있음 | 785,920 |
 | E | 5 | 64 | 연결 320 | 64 | 없음 | 32,448 |
 | F | 6 | 64 | 연결 320 | 64 | 있음 | 35,520 |
+| G | 7 | 64 | 나머지 평균·최댓값 128 | 64 | 있음 | 23,232 |
 
-C, D, F는 등록·버리기·인출마다 8차원 벡터 두 개를 추가로 출력한다. 배치와 인출의 첫 벡터 내적은 항상, 두 번째 내적은 두 카드가 같은 색일 때만 더한다. 두 항 모두 √8로 나눈다. 덱에는 색이 없다. 배치 쪽 벡터의 가중치만 0으로 초기화해 시작 시 추가 점수가 0이고 첫 업데이트에서 기울기를 받는다. 같은 크기의 모델끼리는 기존 부분의 초기 가중치가 같다. 각 액터에는 입력을 정렬하기 위한 0 다섯 개에 연결된 5 × 색상 너비만큼의 가중치가 포함돼 있다.
+C, D, F, G는 등록·버리기·인출마다 8차원 벡터 두 개를 추가로 출력한다. 배치와 인출의 첫 벡터 내적은 항상, 두 번째 내적은 두 카드가 같은 색일 때만 더한다. 두 항 모두 √8로 나눈다. 덱에는 색이 없다. 배치 쪽 벡터의 가중치만 0으로 초기화해 시작 시 추가 점수가 0이고 첫 업데이트에서 기울기를 받는다. 같은 크기의 모델끼리는 기존 부분의 초기 가중치가 같다. 각 액터에는 입력을 정렬하기 위한 0 다섯 개에 연결된 5 × 색상 너비만큼의 가중치가 포함돼 있다.
 
 ```bash
 # D 예시. 다른 구조도 학습과 검증에 같은 번호를 지정한다.
@@ -388,15 +389,30 @@ done
 
 [색 변경 진단](../scripts/sets_color_probe.py)은 각 경기에서 한 수를 골라 색 순서를 네 번 순환시킨다. 손패의 새 정렬 순서와 더미 번호를 원래 행동에 맞춰 비교한다. [E·F 결과](../docs/results/scratchpad/2026-12-30-shared-concat/README.md)
 
+#### 대상 색을 제외한 평균과 최댓값
+
+G(`DEEP_SETS=7`)는 손패 카드와 버림 더미마다 해당 색 표현 64개에 나머지 네 색의 좌표별 평균과 최댓값을 각각 64개씩 붙인다. 덱은 해당 색을 0으로 두고 다섯 색을 모두 집계한다. 기존 등급과 경기 정보 등을 포함해 후보당 입력은 224개다. 최댓값이 같으면 기울기를 같은 비율로 나눈다. C의 초기 가중치와 난수 순서를 유지하고 새 최댓값 가중치는 0에서 시작한다. 이미 평균의 대상 색 집합이 달라서 C와 초기 정책까지 같지는 않다.
+
+```bash
+tmux new-session -d -s sets-g 'TRAIN_GPU=3060 DEEP_SETS=7 SETS_KERNEL=reference GAE_LAMBDAS=0.60 SAVE_EVERY=250 REPEAT=1 bash cuda/run.sh 500 0'
+# 각 폴더에 sets.bin과 sets250.bin을 연결하고 위와 같이 self, v4, v5를 평가한다.
+TRAIN_GPU=3060 DEEP_SETS=7 bash cuda/check_sets.sh "$g/state.bin"
+JAX_PLATFORMS=cpu uv run python -m scripts.sets_comparison --remaining "$out" "$c" "$f" "$g"
+JAX_PLATFORMS=cpu uv run python -m scripts.sets_color_probe --remaining "$a/arena/v5-sets.npz" "$out/color.csv" "$c/sets.bin" "$f/sets.bin" "$g/sets.bin"
+JAX_PLATFORMS=cpu uv run python -m scripts.sets_draw_probe "$a/arena/v5-sets.npz" "$out/draw.csv" "$c/sets.bin" "$f/sets.bin" "$g/sets.bin"
+```
+
+[실측과 F 재개 기록](../docs/results/scratchpad/2026-12-30-sets-remaining/README.md)
+
 #### Deep Sets 커널 선택과 프로파일링
 
 기존 학습을 재현할 때는 기본값 `SETS_KERNEL=reference`를 쓴다. 학습, 재개, `check_sets.sh`에 같은 구조와 커널을 지정한다. 네 경로가 가중치 배치와 체크포인트 형식을 공유한다. 커널 선택은 실행 폴더의 `config.log`에 숫자로 기록하며 체크포인트에서 자동 복원하지 않는다.
 
 | SETS_KERNEL | 번호 | 지원 모델 | 액터 계산 |
 |---|---:|---|---|
-| reference | 0 | A–F | FP32, 후보별 입력 구성 |
+| reference | 0 | A–G | FP32, 후보별 입력 구성 |
 | split | 1 | B, D | FP32, 색별·전역 투영 재사용 |
-| bf16 | 2 | A–F | BF16 행렬곱, 은닉층 ReLU 융합 |
+| bf16 | 2 | A–G | BF16 행렬곱, 은닉층 ReLU 융합 |
 | fast | 3 | B, D | split과 bf16을 함께 적용 |
 
 [분해 구현](sets_split.cuh)은 첫 디코더의 가중치를 입력 열에 따라 나눈다. 색 부분은 5번, 공통 부분은 한 번만 투영한다. 후보 14개는 필요한 색과 공통 투영에 등급별 가중치 행을 더한 후 ReLU를 적용한다. 역전파에서 한 등급의 기울기는 그 등급이 등장한 후보들의 합이다. 128개씩 부분합을 구한 뒤 고정 순서로 더한다.

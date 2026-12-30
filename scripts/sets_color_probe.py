@@ -74,13 +74,14 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("trace", type=Path)
     parser.add_argument("output", type=Path)
-    parser.add_argument("files", nargs=4, type=Path, help="A C E F checkpoints")
+    parser.add_argument("files", nargs="+", type=Path, help="A C E F or C F G checkpoints")
+    parser.add_argument("--remaining", action="store_true", help="Compare C F G")
     args = parser.parse_args()
     obs, masks = sample(args.trace)
     rows = []
-    for name, path in zip("ACEF", args.files, strict=True):
+    for name, path in zip("CFG" if args.remaining else "ACEF", args.files, strict=True):
         actor, step = load_native(path)
-        if step != 64000 or actor.weights.size != VARIANTS["ABCDEF".index(name)].count:
+        if step != 64000 or actor.weights.size != VARIANTS["ABCDEFG".index(name)].count:
             raise ValueError(path)
         rows.append(dict(model=name, **measure(actor.weights, obs, masks)))
     write(args.output, rows)

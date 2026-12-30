@@ -24,11 +24,14 @@ CONTRASTS = {
 }
 
 
-def compare(margins, *, concat=False):
-    if margins.ndim != 2 or len(margins) not in (4, 5) or margins.shape[1] % 2:
-        raise ValueError("Provide four paired results and optionally one accelerated D")
+def compare(margins, *, concat=False, remaining=False):
+    counts = (3,) if remaining else (4, 5)
+    if margins.ndim != 2 or len(margins) not in counts or margins.shape[1] % 2:
+        raise ValueError("Unexpected number of models or unpaired matches")
     contrasts = CONTRASTS
-    if concat:
+    if remaining:
+        contrasts = {"G-C": [-1, 0, 1], "G-F": [0, -1, 1], "F-C": [-1, 1, 0]}
+    elif concat:
         if len(margins) != 4:
             raise ValueError("Expected A C E F for the pooling comparison")
         contrasts = {
@@ -56,21 +59,25 @@ def write(path, rows):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("out", type=Path)
-    parser.add_argument("runs", nargs=4, type=Path, help="Arena parents A B C D or A C E F")
+    parser.add_argument("runs", nargs="+", type=Path, help="Arena parents A B C D, A C E F or C F G")
     options = parser.add_mutually_exclusive_group()
     options.add_argument("--fast", type=Path, help="Matching PPO500 D run with fast kernels")
     options.add_argument("--concat", action="store_true", help="Compare A C E F in that order")
+    options.add_argument("--remaining", action="store_true", help="Compare C F G in that order")
     args = parser.parse_args()
+    names = "CFG" if args.remaining else "ACEF" if args.concat else "ABCD"
+    if len(args.runs) != len(names):
+        parser.error(f"Expected one directory per model in {names}")
     args.out.mkdir(exist_ok=True, parents=True)
     selfplay, contrasts = [], []
     for opponent, games in (("v4", 8192), ("v5", 1024)):
         rows, margins = [], []
         reference = None
-        runs = dict(zip("ACEF" if args.concat else "ABCD", args.runs, strict=True))
+        runs = dict(zip(names, args.runs, strict=True))
         if args.fast:
             runs["D-fast"] = args.fast
         for model, root in runs.items():
-            i = "ABCDEF".index(model[0])
+            i = "ABCDEFG".index(model[0])
             path = root / "sets.bin"
             actor, step = load_native(path)
             if (
@@ -103,7 +110,7 @@ def main():
             del row["win_change"], row["change_half95"]
             rows.append(row)
         write(args.out / f"{opponent}.csv", rows)
-        delta = compare(np.stack(margins), concat=args.concat)
+        delta = compare(np.stack(margins), concat=args.concat, remaining=args.remaining)
         contrasts.extend(dict(opponent=opponent, **c) for c in delta)
     write(args.out / "self.csv", selfplay)
     write(args.out / "contrasts.csv", contrasts)

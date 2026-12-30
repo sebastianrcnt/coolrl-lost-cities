@@ -118,3 +118,38 @@ def test_color_probe_maps_slots_and_draws_together():
     restored, inverse = rotate(shifted, -1)
     np.testing.assert_array_equal(restored, obs)
     np.testing.assert_array_equal(inverse[0, mapping[0]], np.arange(96))
+
+
+def test_remaining_mean_peak_and_tied_gradient():
+    import jax
+
+    from lost_cities_jax.deep_sets import remaining_context
+
+    suits = jnp.array([[[10.0, 0.0], [3.0, 3.0], [3.0, 2.0], [2.0, 1.0], [0.0, 8.0]]])
+    hand = jnp.array([[0, 0, 1, 1, 2, 2, 3, 4]])
+    ctx = remaining_context(suits, hand)
+    np.testing.assert_allclose(ctx[0, 0], [2, 3.5, 3, 8])
+    np.testing.assert_allclose(ctx[0, 8], [3.6, 2.8, 10, 8])
+    np.testing.assert_allclose(ctx[0, 9], ctx[0, 0])
+    np.testing.assert_allclose(ctx[0, 13], [4.5, 1.5, 10, 3])
+    grad = jax.grad(lambda x: remaining_context(x, hand)[0, 0].sum())(suits)
+    np.testing.assert_allclose(grad[0, :, 0], [0, 0.75, 0.75, 0.25, 0.25])
+    np.testing.assert_allclose(grad[0, :, 1], [0, 0.25, 0.25, 0.25, 1.25])
+
+
+def test_remaining_contrasts():
+    from scripts.sets_comparison import compare
+
+    margins = np.array([[0, 0, 1, 1], [-1, 1, 1, 1], [1, 1, 1, 1]])
+    rows = {row["contrast"]: row for row in compare(margins, remaining=True)}
+    assert rows["G-C"]["win"] == 0.5 and rows["G-F"]["win"] == 0.25
+
+
+def test_arena_checks_resumed_update(monkeypatch, tmp_path):
+    from scripts import suit_arena
+
+    actor = SetsActor(jnp.zeros(VARIANTS[5].count))
+    monkeypatch.setattr(suit_arena, "load_native", lambda _: (actor, 3000 * 128))
+    with pytest.raises(ValueError):
+        suit_arena.load(tmp_path, None)
+    assert suit_arena.load(tmp_path, None, 3000) is actor
