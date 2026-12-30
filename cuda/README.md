@@ -326,7 +326,7 @@ uv run python cuda/compare_trace.py "$out/state.bin.trace.tsv" "$out/repeat.bin.
 
 ### 계층적 Deep Sets 액터
 
-`DEEP_SETS=1`은 501차원 공개 관측을 받는 액터를 [색상 공유 모델](sets.cuh)로 교체한다. 독립 681차원 MLP 크리틱과 기존 PPO를 사용한다. 체크포인트 태그는 `LCPPO00E`이고 재개할 때도 `DEEP_SETS=1`을 지정한다.
+`DEEP_SETS=1`은 501차원 공개 관측을 받는 액터를 [색상 공유 모델](sets.cuh)로 교체한다. 독립 681차원 MLP 크리틱과 기존 PPO를 사용한다. 체크포인트 태그는 `LCPPO00E`이고 아래는 A 모델의 예시다.
 
 - 같은 색 12장의 (숫자 또는 투자, 관측 위치) 임베딩을 합한다. CUDA에서는 조합별 개수에 가중치 행렬을 곱해 같은 합을 구한다. 투자 카드 세 장은 같은 등급이다.
 - 색별 기존 관측 12개와 편향을 더한 뒤 ReLU를 적용해 64차원 표현을 얻는다. 다섯 색의 평균이 전역 표현이다.
@@ -345,3 +345,57 @@ TRAIN_GPU=3060 RECORD_MOVES=sets bash scripts/pure_arena.sh "$root" self
 ```
 
 검증은 체크포인트에 저장된 512개 게임에서 CUDA 로짓과 임의의 상류 기울기에 대한 전체 액터 미분을 [JAX 참조 구현](../src/lost_cities_jax/deep_sets.py)과 비교한다. 평가에는 기존 JAX Docker 환경을 사용하며 `root`는 저장소 기준 `runs/tmp/` 하위 상대 경로다.
+
+#### 크기와 배치·인출 상호작용 비교
+
+`DEEP_SETS` 값으로 구조를 선택한다. 같은 태그 안에서 액터 가중치 수가 달라 로더가 구조를 판별한다. 재개와 CUDA 검증에는 해당 모델을 학습할 때 쓴 값을 지정한다.
+
+| 모델 | 값 | 색상 표현 | 평균 풀링 후 전역층 | 행동 은닉층 | 상호작용 | 액터 저장값 수 |
+|---|---:|---|---|---|---|---:|
+| A | 1 | 64 | 없음 | 64 | 없음 | 16,064 |
+| B | 2 | 256 × 2 | 256 × 2 | 512 × 2 | 없음 | 761,344 |
+| C | 3 | 64 | 없음 | 64 | 있음 | 19,136 |
+| D | 4 | 256 × 2 | 256 × 2 | 512 × 2 | 있음 | 785,920 |
+
+C와 D는 등록·버리기·인출마다 8차원 벡터 두 개를 추가로 출력한다. 배치와 인출의 첫 벡터 내적은 항상, 두 번째 내적은 두 카드가 같은 색일 때만 더한다. 두 항 모두 √8로 나눈다. 덱에는 색이 없다. 배치 쪽 벡터의 가중치만 0으로 초기화해 시작 시 추가 점수가 0이고 첫 업데이트에서 기울기를 받는다. 같은 크기의 모델끼리는 기존 부분의 초기 가중치가 같다. 각 액터에는 입력을 정렬하기 위한 0 다섯 개에 연결된 5 × 색상 너비만큼의 가중치가 포함돼 있다.
+
+```bash
+# D 예시. 다른 구조도 학습과 검증에 같은 번호를 지정한다.
+tmux new-session -d -s sets-d 'TRAIN_GPU=3090 DEEP_SETS=4 GAE_LAMBDAS=0.60 SAVE_EVERY=250 REPEAT=1 bash cuda/run.sh 500 0'
+DEEP_SETS=4 bash cuda/check_sets.sh "$root/state.bin"
+# 모델별로 위의 sets.bin, sets250.bin 링크를 만들고 V4, V5 및 self를 실행한다.
+# a~d는 각 모델의 링크와 arena 디렉터리가 있는 경로다. 집계는 저장소 루트에서 한다.
+JAX_PLATFORMS=cpu uv run python -m scripts.sets_comparison "$out" "$a" "$b" "$c" "$d"
+JAX_PLATFORMS=cpu uv run python -m scripts.sets_draw_probe "$a/arena/v5-sets.npz" "$out/probe.csv" "$a/sets.bin" "$b/sets.bin" "$c/sets.bin" "$d/sets.bin"
+```
+
+[짝지은 비교](../scripts/sets_comparison.py)는 동일한 배치 시드와 선택 키로 생성한 결과를 입력으로 받는다. V5는 저장된 덱, 좌석, 시작 동전까지 일치하는지 확인한다. [인출 진단](../scripts/sets_draw_probe.py)은 고정된 기보에서 같은 색의 합법적인 숫자 카드 두 장 사이에 버림패 맨 위 숫자가 있는 경우만 본다. 각각을 등록한다고 가정해 해당 더미와 덱만 남겼을 때의 조건부 더미 인출 확률을 비교한다.
+
+#### Deep Sets 커널 선택과 프로파일링
+
+기존 학습을 재현할 때는 기본값 `SETS_KERNEL=reference`를 쓴다. 학습, 재개, `check_sets.sh`에 같은 구조와 커널을 지정한다. 네 경로가 가중치 배치와 체크포인트 형식을 공유한다. 커널 선택은 실행 폴더의 `config.log`에 숫자로 기록하며 체크포인트에서 자동 복원하지 않는다.
+
+| SETS_KERNEL | 번호 | 지원 모델 | 액터 계산 |
+|---|---:|---|---|
+| reference | 0 | A–D | FP32, 후보별 입력 구성 |
+| split | 1 | B, D | FP32, 색별·전역 투영 재사용 |
+| bf16 | 2 | A–D | BF16 행렬곱, 은닉층 ReLU 융합 |
+| fast | 3 | B, D | split과 bf16을 함께 적용 |
+
+[분해 구현](sets_split.cuh)은 첫 디코더의 가중치를 입력 열에 따라 나눈다. 색 부분은 5번, 공통 부분은 한 번만 투영한다. 후보 14개는 필요한 색과 공통 투영에 등급별 가중치 행을 더한 후 ReLU를 적용한다. 역전파에서 한 등급의 기울기는 그 등급이 등장한 후보들의 합이다. 128개씩 부분합을 구한 뒤 고정 순서로 더한다.
+
+혼합 정밀도에서는 BF16 가중치 사본과 활성값을 사용한다. 행렬곱 누산, 행동 로짓, 파라미터 기울기 저장, 원본 가중치와 Adam 상태는 FP32다. 점수 출력은 3개 또는 51개를 각각 8개와 56개로 임시 정렬한다. 덧셈 순서나 정밀도가 달라지면 이후 자가대국이 달라질 수 있다. 평가는 저장된 FP32 가중치로 JAX에서 한다.
+
+```bash
+tmux new-session -d -s sets-fast 'TRAIN_GPU=3090 DEEP_SETS=4 SETS_KERNEL=fast GAE_LAMBDAS=0.60 SAVE_EVERY=250 REPEAT=1 bash cuda/run.sh 500 0'
+# root에 학습 폴더를 지정한 뒤 GPU가 비었을 때 실행한다.
+tmux new-session -d -s sets-profile "TRAIN_GPU=3090 DEEP_SETS=4 GAE_LAMBDAS=0.60 bash cuda/bench_sets.sh '$root/state.bin' 12"
+```
+
+[측정 스크립트](bench_sets.sh)는 같은 시작 파일에서 지원하는 경로마다 12회씩 두 번 재개하고 최종 상태의 바이트 일치를 확인한다. 기본 시드는 0이다. `runs/tmp/sets-profile-*` 아래에 체크포인트 해시, 모드별 로그, [집계 스크립트](profile_sets.py)의 결과를 남긴다.
+
+- `profile.csv`의 중앙값은 각 실행의 첫 4회를 뺀 업데이트 시간이다. 단계별 시간은 첫 실행 3회차 CUPTI 기록의 커널 합이다. 구간 표시용 커널은 합산에서 제외한다. rollout과 training은 시간 순서로, encoder와 decoder, readout, other는 기능별로 같은 기록을 나눈 것이므로 두 분류를 합산하지 않는다.
+- `kernels.csv`는 단계별 CUDA 커널 이름과 누적 ms를 담는다.
+- `diagnostics.csv`는 원본 게임 512개에서 JAX와 비교한 로짓과 기울기 오차, 합법수 분포의 총변동거리(TV), 최빈 행동이 달라진 수를 담는다. 대형 FP32 기준 경로에서 원소별 기울기 검증이 실패하면 각 층 활성과 영점 근처의 ReLU 부호 차이를 검사하고 같은 미분 분기로 다시 비교한다. 혼합 정밀도 검사 기준은 큰 오류를 걸러내기 위한 값이다. 승률 보존은 별도 대전으로 확인해야 한다.
+
+[2026-12-30 실측](../docs/results/scratchpad/2026-12-30-sets-ablation/README.md)

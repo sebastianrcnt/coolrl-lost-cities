@@ -109,7 +109,7 @@ __host__ __device__ constexpr int shadow(int i) {
 #endif
 #else
 #ifdef PPO_SETS
-constexpr int sets_weights = (88 + 160 + 3) * 64;
+#include "sets_dims.cuh"
 constexpr int critic_end = sets_weights + 681 * H;
 __host__ __device__ constexpr int shadow(int i) {
   return i + (i >= critic_end ? 7 * H : 0);

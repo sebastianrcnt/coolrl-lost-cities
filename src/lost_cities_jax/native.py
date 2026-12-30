@@ -15,7 +15,7 @@ from lost_cities_jax.card_head import (
     CardInputActor,
     SplitCardActor,
 )
-from lost_cities_jax.deep_sets import PARAMETERS, SetsActor
+from lost_cities_jax.deep_sets import SHAPES, SetsActor
 from lost_cities_jax.match_obs import MATCH_CRITIC_OBS_DIM, MATCH_OBS_DIM
 from lost_cities_jax.types import N_ACTIONS, N_CARDS, N_DRAW_SOURCES, N_PLACE_TYPES
 
@@ -32,7 +32,7 @@ def load_native(path: Path):
     count = sum((a + 1) * b for dims in (actor, critic) for a, b in zip(dims, dims[1:]))
     sets = raw.startswith(b"LCPPO00E")
     if sets:
-        count = PARAMETERS + sum((a + 1) * b for a, b in zip(critic, critic[1:]))
+        count = sum((a + 1) * b for a, b in zip(critic, critic[1:]))
     base_count = count
     if raw.startswith(b"LCPPO00D") or raw[:4] in SHAPE_HEADERS:
         return read_bidi(raw, path)
@@ -44,7 +44,12 @@ def load_native(path: Path):
         _, params, games, turns, minibatch, epochs, game_bytes, _, rng_bytes = header.unpack_from(
             raw
         )
-        if split or standard:
+        if sets:
+            if params - base_count not in SHAPES:
+                raise ValueError(f"Incompatible native checkpoint for {path}")
+            count = params
+            payload = 4 + 3 * count * 4
+        elif split or standard:
             sizes = (610,) if split else (0, 610, 1220, 1830, 4706, 8 * 610, RAW_CARD_WEIGHTS)
             if params - base_count not in sizes:
                 raise ValueError(f"Incompatible native checkpoint for {path}")
@@ -66,7 +71,7 @@ def load_native(path: Path):
         raise ValueError(f"Invalid step, parameters or Adam state in {path}")
 
     if sets:
-        return SetsActor(jax.device_put(state[:PARAMETERS])), step
+        return SetsActor(jax.device_put(state[: count - base_count])), step
 
     # cuBLAS reads [out, in] column-major, equivalent to [in, out] row-major.
     offset = 0

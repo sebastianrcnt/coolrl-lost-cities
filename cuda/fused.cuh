@@ -11,13 +11,13 @@ struct Fused {
   template <typename T> void set(cublasLtMatmulDescAttributes_t attr, T val) {
     CHECK(cublasLtMatmulDescSetAttribute(op, attr, &val, sizeof(val)));
   }
-  void init(cublasLtHandle_t lt, int rows, int k, int stride, BF *bias) {
+  void init(cublasLtHandle_t lt, int rows, int k, int stride, BF *bias, int out = H) {
     CHECK(cublasLtMatmulDescCreate(&op, CUBLAS_COMPUTE_32F, CUDA_R_32F));
-    set(CUBLASLT_MATMUL_DESC_EPILOGUE, CUBLASLT_EPILOGUE_RELU_BIAS);
-    set(CUBLASLT_MATMUL_DESC_BIAS_POINTER, bias);
-    CHECK(cublasLtMatrixLayoutCreate(&a, CUDA_R_16BF, H, k, H));
+    set(CUBLASLT_MATMUL_DESC_EPILOGUE, bias ? CUBLASLT_EPILOGUE_RELU_BIAS : CUBLASLT_EPILOGUE_RELU);
+    if (bias) set(CUBLASLT_MATMUL_DESC_BIAS_POINTER, bias);
+    CHECK(cublasLtMatrixLayoutCreate(&a, CUDA_R_16BF, out, k, out));
     CHECK(cublasLtMatrixLayoutCreate(&b, CUDA_R_16BF, k, rows, stride));
-    CHECK(cublasLtMatrixLayoutCreate(&d, CUDA_R_16BF, H, rows, H));
+    CHECK(cublasLtMatrixLayoutCreate(&d, CUDA_R_16BF, out, rows, out));
     cublasLtMatmulPreference_t pref;
     CHECK(cublasLtMatmulPreferenceCreate(&pref));
     CHECK(cublasLtMatmulPreferenceSetAttribute(

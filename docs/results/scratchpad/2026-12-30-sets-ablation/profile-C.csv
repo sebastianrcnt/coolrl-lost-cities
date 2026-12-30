@@ -1,0 +1,3 @@
+mode,samples,median_ms,min_ms,max_ms,rollout,other,encoder,decoder,readout,training,span,speedup
+reference,16,210.395,209.67,211.23,23.265,93.507,10.649,68.472,36.588,185.95,211.964,1.0
+bf16,16,162.79,162.37,163.54,17.747,93.463,6.73,33.165,28.421,144.033,164.63,1.292
