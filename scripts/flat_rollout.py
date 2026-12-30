@@ -2,7 +2,6 @@
 
 import argparse
 import csv
-from collections import Counter
 from pathlib import Path
 
 import numpy as np
@@ -47,22 +46,30 @@ def read(path):
     )
 
 
-def summarize(mode, data):
+def summarize(mode, data, stock=44):
     rows = []
     for i, margin in enumerate(data["margin"]):
-        rounds, _ = replay(data, i)
+        searched = 0
+
+        def count_search(game, round_id, turn, other, remaining, *args):
+            nonlocal searched
+            searched += int(not other and remaining <= stock)
+
+        rounds, _ = replay(data, i, observer=count_search if mode == "search" else None)
         ranks = data["ranks"][i]
         assert ranks.sum() == sum(s["turns"] for s in rounds[::2])
         if mode == "top1":
             assert not ranks[1:].any()
-        row = dict(mode=mode, deal=i // 2, seat=i % 2, margin=margin)
+        assert ranks[1:].sum() <= searched
+        row = dict(mode=mode, deal=i // 2, seat=i % 2, margin=margin, searched=searched)
         row.update({f"rank{k}": v for k, v in enumerate(ranks, 1)})
         row.update({k: data["diag"][k][i] for k in DIAG})
         for j, prefix in enumerate(["", "opp_"]):
-            stats = sum(rounds[j::2], Counter())
+            side = rounds[j::2]
             for key in ("score", "opens", "red", "wagers", "turns"):
-                row[prefix + key] = stats[key]
-            row[prefix + "bonuses"] = stats["bonus"] // 20
+                row[prefix + key] = sum(r[key] for r in side)
+            row[prefix + "bonuses"] = sum(r["bonus"] for r in side) // 20
+        assert row["score"] - row["opp_score"] == margin
         rows.append(row)
     return rows
 
@@ -76,19 +83,28 @@ def world_count(folder):
     return worlds
 
 
-def diagnostics(data, worlds):
+def diagnostics(data, worlds, searched=None):
     turns = int(data["ranks"].sum())
-    return {
-        k: round(
-            int(data["diag"][k].sum()) / turns / (worlds // 2 if k in ("fit", "held") else 1), 5
-        )
-        for k in DIAG
-    }
+    result = {}
+    for k in DIAG:
+        count = searched if searched is not None and k in ("agree", "fit", "held") else turns
+        divisor = count * (worlds // 2 if k in ("fit", "held") else 1)
+        result[k] = round(int(data["diag"][k].sum()) / divisor, 5) if divisor else None
+    return result
+
+
+def stock_limit(folder):
+    path = folder / "stock"
+    stock = int(path.read_text()) if path.exists() else 44
+    if not 1 <= stock <= 44:
+        raise ValueError("Invalid stock threshold")
+    return stock
 
 
 def main(folder, compare=()):
     worlds = world_count(folder)
-    print("Worlds per action", worlds)
+    stock = stock_limit(folder)
+    print("Worlds per action", worlds, "stock threshold", stock)
     base = read(folder / "top1.bin")
     search = read(folder / "search.bin")
     for field in ("decks", "coins"):
@@ -103,7 +119,7 @@ def main(folder, compare=()):
 
     with (folder / "games.csv").open("w", newline="") as f:
         for mode, data in [("top1", base), ("search", search)]:
-            rows = summarize(mode, data)
+            rows = summarize(mode, data, stock)
             if mode == "top1":
                 writer = csv.DictWriter(f, fieldnames=list(rows[0]), lineterminator="\n")
                 writer.writeheader()
@@ -122,7 +138,8 @@ def main(folder, compare=()):
             )
             ranks = data["ranks"].sum(axis=0)
             print("ranks", ranks, "percent", np.round(100 * ranks / ranks.sum(), 2))
-            print(diagnostics(data, worlds))
+            searched = sum(r["searched"] for r in rows)
+            print("searched", searched, diagnostics(data, worlds, searched))
             for prefix in ("", "opp_"):
                 print(
                     prefix or "candidate",
@@ -139,9 +156,9 @@ def main(folder, compare=()):
             assert np.array_equal(search[field], ref[field])
         b = ref["margin"]
         print(
-            worlds,
+            f"{worlds} worlds at stock <= {stock}",
             "minus",
-            world_count(other),
+            f"{world_count(other)} worlds at stock <= {stock_limit(other)}",
             "win pp",
             interval(100 * (a > 0) - 100 * (b > 0)),
             "margin",

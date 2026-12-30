@@ -19,10 +19,17 @@ struct Record {
   int decks[3][60], coins[3], moves[1200], total[11], margin, n, ranks[K];
   int agree, fit, held, draws, top_draws, changed_draws;
 };
+#ifndef FLAT_STOCK
+#define FLAT_STOCK 44
+#endif
+static_assert(FLAT_STOCK >= 1 && FLAT_STOCK <= 44);
 struct Root {
   Game g;
   int actions[K];
   bool done;
+  __device__ bool search_turn(int seat) const {
+    return !done && g.turn == seat && 60 - g.ptr <= FLAT_STOCK;
+  }
 };
 
 __device__ unsigned mix(unsigned x) {
@@ -146,7 +153,7 @@ template<bool static_view = false>
 __global__ void branch(Root *roots, Game *sim, int *ids, int *count, int offset) {
   int i = blockIdx.x, w = blockIdx.y * 32 + threadIdx.x;
   const Root &r = roots[i];
-  if (r.done || r.g.turn != (i & 1)) return;
+  if (!r.search_turn(i & 1)) return;
   // Keep the original 32 keys and add disjoint blocks for larger searches.
   unsigned key = (offset + i) * 1200u + r.g.round * 400 + r.g.steps;
   if constexpr (static_view) key = offset + i;
@@ -193,7 +200,7 @@ __global__ void rollout(Game *games, int *ids, int *next, int *count,
 
 __global__ void verify_end(Root *roots, Game *sim) {
   int i = blockIdx.x;
-  if (roots[i].done || roots[i].g.turn != (i & 1)) return;
+  if (!roots[i].search_turn(i & 1)) return;
   const Game &g = sim[i * K * W + blockIdx.y * 128 + threadIdx.x];
   int delta = 0;
   for (int c = 0; c < 5; c++)
@@ -208,7 +215,7 @@ __global__ void choose(Root *roots, Record *logs, Game *sim, int *count) {
   if (r.done) return;
   if (r.g.turn == (i & 1)) {
     int best = 0, high = INT_MIN;
-    if (sim) {
+    if (sim && r.search_turn(i & 1)) {
       int half[2][K] = {}, pick[2] = {};
       for (int k = 0; k < K; k++) {
         for (int w = 0; w < W; w++) {
