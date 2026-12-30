@@ -7,6 +7,7 @@ root=${1:?runs/tmp directory with d50 through d97}
 envdir=${JAX_ENV_DIR:-runs/tmp/scratch-ppo1000-HFdJMP}
 script=pure_arena
 if [[ ${RECORD_MOVES:-0} == 1 ]]; then script=pure_replay; fi
+if [[ ${RECORD_MOVES:-0} == gae ]]; then script=gae_replay; fi
 mkdir -p "$root/arena"
 case ${TRAIN_GPU:-3090} in
   3090) gpu=GPU-92807059-a94b-5ed5-ad34-ad2eed0b9b46; exec 9>.compute.lock ;;

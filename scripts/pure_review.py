@@ -74,6 +74,15 @@ def replay(data, game, detail=False):
                 piles[c].append((card, p, turn))
                 s["discards"] += 1
                 s["feedable"] += int(bool(opp[c]) and rank(card) > rank(opp[c][-1]))
+                if before > 1 or src:
+                    playable = gain(opp[c], card) is not None
+                    if rank(card) >= 8:
+                        s["high_discards"] += 1
+                        s["high_live"] += playable
+                        s["high_open"] += playable and bool(opp[c])
+                    if rank(card) == 0:
+                        s["wager_discards"] += 1
+                        s["wager_live"] += playable
             else:
                 assert gain(own[c], card) is not None
                 if origin and origin[0] != p:
@@ -90,6 +99,9 @@ def replay(data, game, detail=False):
                 source[drawn] = (owner, when, turn)
                 s["pile"] += 1
                 s["taken"] += owner != p
+                if owner != p:
+                    s["taken_high"] += rank(drawn) >= 8
+                    s["taken_wagers"] += rank(drawn) == 0
                 blocked = gain(own[drawn // 12], drawn) is None
                 s["blocked_pick"] += blocked
                 s["dead_pick"] += blocked and gain(opp[drawn // 12], drawn) is None
