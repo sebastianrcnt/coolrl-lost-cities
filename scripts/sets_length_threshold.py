@@ -13,7 +13,7 @@ from scripts.strategy_interventions import _write
 from scripts.suit_arena import load
 
 
-def main(folder, paths):
+def main(folder, paths, update=500):
     jax.config.update("jax_default_matmul_precision", "highest")
     rng = np.random.default_rng(2026123004)
     cases = []
@@ -36,7 +36,7 @@ def main(folder, paths):
     np.testing.assert_array_equal(data["hand"][idx, slot], target)
     rows = []
     for name, path in zip(("F", "length", "repeat"), paths, strict=True):
-        p = probabilities(load(path, None, 500), data, True)
+        p = probabilities(load(path, None, update), data, True)
         for alt, prob in zip((10, 20, 27), p[idx, slot * 12].reshape(3, 160, 3), strict=True):
             five, six, seven = prob.mean(0)
             rows.append(
@@ -55,4 +55,4 @@ def main(folder, paths):
 
 
 if __name__ == "__main__":
-    main(Path(sys.argv[1]), list(map(Path, sys.argv[2:])))
+    main(Path(sys.argv[1]), list(map(Path, sys.argv[2:5])), *map(int, sys.argv[5:]))
