@@ -14,6 +14,7 @@ from lost_cities_jax.match_obs import (
     match_observation,
 )
 from lost_cities_jax.match_ppo import (
+    MIN_MATCH_PLIES,
     create_match_train_state,
     make_match_rollout_fn,
     make_match_train_iteration,
@@ -21,7 +22,7 @@ from lost_cities_jax.match_ppo import (
     match_reward,
 )
 from lost_cities_jax.ppo import JaxPPOConfig
-from lost_cities_jax.types import LOC_P0_HAND, N_CARDS
+from lost_cities_jax.types import DRAW_DECK, LOC_P0_HAND, N_ACTIONS, N_CARDS
 from tests.lost_cities_jax.helpers import random_legal_action
 
 _step = jax.jit(match_step)
@@ -175,6 +176,46 @@ def test_exactly_one_seat_acts_per_ply_but_both_are_trained():
     assert np.asarray(transitions.active).sum() == 2 * live.sum()
     assert transitions.value.shape == (cfg.ppo.rollout_steps, 2 * batch)
     assert last_value.shape == (2 * batch,)
+
+
+@pytest.mark.parametrize("bf16", [False, True])
+def test_rollout_records_match_the_policy_that_played(bf16):
+    """Values and log probabilities are filled in after play, from the stored views."""
+    cfg = _cfg(rollout_steps=20, batch_games=4)
+    cfg.network.bf16 = bf16
+    state = create_match_train_state(cfg, jax.random.PRNGKey(20))
+    env = jax.vmap(match_reset)(jax.random.split(jax.random.PRNGKey(21), 4))
+    _, tr, _, _ = make_match_rollout_fn(cfg)(state, env, jax.random.PRNGKey(22))
+
+    assert np.array_equal(tr.obs, tr.critic_obs[..., :MATCH_OBS_DIM])
+    flat = jax.tree.map(lambda x: x.reshape((-1, *x.shape[2:])), tr)
+    logits, value = state.apply_fn(state.params, flat.obs, flat.critic_obs)
+    log_probs = jax.nn.log_softmax(jnp.where(flat.legal_mask, logits, -1e9))
+    chosen = log_probs[jnp.arange(flat.action.size), flat.action]
+    # BF16 products may round differently when the batch size changes.
+    atol = 0.05 if bf16 else 1e-5
+    np.testing.assert_allclose(flat.value, value, atol=atol)
+    np.testing.assert_allclose(flat.log_prob, jnp.where(flat.actor_mask, chosen, 0), atol=atol)
+    assert bool(flat.legal_mask[jnp.arange(flat.action.size), flat.action].all())
+
+
+def test_finished_matches_continue_with_unused_deals():
+    steps, batch = 2 * MIN_MATCH_PLIES + 1, 4
+    cfg = _cfg(rollout_steps=steps, batch_games=batch)
+    state = create_match_train_state(cfg, jax.random.PRNGKey(23))
+    # Always draw from the deck, so matches end as early as the rules allow.
+    head = state.params["params"]["Dense_1"]
+    head["bias"] = jnp.where(jnp.arange(N_ACTIONS) % 6 == DRAW_DECK, 100.0, 0.0)
+    env = jax.vmap(match_reset)(jax.random.split(jax.random.PRNGKey(24), batch))
+    final, tr, _, metrics = make_match_rollout_fn(cfg)(state, env, jax.random.PRNGKey(25))
+
+    ended = np.asarray(tr.done)[:, :batch]
+    assert np.array_equal(np.flatnonzero(ended.all(axis=1)) + 1, [132, 264])
+    assert ended.sum() == metrics["matches_completed"] == 2 * batch
+    assert not np.asarray(final.done).any()
+    decks = np.concatenate([np.asarray(x.deck_orders).reshape(-1, 60) for x in (env, final)])
+    assert np.array_equal(np.sort(decks, axis=1), np.tile(np.arange(60), (len(decks), 1)))
+    assert len(np.unique(decks, axis=0)) == len(decks)
 
 
 def test_paired_update_matches_masked_full_batch_loss_and_gradient():

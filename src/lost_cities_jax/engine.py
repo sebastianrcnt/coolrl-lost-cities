@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import jax
 import jax.numpy as jnp
+import numpy as np
 
 from lost_cities_jax.types import (
     CARDS_PER_COLOR,
@@ -22,9 +23,15 @@ from lost_cities_jax.types import (
     N_COLORS,
     NO_CARD,
     PLAY,
-    UNKNOWN_CARD,
     State,
 )
+
+
+# The engine avoids sorts, gathers by card and scatters. On a GPU each of them is a
+# separate kernel launch per ply, while comparisons and reductions fuse together.
+_IDS = np.arange(N_CARDS)
+_SLOT_RANKS = np.maximum(np.arange(CARDS_PER_COLOR) - 1, 0) * (np.arange(CARDS_PER_COLOR) >= 3)
+_UP_TO = np.tri(N_CARDS, dtype=bool)
 
 
 def reset(rng: jax.Array) -> State:
@@ -47,11 +54,10 @@ def reset_from_order(deck_order: jax.Array, first_player: jax.Array | int = 0) -
     """
 
     deck_order = jnp.asarray(deck_order, dtype=jnp.int8)
-    card_loc = jnp.full((N_CARDS,), LOC_DECK, dtype=jnp.int8)
-    p0_hand = deck_order[:HAND_SIZE].astype(jnp.int32)
-    p1_hand = deck_order[HAND_SIZE:INITIAL_DEAL].astype(jnp.int32)
-    card_loc = card_loc.at[p0_hand].set(jnp.int8(LOC_P0_HAND))
-    card_loc = card_loc.at[p1_hand].set(jnp.int8(LOC_P0_HAND + 1))
+    dealt = deck_order[:INITIAL_DEAL].reshape((2, HAND_SIZE, 1)) == _IDS
+    p0_hand, p1_hand = dealt.any(axis=1)
+    card_loc = jnp.where(p1_hand, LOC_P0_HAND + 1, jnp.where(p0_hand, LOC_P0_HAND, LOC_DECK))
+    card_loc = card_loc.astype(jnp.int8)
 
     return State(
         deck_order=deck_order,
@@ -85,10 +91,11 @@ def current_hand_sorted(state: State, player: jax.Array | int | None = None) -> 
     if player is None:
         player = state.to_move
     player = jnp.asarray(player, dtype=jnp.int32)
-    ids = jnp.arange(N_CARDS, dtype=jnp.int32)
-    hand_loc = LOC_P0_HAND + player
-    sortable = jnp.where(state.card_loc.astype(jnp.int32) == hand_loc, ids, UNKNOWN_CARD)
-    return jnp.sort(sortable)[:HAND_SIZE]
+    in_hand = state.card_loc.astype(jnp.int32) == LOC_P0_HAND + player
+    # held[c] counts hand cards with id <= c, so the card in sorted slot s is the
+    # number of ids with held <= s. Missing slots count all 60 ids: UNKNOWN_CARD.
+    held = jnp.sum(in_hand & _UP_TO, axis=1, dtype=jnp.int32)
+    return jnp.sum(held <= np.arange(HAND_SIZE)[:, None], axis=1, dtype=jnp.int32)
 
 
 def legal_action_mask(state: State) -> jax.Array:
@@ -187,21 +194,21 @@ def _apply_legal_step(state: State, action: jax.Array) -> State:
     is_discard = place_type == DISCARD
 
     placed_loc = jnp.where(is_play, board_loc, jnp.int8(LOC_DISCARD)).astype(jnp.int8)
-    card_loc = state.card_loc.at[card].set(placed_loc)
-    hand_public = state.hand_public.at[card].set(False)
+    is_card = _IDS == card
+    card_loc = jnp.where(is_card, placed_loc, state.card_loc)
+    hand_public = state.hand_public & ~is_card
 
-    play_delta = is_play.astype(jnp.int8)
-    col_len = state.col_len.at[player, color].add(play_delta)
-    col_hs = state.col_hs.at[player, color].add((is_play & is_handshake).astype(jnp.int8))
-    old_top = state.col_top[player, color]
-    new_top = jnp.where(is_play & ~is_handshake, rank, old_top).astype(jnp.int8)
-    col_top = state.col_top.at[player, color].set(new_top)
+    is_color = np.arange(N_COLORS) == color
+    played = is_play & (np.arange(2)[:, None] == player) & is_color
+    col_len = state.col_len + played.astype(jnp.int8)
+    col_hs = state.col_hs + (played & is_handshake).astype(jnp.int8)
+    col_top = jnp.where(played & ~is_handshake, rank, state.col_top)
 
-    pile_insert_idx = state.pile_len[color].astype(jnp.int32)
-    pile_old_value = state.pile[color, pile_insert_idx]
-    pile_new_value = jnp.where(is_discard, card.astype(jnp.int8), pile_old_value).astype(jnp.int8)
-    pile = state.pile.at[color, pile_insert_idx].set(pile_new_value)
-    pile_len = state.pile_len.at[color].add(is_discard.astype(jnp.int8))
+    discarded = is_discard & is_color
+    pile_slots = np.arange(MAX_PILE_SIZE)
+    pile_push = discarded[:, None] & (pile_slots == state.pile_len[:, None])
+    pile = jnp.where(pile_push, card.astype(jnp.int8), state.pile)
+    pile_len = state.pile_len + discarded.astype(jnp.int8)
 
     is_deck_draw = draw_source == DRAW_DECK
     draw_src = jnp.clip(draw_source - 1, 0, N_COLORS - 1)
@@ -212,14 +219,14 @@ def _apply_legal_step(state: State, action: jax.Array) -> State:
     pile_card = jnp.clip(pile[draw_src, pile_top_idx].astype(jnp.int32), 0, N_CARDS - 1)
     drawn_card = jnp.where(is_deck_draw, deck_card, pile_card).astype(jnp.int32)
 
-    card_loc = card_loc.at[drawn_card].set(hand_loc)
-    hand_public = hand_public.at[drawn_card].set(~is_deck_draw)
+    is_drawn = _IDS == drawn_card
+    card_loc = jnp.where(is_drawn, hand_loc, card_loc)
+    hand_public = jnp.where(is_drawn, ~is_deck_draw, hand_public)
 
-    drawn_pile_value = pile[draw_src, pile_top_idx]
-    pile = pile.at[draw_src, pile_top_idx].set(
-        jnp.where(is_deck_draw, drawn_pile_value, jnp.int8(NO_CARD)).astype(jnp.int8)
-    )
-    pile_len = pile_len.at[draw_src].add(jnp.where(is_deck_draw, 0, -1).astype(jnp.int8))
+    is_source = ~is_deck_draw & (np.arange(N_COLORS) == draw_src)
+    pile_pop = is_source[:, None] & (pile_slots == pile_top_idx)
+    pile = jnp.where(pile_pop, jnp.int8(NO_CARD), pile)
+    pile_len = pile_len - is_source.astype(jnp.int8)
 
     draw_ptr = state.draw_ptr + jnp.where(is_deck_draw, 1, 0).astype(jnp.int32)
     step_count = state.step_count + 1
@@ -252,27 +259,13 @@ def board_score(state: State) -> jax.Array:
 def expedition_scores(state: State) -> jax.Array:
     """Signed points by player and color, including wagers and bonuses."""
 
-    card_ids = jnp.arange(N_CARDS, dtype=jnp.int32)
-    colors = card_ids // CARDS_PER_COLOR
-    slots = card_ids % CARDS_PER_COLOR
-    ranks = jnp.where(slots >= 3, slots - 1, 0)
-
-    player_scores = []
-    for player in range(2):
-        board_loc = LOC_P0_BOARD + player
-        on_board = state.card_loc.astype(jnp.int32) == board_loc
-        rank_sums = []
-        for color in range(N_COLORS):
-            rank_sums.append(jnp.sum(jnp.where(on_board & (colors == color), ranks, 0)))
-        rank_sum = jnp.stack(rank_sums).astype(jnp.int32)
-        length = state.col_len[player].astype(jnp.int32)
-        handshakes = state.col_hs[player].astype(jnp.int32)
-        base = (rank_sum - 20) * (1 + handshakes)
-        bonus = jnp.where(length >= 8, 20, 0)
-        color_score = jnp.where(length > 0, base + bonus, 0)
-        player_scores.append(color_score)
-
-    return jnp.stack(player_scores)
+    loc = state.card_loc.astype(jnp.int32).reshape((1, N_COLORS, CARDS_PER_COLOR))
+    on_board = loc == LOC_P0_BOARD + np.arange(2)[:, None, None]
+    rank_sum = jnp.sum(jnp.where(on_board, _SLOT_RANKS, 0), axis=-1, dtype=jnp.int32)
+    length = state.col_len.astype(jnp.int32)
+    base = (rank_sum - 20) * (1 + state.col_hs.astype(jnp.int32))
+    bonus = jnp.where(length >= 8, 20, 0)
+    return jnp.where(length > 0, base + bonus, 0)
 
 
 def score(state: State) -> jax.Array:

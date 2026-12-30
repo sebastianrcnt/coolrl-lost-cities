@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import jax
 import jax.numpy as jnp
+import numpy as np
 
 from lost_cities_jax.engine import board_score
 from lost_cities_jax.match import N_ROUNDS, MatchState
@@ -71,17 +72,15 @@ def _live_points(state, viewer: jax.Array, subject: jax.Array) -> jax.Array:
     "in hand" if it is public, otherwise it is unseen.
     """
 
-    ids = jnp.arange(N_CARDS, dtype=jnp.int32)
-    colors = ids // CARDS_PER_COLOR
-    slots = ids % CARDS_PER_COLOR
-    ranks = jnp.where(slots >= 3, slots - 1, 0).astype(jnp.float32)
+    slots = np.arange(CARDS_PER_COLOR)
+    ranks = np.where(slots >= 3, slots - 1, 0).astype(np.float32)
 
     loc = state.card_loc.astype(jnp.int32)
     subject_hand = loc == (LOC_P0_HAND + subject)
     is_mine = subject == viewer
 
     # An ascending column can only take cards above its current top.
-    above_top = ranks > state.col_top[subject][colors].astype(jnp.float32)
+    above_top = ranks > state.col_top[subject][:, None].astype(jnp.float32)
 
     in_hand = subject_hand & (is_mine | state.hand_public)
     in_discard = loc == LOC_DISCARD
@@ -91,8 +90,8 @@ def _live_points(state, viewer: jax.Array, subject: jax.Array) -> jax.Array:
     unseen = (loc == LOC_DECK) | hidden_opponent
 
     def by_color(mask: jax.Array) -> jax.Array:
-        weighted = jnp.where(mask & above_top, ranks, 0.0)
-        return jax.ops.segment_sum(weighted, colors, num_segments=N_COLORS)
+        by_slot = mask.reshape((N_COLORS, CARDS_PER_COLOR))
+        return jnp.sum(jnp.where(by_slot & above_top, ranks, 0.0), axis=1)
 
     stacked = jnp.stack([by_color(in_hand), by_color(in_discard), by_color(unseen)], axis=1)
     return stacked / MAX_COLOR_POINTS
@@ -110,7 +109,7 @@ def match_observation(state: MatchState, player: jax.Array) -> jax.Array:
     totals = state.carry + board_score(round_state).astype(jnp.int32)
     lead = (totals[player] - totals[opponent]).astype(jnp.float32)
     carry_scaled = jnp.clip(lead / CARRY_SCALE, -2.0, 2.0).reshape((1,))
-    carry_bins = jax.nn.one_hot(jnp.digitize(lead, CARRY_BIN_EDGES), N_CARRY_BINS)
+    carry_bins = jax.nn.one_hot(jnp.sum(CARRY_BIN_EDGES <= lead), N_CARRY_BINS)
 
     round_onehot = jax.nn.one_hot(state.round_idx, N_ROUNDS)
     rounds_left = ((N_ROUNDS - 1 - state.round_idx).astype(jnp.float32) / (N_ROUNDS - 1)).reshape(
@@ -177,11 +176,8 @@ def match_critic_observation(state: MatchState, player: jax.Array) -> jax.Array:
     # Position of each card in the undrawn deck, so the critic can see the order
     # rather than just the multiset.
     deck_order = round_state.deck_order.astype(jnp.int32)
-    position = (
-        jnp.zeros((N_CARDS,), dtype=jnp.int32)
-        .at[deck_order]
-        .set(jnp.arange(N_CARDS, dtype=jnp.int32))
-    )
+    order = np.arange(N_CARDS)
+    position = jnp.sum(jnp.where(deck_order[:, None] == order, order[:, None], 0), axis=0)
     depth = (position - round_state.draw_ptr).astype(jnp.float32) / N_CARDS
     deck_depth = jnp.where(in_deck > 0, depth, 0.0)
 
