@@ -1,0 +1,11 @@
+{
+  "version": "lc-strategy-v1",
+  "split": "test",
+  "matches": 256,
+  "natural": 34987,
+  "puzzles": 1920,
+  "queries": 39878,
+  "inputs": "1162bef18e188f1e3562335bde218ddaf203799c86a1abf77a296614f5ce38c4",
+  "natural_key": "1af22d0a8c9a434cc47db694b207e50e4f68508cda32d2cea7ce9cef43c0dd8d",
+  "case_key": "68a5138e1ae0da02123d0b8dd70edbeb2f00032808d257897d5ae680cc711a6b"
+}

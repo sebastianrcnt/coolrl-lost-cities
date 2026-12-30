@@ -1,0 +1,508 @@
+{
+  "exact": {
+    "round_end": {
+      "test": "round_end",
+      "positions": 768,
+      "games": 256,
+      "scored_mass": 0.2019204767425783,
+      "mistake_mass": 0.11564718927119078,
+      "points_lost": 2.0261679331792695,
+      "conditional_mistake": 0.5727363125168604,
+      "conditional_points": 10.034484693508146,
+      "top1_scored": 1.0,
+      "top1_mistake": 0.6653645833333334,
+      "top1_points": 14.928385416666666,
+      "uniform_points": 2.0261679331792695
+    },
+    "final_end": {
+      "test": "final_end",
+      "positions": 256,
+      "games": 256,
+      "scored_mass": 0.19828291699852818,
+      "mistake_mass": 0.1131393136958083,
+      "points_lost": 1.9538595569102064,
+      "conditional_mistake": 0.570595366501735,
+      "conditional_points": 9.853897584756178,
+      "top1_scored": 1.0,
+      "top1_mistake": 0.62109375,
+      "top1_points": 13.49609375,
+      "uniform_points": 1.9538595569102064
+    },
+    "final_end_forced": {
+      "test": "final_end_forced",
+      "positions": 0,
+      "games": 0,
+      "scored_mass": null,
+      "mistake_mass": null,
+      "points_lost": null,
+      "conditional_mistake": null,
+      "conditional_points": null,
+      "top1_scored": null,
+      "top1_mistake": null,
+      "top1_points": null,
+      "uniform_points": null
+    },
+    "final_end_discard_best": {
+      "test": "final_end_discard_best",
+      "positions": 162,
+      "games": 162,
+      "scored_mass": 0.19408676241848344,
+      "mistake_mass": 0.07111824093479746,
+      "points_lost": 1.2500545500384443,
+      "conditional_mistake": 0.3664249949280656,
+      "conditional_points": 6.440699687406388,
+      "top1_scored": 1.0,
+      "top1_mistake": 0.48148148148148145,
+      "top1_points": 10.919753086419753,
+      "uniform_points": 1.2500545500384443
+    },
+    "final_end_profit_available": {
+      "test": "final_end_profit_available",
+      "positions": 94,
+      "games": 94,
+      "scored_mass": 0.20551458765775416,
+      "mistake_mass": 0.18555860930520998,
+      "points_lost": 3.166800100667923,
+      "conditional_mistake": 0.9028975092231549,
+      "conditional_points": 15.409125633172241,
+      "top1_scored": 1.0,
+      "top1_mistake": 0.8617021276595744,
+      "top1_points": 17.93617021276596,
+      "uniform_points": 3.166800100667924
+    },
+    "final_end_win_at_stake": {
+      "test": "final_end_win_at_stake",
+      "positions": 43,
+      "games": 43,
+      "scored_mass": 0.19104601601032295,
+      "mistake_mass": 0.10855959973113895,
+      "points_lost": 2.1782537426350266,
+      "conditional_mistake": 0.5682379669475706,
+      "conditional_points": 11.401722936307278,
+      "top1_scored": 1.0,
+      "top1_mistake": 0.6511627906976745,
+      "top1_points": 16.837209302325583,
+      "uniform_points": 2.178253742635026
+    },
+    "final_end_missed_win": {
+      "test": "final_end_missed_win",
+      "positions": 43,
+      "games": 43,
+      "scored_mass": 0.04673147076569694,
+      "mistake_mass": 0.04673147076569694,
+      "points_lost": 1.2037477805361498,
+      "conditional_mistake": 1.0,
+      "conditional_points": 25.758825066121318,
+      "top1_scored": 0.37209302325581395,
+      "top1_mistake": 0.37209302325581395,
+      "top1_points": 12.186046511627907,
+      "uniform_points": 1.2037477805361498
+    },
+    "final_end_multiplier": {
+      "test": "final_end_multiplier",
+      "positions": 1,
+      "games": 1,
+      "scored_mass": 0.18292682926829268,
+      "mistake_mass": 0.17073170731707318,
+      "points_lost": 3.1585365853658542,
+      "conditional_mistake": 0.9333333333333335,
+      "conditional_points": 17.26666666666667,
+      "top1_scored": 1.0,
+      "top1_mistake": 0.0,
+      "top1_points": 0.0,
+      "uniform_points": 3.158536585365854
+    },
+    "final_end_bonus": {
+      "test": "final_end_bonus",
+      "positions": 0,
+      "games": 0,
+      "scored_mass": null,
+      "mistake_mass": null,
+      "points_lost": null,
+      "conditional_mistake": null,
+      "conditional_points": null,
+      "top1_scored": null,
+      "top1_mistake": null,
+      "top1_points": null,
+      "uniform_points": null
+    },
+    "final_end_opening": {
+      "test": "final_end_opening",
+      "positions": 235,
+      "games": 235,
+      "scored_mass": 0.0646520021130913,
+      "mistake_mass": 0.0646520021130913,
+      "points_lost": 1.3625965434501903,
+      "conditional_mistake": 1.0,
+      "conditional_points": 21.075859972080895,
+      "top1_scored": 0.4340425531914894,
+      "top1_mistake": 0.4340425531914894,
+      "top1_points": 11.493617021276595,
+      "uniform_points": 1.36259654345019
+    },
+    "final_end_repeat_wager": {
+      "test": "final_end_repeat_wager",
+      "positions": 0,
+      "games": 0,
+      "scored_mass": null,
+      "mistake_mass": null,
+      "points_lost": null,
+      "conditional_mistake": null,
+      "conditional_points": null,
+      "top1_scored": null,
+      "top1_mistake": null,
+      "top1_points": null,
+      "uniform_points": null
+    },
+    "final_end_discard": {
+      "test": "final_end_discard",
+      "positions": 256,
+      "games": 256,
+      "scored_mass": 0.12836493259405002,
+      "mistake_mass": 0.05054891509265498,
+      "points_lost": 0.683890059276386,
+      "conditional_mistake": 0.39379068777696713,
+      "conditional_points": 5.327701619562769,
+      "top1_scored": 0.5390625,
+      "top1_mistake": 0.2109375,
+      "top1_points": 2.84765625,
+      "uniform_points": 0.6838900592763861
+    },
+    "final_end_rank": {
+      "test": "final_end_rank",
+      "positions": 21,
+      "games": 21,
+      "scored_mass": 0.035340226204877416,
+      "mistake_mass": 0.01767011310243871,
+      "points_lost": 0.023812194070989327,
+      "conditional_mistake": 0.5000000000000001,
+      "conditional_points": 0.6737985753951663,
+      "top1_scored": 0.047619047619047616,
+      "top1_mistake": 0.047619047619047616,
+      "top1_points": 0.09523809523809523,
+      "uniform_points": 0.023812194070989327
+    },
+    "final_one_guarantee": {
+      "test": "final_one_guarantee",
+      "positions": 256,
+      "games": 256,
+      "scored_mass": 1.0,
+      "mistake_mass": 0.621602123559377,
+      "points_lost": 11.411964911814952,
+      "conditional_mistake": 0.621602123559377,
+      "conditional_points": 11.411964911814952,
+      "top1_scored": 1.0,
+      "top1_mistake": 0.62109375,
+      "top1_points": 13.49609375,
+      "uniform_points": 11.411964911814954
+    },
+    "final_two_stock": {
+      "test": "final_two_stock",
+      "positions": 256,
+      "games": 256,
+      "scored_mass": 0.19999477922698836,
+      "mistake_mass": 0.12243220830556537,
+      "points_lost": 2.2696279093188156,
+      "conditional_mistake": 0.6121770217141934,
+      "conditional_points": 11.348435784630421,
+      "top1_scored": 1.0,
+      "top1_mistake": 0.703125,
+      "top1_points": 16.24609375,
+      "uniform_points": 2.2696279093188156
+    }
+  },
+  "exercises": {
+    "bonus": {
+      "units": 160,
+      "top1_hits": 0,
+      "top1_rate": 0.0,
+      "top1_wilson95": [
+        1.734723475976807e-18,
+        0.023446195171503932
+      ],
+      "sampled_rate": 0.00390625,
+      "top1_lost_per_view": 29.1625,
+      "sampled_lost_per_view": 25.291796875,
+      "free_end_mass": 0.18181818181818185,
+      "off_hits": 33,
+      "on_hits": 33,
+      "unchanged": 160,
+      "reversed_wrong_way": 0
+    },
+    "bonus20": {
+      "units": 160,
+      "top1_hits": 0,
+      "top1_rate": 0.0,
+      "top1_wilson95": [
+        1.734723475976807e-18,
+        0.023446195171503932
+      ],
+      "sampled_rate": 0.00390625,
+      "top1_lost_per_view": 31.9,
+      "sampled_lost_per_view": 29.833203125,
+      "free_end_mass": 0.18181818181818185,
+      "off_hits": 34,
+      "on_hits": 33,
+      "unchanged": 160,
+      "reversed_wrong_way": 0
+    },
+    "bonus27": {
+      "units": 160,
+      "top1_hits": 0,
+      "top1_rate": 0.0,
+      "top1_wilson95": [
+        1.734723475976807e-18,
+        0.023446195171503932
+      ],
+      "sampled_rate": 0.00390625,
+      "top1_lost_per_view": 33.91875,
+      "sampled_lost_per_view": 32.745703125,
+      "free_end_mass": 0.18246460641017243,
+      "off_hits": 33,
+      "on_hits": 33,
+      "unchanged": 160,
+      "reversed_wrong_way": 0
+    },
+    "multiplier": {
+      "units": 160,
+      "top1_hits": 0,
+      "top1_rate": 0.0,
+      "top1_wilson95": [
+        1.734723475976807e-18,
+        0.023446195171503932
+      ],
+      "sampled_rate": 0.00390625,
+      "top1_lost_per_view": 21.75,
+      "sampled_lost_per_view": 17.7708984375,
+      "free_end_mass": 0.18181818181818185,
+      "off_hits": 35,
+      "on_hits": 34,
+      "unchanged": 160,
+      "reversed_wrong_way": 0
+    },
+    "open": {
+      "units": 160,
+      "top1_hits": 0,
+      "top1_rate": 0.0,
+      "top1_wilson95": [
+        1.734723475976807e-18,
+        0.023446195171503932
+      ],
+      "sampled_rate": 0.03125,
+      "top1_lost_per_view": 23.31875,
+      "sampled_lost_per_view": 12.144921875,
+      "free_end_mass": 0.18181818181818185,
+      "off_hits": 0,
+      "on_hits": 35,
+      "unchanged": 160,
+      "reversed_wrong_way": 0
+    },
+    "rank": {
+      "units": 160,
+      "top1_hits": 0,
+      "top1_rate": 0.0,
+      "top1_wilson95": [
+        1.734723475976807e-18,
+        0.023446195171503932
+      ],
+      "sampled_rate": 0.0625,
+      "top1_lost_per_view": 26.81875,
+      "sampled_lost_per_view": 14.802734375,
+      "free_end_mass": 0.18181818181818185
+    },
+    "repeat_wager": {
+      "units": 160,
+      "top1_hits": 0,
+      "top1_rate": 0.0,
+      "top1_wilson95": [
+        1.734723475976807e-18,
+        0.023446195171503932
+      ],
+      "sampled_rate": 0.5,
+      "top1_lost_per_view": 22.41875,
+      "sampled_lost_per_view": 9.721484375,
+      "free_end_mass": 0.18181818181818185
+    }
+  },
+  "diagnostics": {
+    "order_low": {
+      "metric": "order_low",
+      "n_states": 13765,
+      "n_games": 256,
+      "value": 0.06979218762942051
+    },
+    "order_skip": {
+      "metric": "order_skip",
+      "n_states": 13765,
+      "n_games": 256,
+      "value": 0.06979218762942051
+    },
+    "shed_dead": {
+      "metric": "shed_dead",
+      "n_states": 3052,
+      "n_games": 256,
+      "value": 0.06589961976220642
+    },
+    "shed_live": {
+      "metric": "shed_live",
+      "n_states": 3052,
+      "n_games": 256,
+      "value": 0.06589961976220642
+    },
+    "deny_safe": {
+      "metric": "deny_safe",
+      "n_states": 218,
+      "n_games": 105,
+      "value": 0.06886061788189553
+    },
+    "deny_feed": {
+      "metric": "deny_feed",
+      "n_states": 218,
+      "n_games": 105,
+      "value": 0.06886061788189553
+    },
+    "deny_safe_matched": {
+      "metric": "deny_safe_matched",
+      "n_states": 30,
+      "n_games": 19,
+      "value": 0.0675196758985386
+    },
+    "deny_feed_matched": {
+      "metric": "deny_feed_matched",
+      "n_states": 30,
+      "n_games": 19,
+      "value": 0.0675196758985386
+    },
+    "retrieve_live": {
+      "metric": "retrieve_live",
+      "n_states": 475,
+      "n_games": 201,
+      "value": 0.12488253359658065
+    },
+    "retrieve_dead": {
+      "metric": "retrieve_dead",
+      "n_states": 475,
+      "n_games": 201,
+      "value": 0.12488253359658065
+    },
+    "tempo_ahead": {
+      "metric": "tempo_ahead",
+      "n_states": 539,
+      "n_games": 237,
+      "value": 0.20451100766874478
+    },
+    "tempo_behind": {
+      "metric": "tempo_behind",
+      "n_states": 590,
+      "n_games": 254,
+      "value": 0.20330214080059328
+    },
+    "open_weak_w0": {
+      "opportunities": 2458,
+      "n_games": 256,
+      "value": 0.07548873182034768
+    },
+    "open_weak_w1": {
+      "opportunities": 1193,
+      "n_games": 255,
+      "value": 0.13614593963528748
+    },
+    "open_middle_w0": {
+      "opportunities": 1127,
+      "n_games": 255,
+      "value": 0.14083953450247508
+    },
+    "open_middle_w1": {
+      "opportunities": 455,
+      "n_games": 222,
+      "value": 0.20203522694266376
+    },
+    "open_strong_w0": {
+      "opportunities": 226,
+      "n_games": 156,
+      "value": 0.20669146713091804
+    },
+    "open_strong_w1": {
+      "opportunities": 61,
+      "n_games": 56,
+      "value": 0.2722246354914256
+    }
+  },
+  "matched": {
+    "tempo10": {
+      "pairs": 300,
+      "games": 109,
+      "stock_ahead": 0.20067607892854927,
+      "stock_behind": 0.20067607892854927,
+      "delta": 0.0,
+      "abs_delta": 0.0,
+      "delta_se": 0.0,
+      "tv": 0.0
+    },
+    "tempo30": {
+      "pairs": 79,
+      "games": 38,
+      "stock_ahead": 0.19777357667090878,
+      "stock_behind": 0.19777357667090878,
+      "delta": 0.0,
+      "abs_delta": 0.0,
+      "delta_se": 0.0,
+      "tv": 0.0
+    },
+    "denial": [
+      {
+        "condition": "cross",
+        "n_pairs": 124,
+        "n_states": 124,
+        "n_games": 55,
+        "discard_low": 0.07144632768601959,
+        "discard_high": 0.07144632768601959,
+        "delta": 0.0,
+        "abs_delta": 0.0,
+        "delta_se": 0.0,
+        "threshold_delta": null,
+        "threshold_se": null
+      },
+      {
+        "condition": "cross_subset",
+        "n_pairs": 45,
+        "n_states": 45,
+        "n_games": 22,
+        "discard_low": 0.07133349519299093,
+        "discard_high": 0.07133349519299093,
+        "delta": 0.0,
+        "abs_delta": 0.0,
+        "delta_se": 0.0,
+        "threshold_delta": 0.0,
+        "threshold_se": 0.0
+      },
+      {
+        "condition": "blocked_subset",
+        "n_pairs": 45,
+        "n_states": 45,
+        "n_games": 22,
+        "discard_low": 0.07133349519299093,
+        "discard_high": 0.07133349519299093,
+        "delta": 0.0,
+        "abs_delta": 0.0,
+        "delta_se": 0.0,
+        "threshold_delta": null,
+        "threshold_se": null
+      }
+    ]
+  },
+  "model": "uniform",
+  "identity": "uniform",
+  "predictions": "4630b1313becb96a2c22e1a02d6ae7dbca652e7d0737f99093f062d578077bae",
+  "bank": {
+    "version": "lc-strategy-v1",
+    "split": "test",
+    "matches": 256,
+    "natural": 34987,
+    "puzzles": 1920,
+    "queries": 39878,
+    "inputs": "1162bef18e188f1e3562335bde218ddaf203799c86a1abf77a296614f5ce38c4",
+    "natural_key": "1af22d0a8c9a434cc47db694b207e50e4f68508cda32d2cea7ce9cef43c0dd8d",
+    "case_key": "68a5138e1ae0da02123d0b8dd70edbeb2f00032808d257897d5ae680cc711a6b"
+  }
+}

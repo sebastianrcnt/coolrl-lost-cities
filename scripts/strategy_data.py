@@ -13,6 +13,7 @@ mask and d{lambda*100}-{update}.npy share the 96-action order
 import argparse
 import hashlib
 import json
+from functools import partial
 from pathlib import Path
 
 import jax
@@ -77,9 +78,9 @@ def actor_input(loc, deck_remaining, step, carry, round_idx):
 INPUT_FIELDS = ("loc", "deck_remaining", "step", "carry", "round")
 
 
-@jax.jit
-def advance(env):
-    rows, expected = public_rows(env)
+@partial(jax.jit, static_argnames=("include_obs",))
+def advance(env, *, include_obs=False):
+    rows, expected = public_rows(env, include_obs=include_obs)
     x = actor_input(*(rows[k] for k in INPUT_FIELDS))
     legal = rows["mask"][rows["game"], rows["action"]]
     valid = (jnp.all(jnp.abs(expected - x) < 1e-6, axis=1) & legal) | env.done
@@ -87,7 +88,7 @@ def advance(env):
     return after, rows, valid.all(), board.done & ~env.done
 
 
-def collect(matches, seed):
+def collect(matches, seed, *, include_obs=False):
     if matches < 1:
         raise ValueError("At least one game required")
     env = jax.vmap(op.match_reset_from)(*op.match_bank(seed, matches))
@@ -97,7 +98,7 @@ def collect(matches, seed):
         live = ~np.asarray(env.done)
         if not live.any():
             break
-        env, rows, valid, ends = advance(env)
+        env, rows, valid, ends = advance(env, include_obs=include_obs)
         if not valid:
             raise ValueError("Illegal V4 move or actor input mismatch")
         rounds += np.asarray(ends)
