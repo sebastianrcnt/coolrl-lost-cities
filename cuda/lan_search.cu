@@ -11,16 +11,28 @@ __global__ void complete(Root *roots) {
   g = sample_world(g, 1);
 }
 
-__global__ void decision(const Root *root, const Game *sim, int *answer) {
+// Policy probabilities, read before rank_actions consumes the legal mask.
+__global__ void probabilities(const Sample *data, const float *z, float *p) {
+  float lse = log_partition(z, data->mask);
+  for (int j = threadIdx.x; j < 96; j += 32)
+    p[j] = data->mask[j] ? expf(z[j] - lse) : 0;
+}
+
+struct Answer {
+  int action, actions[K], sums[K];
+};
+
+__global__ void decision(const Root *root, const Game *sim, Answer *answer) {
   int best = 0, high = INT_MIN;
-  if (sim) {
-    for (int k = 0; k < K; k++) {
-      int sum = 0;
+  for (int k = 0; k < K; k++) {
+    int sum = 0;
+    if (sim)
       for (int w = 0; w < W; w++) sum += sim[k*W+w].margin;
-      if (sum > high) high = sum, best = k;
-    }
+    answer->actions[k] = root->actions[k];
+    answer->sums[k] = sum;
+    if (sim && sum > high) high = sum, best = k;
   }
-  *answer = root->actions[best];
+  answer->action = root->actions[best];
 }
 } // namespace flat
 
@@ -40,7 +52,8 @@ int main(int argc, char **argv) {
   auto sim = alloc<Game>(K*W);
   auto data = alloc<Sample>(M);
   auto ids = alloc<int>(K*W), next = alloc<int>(K*W), count = alloc<int>(1);
-  auto answer = alloc<int>(1);
+  auto answer = alloc<Answer>(1);
+  auto probs = alloc<float>(96);
   // Header, 60 public locations, 60 public flags, 60 pile ordering slots.
   int x[185];
   while (fread(x, sizeof(x), 1, stdin) == 1) {
@@ -74,6 +87,9 @@ int main(int argc, char **argv) {
     complete<<<1,1>>>(root);
     encode<<<1,128>>>(root,nullptr,nullptr,data,actor.input[0]);
     actor.forward(1);
+    probabilities<<<1,32>>>(data,actor.output,probs);
+    float p[96];
+    CHECK(cudaMemcpy(p,probs,sizeof(p),cudaMemcpyDeviceToHost));
     rank_actions<<<1,1>>>(root,data,actor.output);
     bool search = 60-g.ptr <= FLAT_STOCK;
     if (search) {
@@ -91,9 +107,14 @@ int main(int argc, char **argv) {
       verify_end<<<dim3(1,K*W/128),128>>>(root,sim);
     }
     decision<<<1,1>>>(root,search ? sim : nullptr,answer);
-    int a;
-    CHECK(cudaMemcpy(&a,answer,sizeof(int),cudaMemcpyDeviceToHost));
-    printf("%d %d\n",a,search ? W : 0);
+    Answer a;
+    CHECK(cudaMemcpy(&a,answer,sizeof(a),cudaMemcpyDeviceToHost));
+    // action worlds, then (candidate, probability, mean final total margin).
+    printf("%d %d",a.action,search ? W : 0);
+    for (int k = 0; k < K; k++)
+      printf(" %d %.6f %.3f",a.actions[k],p[a.actions[k]],
+             search ? host.g.carry + (double)a.sums[k] / W : 0.0);
+    printf("\n");
     fflush(stdout);
   }
 }

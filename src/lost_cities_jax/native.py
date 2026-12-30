@@ -115,3 +115,19 @@ def load_native(path: Path):
             net.head["qkv"] = card[610:-1024].reshape(32, 96)
             net.head["projection"] = card[-1024:].reshape(32, 32)
     return jax.device_put(net), step
+
+
+def load_pure_critic(path: Path):
+    """Critic of a Pure MLP checkpoint. It saw only the seat's public observation."""
+    actor, _ = load_native(path)
+    raw = path.read_bytes()
+    if not isinstance(actor, MinimalActor) or not raw.startswith((b"LCPPO00B", b"LCPPO00P")):
+        raise ValueError(f"Expected a Pure MLP checkpoint: {path}")
+    # Header (8s8I), step, then the actor's parameters precede the critic's.
+    offset = 44 + 4 * sum(kernel.size + bias.size for kernel, bias in actor.base)
+    layers = []
+    for width, out in zip((MATCH_CRITIC_OBS_DIM, 512, 512, 512), (512, 512, 512, 1), strict=True):
+        values = np.frombuffer(raw, dtype="<f4", offset=offset, count=(width + 1) * out)
+        layers.append((values[: width * out].reshape(width, out), values[width * out :]))
+        offset += 4 * values.size
+    return jax.device_put(tuple(layers))

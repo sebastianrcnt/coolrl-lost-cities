@@ -2,7 +2,7 @@ import struct
 
 import pytest
 
-from scripts.lan_search import pack_view
+from scripts.lan_search import pack_view, parse_reply
 
 
 def view():
@@ -45,3 +45,14 @@ def test_public_view_preserves_pile_order_and_hides_deck():
 def test_reject_malformed_view(update):
     with pytest.raises(ValueError):
         pack_view(dict(view(), **update))
+
+
+def test_reply_lists_candidates_with_margins_only_when_searched():
+    body = b" 5 0.5 3.25 6 0.25 -1.0 7 0.125 0 8 0.0625 2"
+    action, worlds, candidates = parse_reply(b"6 512" + body)
+    assert (action, worlds) == (6, 512)
+    assert candidates[0] == {"action": 5, "p": 0.5, "margin": 3.25}
+    assert parse_reply(b"5 0" + body)[2][1]["margin"] is None
+    for bad in (b"6 512", b"9 512" + body, b"6 512" + body.replace(b"0.5", b"nan")):
+        with pytest.raises(RuntimeError):
+            parse_reply(bad)

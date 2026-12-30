@@ -27,6 +27,7 @@ import { opponentGroups, selectedOpponent } from "./model/catalog";
 import { expertV4Action } from "./model/expertV4";
 import { expertV3Action } from "./model/expertV3";
 import { expertAction } from "./model/expert";
+import { HintPanel, ReviewAnalysis } from "./components/Analysis";
 import { useCardMotion } from "./ui/useCardMotion";
 import { flushMoves, lan, lanPolicy, lateSearch, newId, opponents, recordMove, selectable, selected, updates } from "./model/lan";
 
@@ -79,6 +80,9 @@ const UNDO_KEY = "lost-cities.undo";
 function loadUndoEnabled(): boolean {
   return window.localStorage.getItem(UNDO_KEY) === "on";
 }
+
+// Experimental, so off unless switched on. Needs the LAN server's analyst.
+const ANALYSIS_KEY = "lost-cities.analysis";
 
 type Selection = Frame["selection"];
 
@@ -161,6 +165,8 @@ function App() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [viewportWidth, setViewportWidth] = useState(() => window.innerWidth);
   const [undoEnabled, setUndoEnabled] = useState(loadUndoEnabled);
+  const [analysis, setAnalysis] = useState(
+    () => selectable && window.localStorage.getItem(ANALYSIS_KEY) === "on");
   const generation = useRef(0);
   const { cardRef, deckRef, overlayRef, resetMotion } = useCardMotion();
 
@@ -178,6 +184,9 @@ function App() {
   useEffect(() => {
     window.localStorage.setItem(UNDO_KEY, undoEnabled ? "on" : "off");
   }, [undoEnabled]);
+  useEffect(() => {
+    if (selectable) window.localStorage.setItem(ANALYSIS_KEY, analysis ? "on" : "off");
+  }, [analysis]);
   useEffect(() => {
     const cursor = frames.length - 1;
     const saved: SavedGame = { version: 2, gameId, seed, mode, frames: frames.map((f, i) =>
@@ -522,6 +531,14 @@ function App() {
               />
               <span>되돌리기 · 복기에서 이어두기</span>
             </label>
+            {selectable && <label className="menu-toggle">
+              <input
+                type="checkbox"
+                checked={analysis}
+                onChange={(event) => setAnalysis(event.target.checked)}
+              />
+              <span>실험 · AI 힌트와 형세 분석</span>
+            </label>}
             <details className="history-list">
               <summary>이전 대국 · 이 브라우저 ({history.length})</summary>
               <label>기보 JSON 열기
@@ -607,6 +624,10 @@ function App() {
       <section className="score-plaque score-plaque--human" aria-label={`내 점수 ${scores[0]}`}>
         <div><strong>나 <i /></strong><small>{state.toMove === 0 && !match.done ? "내 차례" : "현재 점수"}</small></div><b>{scores[0]}</b>
       </section>
+
+      {analysis && (review
+        ? <ReviewAnalysis frames={review.frames} index={review.index} onSeek={seek} />
+        : canAct && <HintPanel key={`${gameId}/${frames.length}`} match={match} />)}
 
       {review ? <nav className="review-bar" aria-label="복기">
         <button onClick={() => seek(0)} disabled={!review.index}>처음</button>

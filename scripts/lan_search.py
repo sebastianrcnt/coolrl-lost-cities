@@ -1,6 +1,7 @@
 """Public-view protocol for the on-demand F CUDA worker."""
 
 import hashlib
+import math
 import os
 import select
 import struct
@@ -67,6 +68,26 @@ def pack_view(data):
     )
 
 
+def parse_reply(line: bytes):
+    """action worlds, then four (candidate, probability, mean total margin)."""
+    fields = line.split()
+    try:
+        if len(fields) != 14:
+            raise ValueError
+        action, worlds = int(fields[0]), int(fields[1])
+        candidates = []
+        for i in range(2, 14, 3):
+            move, p, margin = int(fields[i]), float(fields[i + 1]), float(fields[i + 2])
+            if not (0 <= move < 96 and 0 <= p <= 1.001 and math.isfinite(margin)):
+                raise ValueError
+            candidates.append(dict(action=move, p=p, margin=margin if worlds else None))
+        if action not in [c["action"] for c in candidates]:
+            raise ValueError
+    except ValueError as exc:
+        raise RuntimeError("invalid CUDA reply") from exc
+    return action, worlds, candidates
+
+
 class Search:
     def __init__(self, binary: Path, checkpoint: Path, gpu: str):
         self.command = [
@@ -126,16 +147,13 @@ class Search:
                     raise RuntimeError("incomplete query")
                 if not select.select([self.worker.stdout], [], [], 10)[0]:
                     raise RuntimeError("CUDA timeout")
-                fields = self.worker.stdout.readline(80).split()
-                if len(fields) != 2 or not all(s.isdigit() for s in fields):
-                    raise RuntimeError("invalid CUDA reply")
-                action, worlds = map(int, fields)
-                if action >= 96 or worlds != (512 if data["ptr"] >= 50 else 0):
+                action, worlds, candidates = parse_reply(self.worker.stdout.readline(512))
+                if worlds != (512 if data["ptr"] >= 50 else 0):
                     raise RuntimeError("unexpected CUDA policy")
                 self.timer = threading.Timer(90, self.close)
                 self.timer.daemon = True
                 self.timer.start()
-                return dict(action=action, worlds=worlds)
+                return dict(action=action, worlds=worlds, candidates=candidates)
             except (OSError, RuntimeError):
                 self._stop()
                 raise

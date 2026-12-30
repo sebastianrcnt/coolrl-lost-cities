@@ -17,7 +17,7 @@ import numpy as np
 
 from lost_cities_jax.bidi import MinimalActor
 from lost_cities_jax.card_head import CardActor
-from lost_cities_jax.native import load_native
+from lost_cities_jax.native import load_native, load_pure_critic
 from lost_cities_jax.opponents import policy_logits
 
 
@@ -71,6 +71,40 @@ def load_policy(path: Path, updates: int, *, pure=False):
     return model, infer
 
 
+def load_analyst(path: Path, updates: int):
+    """Pure MLP policy and critic for the experimental hints and review graph."""
+    _, actor = load_policy(path, updates, pure=True)
+    critic = load_pure_critic(path)
+    batch = 16
+
+    @jax.jit
+    def value(obs):
+        x = jnp.zeros((batch, 681), jnp.float32).at[:, :421].set(obs[:, :421])
+        x = x.at[:, 422].set(obs[:, 421]).at[:, 454].set(obs[:, 422])
+        x = x.at[:, 464:467].set(obs[:, 423:])
+        for kernel, bias in critic[:-1]:
+            x = jax.nn.relu(x @ kernel + bias)
+        # The training reward is the change in score margin divided by 50.
+        return 50 * (x @ critic[-1][0] + critic[-1][1])[:, 0]
+
+    value(jnp.zeros((batch, 426), jnp.float32)).block_until_ready()
+
+    def analyze(data):
+        obs = np.asarray(data, dtype=np.float32)
+        if obs.ndim != 2 or not 1 <= len(obs) <= batch or obs.shape[1] != 426:
+            raise ValueError("observations")
+        if not np.isfinite(obs).all():
+            raise ValueError("observations")
+        padded = np.zeros((batch, 426), np.float32)
+        padded[: len(obs)] = obs
+        return dict(
+            logits=[np.asarray(actor(row[None])).tolist() for row in obs],
+            values=np.asarray(value(padded))[: len(obs)].tolist(),
+        )
+
+    return analyze
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--bind", required=True)
@@ -86,6 +120,7 @@ def main():
     parser.add_argument("--legacy-checkpoint", type=Path)
     args = parser.parse_args()
     search = None
+    analyst = None
     previous = None
     pure = {}
     if args.pure_dir:
@@ -93,6 +128,7 @@ def main():
             pure[f"pure{update}"] = load_policy(
                 args.pure_dir / f"ppo{update}.bin", update, pure=True
             )
+        analyst = load_analyst(args.pure_dir / "ppo3000.bin", 3000)
     if args.updates == 3000:
         from scripts.lan_search import Search
         from scripts.sets_direct import load
@@ -179,6 +215,16 @@ def main():
                         return self.send_error(409)
                     result = {"saved": True}
                 elif search and self.path == f"{api}/action":
+                    try:
+                        reply = search(data)
+                        # The opponent's candidates would reveal its hand.
+                        result = dict(action=reply["action"], worlds=reply["worlds"])
+                    except (RuntimeError, OSError) as exc:
+                        self.log_error("F worker failed: %s", exc)
+                        return self.send_error(503)
+                elif analyst and self.path == "/api/analysis/pure":
+                    result = analyst(data)
+                elif analyst and search and self.path == "/api/analysis/f":
                     try:
                         result = search(data)
                     except (RuntimeError, OSError) as exc:

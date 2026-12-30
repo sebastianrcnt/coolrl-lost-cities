@@ -24,7 +24,7 @@ export function newId() {
     b => b.toString(16).padStart(2, "0")).join("");
 }
 
-async function post(endpoint: string, body: string) {
+export async function post(endpoint: string, body: string) {
   const response = await fetch(endpoint, {
     method: "POST", body, headers: { "Content-Type": "application/json" },
     signal: AbortSignal.timeout(15000),
@@ -52,8 +52,7 @@ export function searchView(match: MatchState) {
   };
 }
 
-export function pureObservation(match: MatchState) {
-  const p = match.round.toMove;
+export function pureObservation(match: MatchState, p: number = match.round.toMove) {
   const obs = matchObservation(match, p);
   const carry = Math.min(2, Math.max(-2, (match.carry[p] - match.carry[1 - p]) / 75));
   return [...obs.slice(0, 421), obs[422], carry, ...obs.slice(464, 467)];

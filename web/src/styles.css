@@ -896,3 +896,54 @@ button.card:disabled { cursor: default; }
   .result-card button { padding: 0 12px; }
   .result-table td, .result-table th { padding: 6px 2px; }
 }
+
+.analysis-panel {
+  position: absolute;
+  top: 128px;
+  left: 16px;
+  z-index: 14;
+  width: 282px;
+  max-height: calc(100% - 230px);
+  overflow-y: auto;
+  padding: 8px;
+  display: grid;
+  gap: 8px;
+  border: 1px solid var(--gold-dim);
+  border-radius: 10px;
+  background: rgba(8, 14, 13, 0.95);
+  font-size: 12px;
+}
+.analysis-panel header { display: flex; justify-content: space-between; align-items: center; color: var(--gold); font-weight: 700; }
+.analysis-panel header button { padding: 2px 8px; }
+.analysis-panel > div { display: grid; gap: 8px; }
+.analysis-panel > div[hidden] { display: none; }
+.analysis-panel p, .analysis-panel h3, .analysis-panel ol, .analysis-panel figure { margin: 0; }
+.analysis-panel h3 { margin-bottom: 4px; color: #9a9d97; font-size: 11px; }
+.analysis-panel ol { padding: 0; list-style: none; display: grid; gap: 3px; }
+.analysis-panel li { display: flex; justify-content: space-between; gap: 8px; }
+.analysis-panel b { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.analysis-margin b { font-size: 18px; }
+.analysis-panel button {
+  padding: 6px 8px;
+  border: 1px solid var(--gold-dim);
+  border-radius: 8px;
+  background: #101817;
+  cursor: pointer;
+}
+.analysis-panel button:hover, .analysis-panel button.is-active { border-color: var(--gold); }
+.analysis-gaps { display: flex; flex-wrap: wrap; gap: 4px; }
+.analysis-chart svg { width: 100%; cursor: pointer; touch-action: none; }
+.analysis-chart polyline { fill: none; stroke: var(--gold); stroke-width: 2; stroke-linejoin: round; }
+.analysis-chart text { fill: #9a9d97; font-size: 10px; }
+.analysis-zero { stroke: var(--line); stroke-width: 1; }
+.analysis-round { stroke: var(--line); stroke-dasharray: 3 3; }
+.analysis-cursor { stroke: #9a9d97; stroke-width: 1; }
+.analysis-point { fill: var(--ivory); stroke: #080e0d; stroke-width: 2; }
+.analysis-mark { fill: #080e0d; stroke: var(--ivory); stroke-width: 1.5; }
+@media (max-width: 1250px) {
+  .analysis-panel { width: 196px; }
+  .analysis-panel li { flex-wrap: wrap; gap: 0 8px; }
+}
+@media (max-width: 1023px) {
+  .analysis-panel { top: auto; bottom: 8px; left: 8px; max-height: 40%; width: min(282px, 90vw); }
+}
