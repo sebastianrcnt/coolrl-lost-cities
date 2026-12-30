@@ -7,6 +7,7 @@ root=${1:?runs/tmp directory with d50 through d97}
 envdir=${JAX_ENV_DIR:-runs/tmp/scratch-ppo1000-HFdJMP}
 script=pure_arena
 extra=()
+if [[ ${RECORD_MOVES:-0} == direct ]]; then script=sets_direct; fi
 if [[ ${RECORD_MOVES:-0} == sets ]]; then
   script=suit_arena
   extra=(--sets --update "${SETS_UPDATE:-500}")

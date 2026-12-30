@@ -20,7 +20,7 @@ DEALS = 512
 
 
 @jax.jit(static_argnames=("opponent", "record"))
-def play(net, initial, seats, key, opponent, record=False):
+def play(net, initial, seats, key, opponent, record=False, *, other=None):
     """Accumulate PPO stats from each finished board before the next deal."""
     idx = jnp.arange(len(seats))
 
@@ -31,15 +31,19 @@ def play(net, initial, seats, key, opponent, record=False):
         mask = jax.vmap(op.match_legal_action_mask)(env)
         obs = jax.vmap(op.match_observation)(env, who)
         logits = op.policy_logits(net, obs, mask, state=env, who=who)
-        move = jax.random.categorical(jax.random.fold_in(key, t), logits)
         rival = live & (who != seats)
+        if opponent == "direct":
+            if other is None:
+                raise ValueError("Direct play requires a second policy")
+            alt = op.policy_logits(other, obs, mask, state=env, who=who)
+            logits = jnp.where(rival[:, None], alt, logits)
+        move = jax.random.categorical(jax.random.fold_in(key, t), logits)
         if opponent == "v4":
-            expert = jax.vmap(op.expert_v4_action)(env.round)
+            move = jnp.where(rival, jax.vmap(op.expert_v4_action)(env.round), move)
         elif opponent == "v5":
-            expert = op.search_actions(env.round, rival)
-        else:
+            move = jnp.where(rival, op.search_actions(env.round, rival), move)
+        elif opponent != "direct":
             raise ValueError(opponent)
-        move = jnp.where(rival, expert, move)
         invalid |= jnp.any(live & ~mask[idx, move])
         after, _, _, board = jax.vmap(op.match_step_with_round)(env, move)
         end = live & board.done

@@ -41,3 +41,23 @@ def test_no_investments_and_bad_round_totals():
     totals[0, 0] = 2
     with pytest.raises(ValueError):
         summarize(totals, gap)
+
+
+def test_direct_play_swapping_actors_and_seat_preserves_actions():
+    import jax
+    import jax.numpy as jnp
+
+    from lost_cities_jax.deep_sets import VARIANTS, SetsActor
+    from scripts.pure_arena import op, play
+
+    env, seats = op.paired_bank(37, 2)
+    key = jax.random.PRNGKey(42)
+    a = SetsActor(jnp.zeros(VARIANTS[5].count))
+    b = SetsActor(jax.random.normal(key, a.weights.shape) * 0.15)
+    valid, _, margin, moves, _ = play(a, env, seats, key, "direct", record=True, other=b)
+    valid2, _, opposite, swapped, _ = play(b, env, 1 - seats, key, "direct", record=True, other=a)
+    assert valid and valid2
+    np.testing.assert_array_equal(moves, swapped)
+    np.testing.assert_array_equal(margin, -opposite)
+    with pytest.raises(ValueError, match="second policy"):
+        play(a, env, seats, key, "direct")
