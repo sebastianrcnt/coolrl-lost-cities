@@ -1,5 +1,7 @@
 # Lost Cities 전략 벤치마크 v1
 
+[통합 평가 가이드](evaluation.md)에서 대전 성적과 전략 문제 결과를 함께 해석하는 방법을 확인할 수 있다.
+
 모델이 기본 플레이를 언제 바꾸는지 고정된 국면에서 검사한다. [첫 비교 결과](results/scratchpad/2026-12-30-strategy-bench-v1/README.md)와 [모델별 비교표](results/scratchpad/2026-12-30-strategy-bench-v1/comparison.md)를 함께 본다.
 
 ## 채점 규약
