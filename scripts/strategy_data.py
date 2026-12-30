@@ -166,7 +166,7 @@ def infer(root, checkpoints, lambdas, updates):
             net, step = load_native(checkpoint)
             if (
                 raw[:8] != b"LCPPO00P"
-                or int.from_bytes(raw[32:36], "little") != 0
+                or int.from_bytes(raw[32:36], "little") != int(fields["seed"])
                 or not isinstance(net, MinimalActor)
                 or step != update * 128
             ):

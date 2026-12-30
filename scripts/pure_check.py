@@ -8,11 +8,11 @@ from pathlib import Path
 import numpy as np
 
 
-def audit(path: Path, update: int) -> str:
+def audit(path: Path, update: int, expected_seed: int = 0) -> str:
     raw = path.read_bytes()
     magic, n, games, turns, batch, epochs, size, seed, rng, step = struct.unpack_from("<8s9I", raw)
     if (magic, n, games, turns, batch, epochs, size, seed, step) != (
-        b"LCPPO00P", 1_706_593, 512, 256, 4096, 4, 1168, 0, update * 128
+        b"LCPPO00P", 1_706_593, 512, 256, 4096, 4, 1168, expected_seed, update * 128
     ) or len(raw) != 44 + 12 * n + games * size + rng:
         raise ValueError(f"invalid header or size for {path}")
     state = np.frombuffer(raw, dtype="<f4", offset=44, count=3 * n).reshape(3, n)
@@ -32,6 +32,7 @@ def audit(path: Path, update: int) -> str:
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path)
+    parser.add_argument("--seed", type=int, default=0)
     args = parser.parse_args()
     print("lambda,updates,sha256,repeat_sha256,equal,matches,train_seconds")
     for lam in (50, 60, 70, 80, 90, 97):
@@ -46,12 +47,12 @@ def main():
         config = dict(
             x.split("=") for x in (folder / "config.log").read_text().splitlines()[0].split()
         )
-        if not np.isclose(float(config["gae_lambda"]), lam / 100):
-            raise ValueError(f"Unexpected lambda for {folder}")
+        if int(config["seed"]) != args.seed or not np.isclose(float(config["gae_lambda"]), lam / 100):
+            raise ValueError(f"Unexpected seed or lambda for {folder}")
         for u in (250, 500, 750, 1000):
             suffix = "" if u == 1000 else f".update{u}"
             first, second = (
-                audit(args.root / f"d{lam}" / f"{run}.bin{suffix}", u)
+                audit(args.root / f"d{lam}" / f"{run}.bin{suffix}", u, args.seed)
                 for run in ("state", "repeat")
             )
             games = sum(int(r["matches"]) for r in rows[:u])

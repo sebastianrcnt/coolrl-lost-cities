@@ -258,10 +258,12 @@ def _policies(root, digest, positions, lambdas, updates):
                 raise ValueError("Mismatched checkpoint")
             config = (checkpoint.parent / "config.log").read_text().splitlines()[0]
             fields = dict(item.split("=") for item in config.split())
-            if fields["seed"] != "0" or not np.isclose(float(fields["gae_lambda"]), lam / 100):
+            if not np.isclose(float(fields["gae_lambda"]), lam / 100):
                 raise ValueError("Wrong seed or lambda")
             net, step = load_native(checkpoint)
             raw = checkpoint.read_bytes()
+            if int.from_bytes(raw[32:36], "little") != int(fields["seed"]):
+                raise ValueError("Wrong training seed")
             if raw[:8] != b"LCPPO00P" or not isinstance(net, MinimalActor) or step != 128 * update:
                 raise ValueError("Wrong checkpoint architecture or update")
             prob = predict_all(net, positions)

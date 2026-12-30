@@ -117,18 +117,18 @@ def summarize(totals, margin):
     }
 
 
-def checkpoint(folder, lam, update):
+def checkpoint(folder, lam, update, seed=0):
     line = (folder / "config.log").read_text().splitlines()[0]
     fields = dict(x.split("=") for x in line.split())
     settings = [float(fields[k]) for k in ("gae_lambda", "learning_rate", "entropy_coef")]
-    if int(fields["seed"]) != 0 or not np.allclose(settings, [lam / 100, 0.0003, 0.01]):
+    if int(fields["seed"]) != seed or not np.allclose(settings, [lam / 100, 0.0003, 0.01]):
         raise ValueError(folder)
     path = folder / ("state.bin" if update == 1000 else f"state.bin.update{update}")
     raw = path.read_bytes()
     net, step = load_native(path)
     if (
         raw[:8] != b"LCPPO00P"
-        or int.from_bytes(raw[32:36], "little") != 0
+        or int.from_bytes(raw[32:36], "little") != seed
         or not isinstance(net, MinimalActor)
         or step != 128 * update
     ):
@@ -136,7 +136,7 @@ def checkpoint(folder, lam, update):
     return net, hashlib.sha256(raw).hexdigest()
 
 
-def main(root):
+def main(root, seed=0):
     jax.config.update("jax_default_matmul_precision", "highest")
     bank = op.paired_bank(2026122701, DEALS)
     key = jax.random.PRNGKey(2026122702)
@@ -147,7 +147,7 @@ def main(root):
         for opponent in ("v4", "v5"):
             for update in UPDATES:
                 for lam in LAMBDAS:
-                    net, digest = checkpoint(root / f"d{lam}", lam, update)
+                    net, digest = checkpoint(root / f"d{lam}", lam, update, seed)
                     valid, totals, margin = jax.device_get(play(net, *bank, key, opponent))
                     if not valid or margin.shape != (2 * DEALS,):
                         raise ValueError((opponent, update, lam))
@@ -174,4 +174,4 @@ def main(root):
 
 
 if __name__ == "__main__":
-    main(Path(sys.argv[1]))
+    main(Path(sys.argv[1]), int(sys.argv[2]) if len(sys.argv) > 2 else 0)

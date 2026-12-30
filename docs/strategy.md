@@ -37,6 +37,21 @@ uv run python scripts/strategy_dashboard.py docs/results/scratchpad/2026-12-30-p
   docs/results/scratchpad/2026-12-30-pure-arena/matches.csv
 ```
 
+## 학습 시드 1~4 추가
+
+첫 실행에서 생성한 `runs/tmp/strategy-d/positions.npz`와 `positions.json`을 그대로 쓴다. 아래 두 학습 세션이 모두 끝난 시드부터 CPU 평가를 시작할 수 있다. 대전은 해당 GPU에서 학습이 끝난 후 실행한다. 원래 시드 0의 집계는 저장소의 2026-12-30 결과 폴더에서 읽는다.
+
+```bash
+tmux new-session -d -s d5-3090 'set -e; for s in 1 2 3 4; do bash scripts/pure_train.sh 3090 runs/tmp/pure5/s$s "$s" 60 80 97 90; done'
+tmux new-session -d -s d5-3060 'set -e; for s in 1 2 3 4; do bash scripts/pure_train.sh 3060 runs/tmp/pure5/s$s "$s" 50 70; done'
+# 학습 후
+for s in 1 2 3 4; do bash scripts/pure_seed_suite.sh runs/tmp/pure5/s$s "$s" || break; done
+tmux new-session -d -s d5-a 'set -e; for s in 1 3; do TRAIN_GPU=3060 bash scripts/pure_arena.sh runs/tmp/pure5/s$s "$s"; done'
+tmux new-session -d -s d5-b 'set -e; for s in 2 4; do TRAIN_GPU=3090 bash scripts/pure_arena.sh runs/tmp/pure5/s$s "$s"; done'
+# 모든 평가 후
+uv run python -m scripts.pure_seed_summary runs/tmp/pure5 runs/tmp/pure5/report
+```
+
 ## 해석할 때
 
 - **확정 점수**는 그 수로 끝나는 선택끼리 비교한다. 버림패를 뽑아 이어가는 수는 별도로 평가한다. 조건부 실수율을 볼 때는 얼마나 자주 끝내는지도 함께 본다. 한 장 남은 최종 라운드의 보장값 차이는 상대가 불리한 응수를 한다는 가정의 하한이다.

@@ -216,7 +216,7 @@ def report(first, last, suit, regret, policies):
                 )
 
 
-def predictors(views, root, lambdas):
+def predictors(views, root, lambdas, train_seed=0):
     yield ("uniform", "", ""), [r["mask"] / 16 for r in views]
     yield ("V4", "", ""), [np.eye(96)[r["action"]] for r in views]
     for lam, update in itertools.product(lambdas, UPDATES):
@@ -227,7 +227,7 @@ def predictors(views, root, lambdas):
             header = f.read(36)
         if (
             header[:8] != b"LCPPO00P"
-            or int.from_bytes(header[32:36], "little") != 0
+            or int.from_bytes(header[32:36], "little") != train_seed
             or not isinstance(net, MinimalActor)
             or step != 128 * update
         ):
@@ -241,6 +241,7 @@ def main():
     parser.add_argument("--root", type=Path, default=Path("runs/tmp/pured"))
     parser.add_argument("--output", type=Path, default=Path("runs/tmp/strategy-d/pairs"))
     parser.add_argument("--seed", type=int, default=2026123002)
+    parser.add_argument("--train-seed", type=int, default=0)
     parser.add_argument("--repeats", type=int, default=128, help="Per color and first seat")
     parser.add_argument("--lambdas", type=int, nargs="+", choices=LAMBDAS, default=LAMBDAS)
     args = parser.parse_args()
@@ -250,7 +251,7 @@ def main():
     first, last, suit, regret = positions(args.seed, args.repeats)
     print(f"Replayed {len(suit)} matches, 131 moves each")
     tables = {"cells": [], "paired": [], "terminal": []}
-    for model, policies in predictors((first, last), args.root, args.lambdas):
+    for model, policies in predictors((first, last), args.root, args.lambdas, args.train_seed):
         label, lam, update = model
         for table, row in report(first, last, suit, regret, policies):
             tables[table].append(dict(policy=label, lam=lam, update=update, **row))

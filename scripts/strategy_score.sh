@@ -2,7 +2,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 envdir=${JAX_ENV_DIR:-runs/tmp/scratch-ppo1000-HFdJMP}
-root=runs/tmp/strategy-d
+root=${STRATEGY_ROOT:-runs/tmp/strategy-d}
+[[ $root == runs/tmp/* && -d $root ]]
 case ${1:-} in
   --tempo) script=scripts/strategy_advanced.py; shift ;;
   --fixtures) script=scripts/strategy_fixtures.py; shift ;;
