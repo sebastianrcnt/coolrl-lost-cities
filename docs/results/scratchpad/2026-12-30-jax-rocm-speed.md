@@ -39,7 +39,7 @@ PPO1000 사이의 차이는 95% 구간 안에 0을 포함한다. 조건마다 �
 
 ## 실행 환경
 
-Docker 이미지 `rocm/dev-ubuntu-24.04:7.2.4-complete`에 `librocdxg` 1.2.2, `libdw1t64`, Python 3.12, `uv.lock`의 의존성, `jax-rocm7-plugin==0.10.2`를 설치했다. `/dev/dxg`와 `/usr/lib/wsl/lib/libdxcore.so`를 컨테이너에 연결하고 다음 환경 변수를 사용했다.
+[Dockerfile과 실행 스크립트](../../../rocm/README.md)를 함께 제공한다. Docker 이미지 `rocm/dev-ubuntu-24.04:7.2.4-complete`에 `librocdxg` 1.2.2, `libdw1t64`, Python 3.12, `uv.lock`의 의존성, `jax-rocm7-plugin==0.10.2`를 설치했다. `/dev/dxg`와 `/usr/lib/wsl/lib/libdxcore.so`를 컨테이너에 연결하고 다음 환경 변수를 사용했다.
 
 ```bash
 HSA_ENABLE_DXG_DETECTION=1
