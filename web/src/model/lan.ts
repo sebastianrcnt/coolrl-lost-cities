@@ -4,7 +4,8 @@ import { matchObservation } from "../game/matchObservation";
 import { sampleLegal, turnDraw } from "./sample";
 
 export const lan = import.meta.env.VITE_LAN_CARD === "1";
-export const updates = import.meta.env.VITE_LAN_UPDATES === "10000" ? 10000 : 5000;
+export const lateSearch = import.meta.env.VITE_LAN_UPDATES === "3000";
+export const updates = lateSearch ? 3000 : import.meta.env.VITE_LAN_UPDATES === "10000" ? 10000 : 5000;
 const pending = updates === 5000 ? "lost-cities.pending-move." : `lost-cities.pending-${updates}.`;
 export function newId() {
   return Array.from(crypto.getRandomValues(new Uint8Array(16)),
@@ -20,8 +21,35 @@ async function post(endpoint: string, body: string) {
   return response;
 }
 
+// View from the actor's seat. Neither the deal seed nor any hidden assignment
+// is sent to the search worker. The archival endpoint is separate.
+export function searchView(match: MatchState) {
+  const r = match.round;
+  const p = r.toMove;
+  const loc = r.cardLoc.map((l, i) => {
+    if (l === 1 + p) return 1;
+    if (l === 2 - p) return r.handPublic[i] ? 2 : 0;
+    if (l === 3 + p) return 3;
+    if (l === 4 - p) return 4;
+    return l;
+  });
+  return {
+    round: match.roundIdx, steps: r.stepCount, ptr: r.drawPtr,
+    carry: match.carry[p] - match.carry[1 - p],
+    loc, public: r.handPublic, piles: r.piles,
+  };
+}
+
 export const lanPolicy = {
   async action(match: MatchState, seed: string) {
+    if (lateSearch) {
+      const response = await post("/api/3000/action", JSON.stringify(searchView(match)));
+      const { action } = await response.json();
+      if (!Number.isInteger(action) || !matchLegalActionMask(match)[action]) {
+        throw new Error("Invalid F action");
+      }
+      return action;
+    }
     const obs = Array.from(matchObservation(match, match.round.toMove));
     const response = await post(`/api/${updates}/logits`, JSON.stringify(obs));
     const logits = await response.json();

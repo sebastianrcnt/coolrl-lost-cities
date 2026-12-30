@@ -1,4 +1,4 @@
-"""Serve a Card Head policy and optionally finish games in existing PPO1000 tabs."""
+"""Serve Card Head or F with late search, keeping previous tabs playable."""
 
 import argparse
 import hashlib
@@ -69,12 +69,29 @@ def main():
     parser.add_argument("--port", type=int, default=8791)
     parser.add_argument("--site", type=Path, required=True)
     parser.add_argument("--checkpoint", type=Path, required=True)
-    parser.add_argument("--updates", type=int, choices=(5000, 10000), default=5000)
+    parser.add_argument("--updates", type=int, choices=(3000, 5000, 10000), default=5000)
+    parser.add_argument("--search-binary", type=Path)
+    parser.add_argument("--gpu")
+    parser.add_argument("--previous-card", type=Path)
     parser.add_argument("--records", type=Path)
     parser.add_argument("--legacy-checkpoint", type=Path)
     args = parser.parse_args()
-    model, infer = load_policy(args.checkpoint, args.updates)
-    records = args.records or Path(f"runs/records/card060-{args.updates}")
+    search = None
+    previous = None
+    if args.updates == 3000:
+        from scripts.lan_search import Search
+        from scripts.sets_direct import load
+
+        if not args.search_binary or not args.gpu:
+            parser.error("F requires --search-binary and --gpu")
+        _, model = load(args.checkpoint, 3000)
+        search = Search(args.search_binary, args.checkpoint, args.gpu)
+        records = args.records or Path("runs/records/f060-3000-stock10")
+        if args.previous_card:
+            previous = load_policy(args.previous_card, 10000)
+    else:
+        model, infer = load_policy(args.checkpoint, args.updates)
+        records = args.records or Path(f"runs/records/card060-{args.updates}")
     api = f"/api/{args.updates}"
     legacy = load_policy(args.legacy_checkpoint, 1000) if args.legacy_checkpoint else None
     host = f"{args.bind}:{args.port}"
@@ -112,7 +129,12 @@ def main():
                 if not 0 < size <= 32768:
                     return self.send_error(413)
                 data = json.loads(self.rfile.read(size))
-                if self.path in ("/api/move", f"{api}/move"):
+                if previous and self.path == "/api/10000/move":
+                    if not isinstance(data, dict) or data.get("updates") != 10000:
+                        return self.send_error(409)
+                    save_move(Path("runs/records/card060-10000"), data, previous[0])
+                    result = {"saved": True}
+                elif self.path in ("/api/move", f"{api}/move"):
                     # Both versions may flush the same browser's offline queue.
                     if not isinstance(data, dict):
                         return self.send_error(400)
@@ -123,11 +145,26 @@ def main():
                     else:
                         return self.send_error(409)
                     result = {"saved": True}
-                elif self.path == f"{api}/logits" or (legacy and self.path == "/api/logits"):
+                elif search and self.path == f"{api}/action":
+                    try:
+                        result = search(data)
+                    except (RuntimeError, OSError) as exc:
+                        self.log_error("F worker failed: %s", exc)
+                        return self.send_error(503)
+                elif (
+                    (not search and self.path == f"{api}/logits")
+                    or (previous and self.path == "/api/10000/logits")
+                    or (legacy and self.path == "/api/logits")
+                ):
                     obs = np.asarray(data, dtype=np.float32)
                     if obs.shape != (501,) or not np.isfinite(obs).all():
                         return self.send_error(400)
-                    policy = infer if self.path == f"{api}/logits" else legacy[1]
+                    if self.path == "/api/logits":
+                        policy = legacy[1]
+                    elif previous:
+                        policy = previous[1]
+                    else:
+                        policy = infer
                     result = np.asarray(policy(obs[None])).tolist()
                 else:
                     return self.send_error(404)

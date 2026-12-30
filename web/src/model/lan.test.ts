@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { matchFromOrders, matchStep } from "../game/match";
 import { currentHandSorted } from "../game/engine";
 import { matchFromSeed } from "../game/random";
-import { flushMoves, recordMove, updates } from "./lan";
+import { flushMoves, recordMove, searchView, updates } from "./lan";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -34,4 +34,20 @@ it("retains unsent actions and retries the same event with its original deal", a
     drawn: deckOrders[0][16], placeType: 1, drawSource: 0, done: false,
   });
   expect(status).toHaveBeenLastCalledWith("기보 저장됨");
+});
+
+it("hides the opponent's private cards and deck order from search", () => {
+  const { deckOrders, coinFlips } = matchFromSeed("privacy");
+  const before = matchFromOrders(deckOrders, coinFlips, 3);
+  const other = structuredClone(before);
+  const r = other.round;
+  const hidden = currentHandSorted(r, r.toMove === 0 ? 1 : 0)[0];
+  const stock = r.deckOrder[r.drawPtr];
+  r.cardLoc[stock] = r.cardLoc[hidden];
+  r.cardLoc[hidden] = 0;
+  r.deckOrder[r.drawPtr] = hidden;
+  expect(searchView(before)).toEqual(searchView(other));
+  expect(searchView(before).loc.filter(v => v === 0)).toHaveLength(52);
+  r.handPublic[stock] = true;
+  expect(searchView(other).loc[stock]).toBe(2);
 });

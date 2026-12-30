@@ -1,4 +1,25 @@
-# LAN 또는 Tailscale에서 Card Head와 대국하기
+# LAN 또는 Tailscale에서 대국하기
+
+## 현재 Tailscale 상대 · F PPO3000
+
+[종반 탐색 비교](results/scratchpad/2026-12-30-f-late-search/README.md)에서 평균 점수 차가 가장 컸던 설정을 사용한다. 덱 11장 이상에서는 F의 Top1을 선택하고 10장 이하에서는 상위 네 행동에 같은 가상 배분 512개를 적용한다. 후속 수는 양쪽 모두 F의 정책에서 표본을 뽑아 라운드가 끝날 때까지 둔다. 관측에서 난수 키를 만들어 같은 국면에서 재시도할 수 있다. 실험에서는 경기 번호로 키를 만들었으므로 각 수의 결과까지 같다고 보장하지 않는다.
+
+추론 요청은 현재 플레이어가 아는 카드 위치와 공개된 버림 더미 순서를 보낸다. 분석용 기보 요청은 별도이며 전체 상태를 `runs/records/f060-3000-stock10/`에 보관한다. 로그인 없는 HTTP이므로 Tailscale IPv4에만 바인딩한다. 3060 Ti의 Docker 작업자는 요청이 있을 때 시작해 90초간 요청이 없으면 종료한다. 대국 중 같은 GPU에 학습을 올리면 자원을 공유한다.
+
+```bash
+base="$PWD/runs/serve/f3000"
+bash cuda/build_lan_search.sh "$base"
+cp runs/tmp/cuda-rYHZnz/state.bin "$base/state.bin"
+(cd web && VITE_LAN_CARD=1 VITE_LAN_UPDATES=3000 npm run build -- --outDir "$base/site")
+JAX_PLATFORMS=cpu uv run --frozen python -m scripts.serve_card_lan \
+  --bind "$(tailscale ip -4)" --port 8791 --updates 3000 \
+  --site "$base/site" --checkpoint "$base/state.bin" --search-binary "$base/lan_search" \
+  --gpu GPU-6f065d8a-f148-1c17-de7b-6810d4a7277e --previous-card runs/tmp/cuda-4x7NqS/state.bin
+```
+
+현재는 사용자 서비스 lost-cities-tailnet.service에서 실행한다. 같은 포트에 중복 실행하지 않는다. --previous-card 옵션으로 기존 PPO10000 탭의 추론과 저장을 지원한다. 새 빌드와 이전 빌드는 진행 중인 대국의 브라우저 저장 키가 다르다.
+
+## 기존 Card Head 배포
 
 전용 웹 빌드가 같은 서버의 CPU 액터를 호출한다. 기본 웹 빌드와 배포용 ONNX 파일은 그대로 쓴다. 이 서버는 인증이 없는 HTTP이므로 신뢰하는 로컬 네트워크에만 바인딩한다. 접속자는 모두 같은 체크포인트와 대국한다. 다른 사람도 접근 가능한 네트워크에는 노출하지 않는다.
 
