@@ -303,9 +303,9 @@ function App() {
 
   /** Deal a game. Without a seed this rolls a fresh one; the same seed always
    *  reproduces the same deal, so `restart(seed)` also replays the current one. */
-  function restart(nextSeed: string = randomSeed(), nextMode: Mode = mode) {
+  function restart(nextSeed: string = randomSeed(), nextMode: Mode = mode, keepMotion = false) {
     generation.current += 1;
-    resetMotion();
+    if (!keepMotion) resetMotion();
     setSeed(nextSeed);
     setGameId(newId());
     setReview(null);
@@ -352,7 +352,9 @@ function App() {
   function branch(items: Frame[], index: number, gameSeed: string) {
     const target = items[index].state;
     if (target.done) return;
-    restart(gameSeed, target.totalRounds as Mode);
+    // Within the same deal only the taken-back cards should move.
+    const sameDeal = gameSeed === seed && target.roundIdx === match.roundIdx;
+    restart(gameSeed, target.totalRounds as Mode, sameDeal);
     setFrames(items.slice(0, index + 1));
   }
 
