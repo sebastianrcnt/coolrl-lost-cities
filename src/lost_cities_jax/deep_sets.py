@@ -1,4 +1,4 @@
-"""Reference for the native color-equivariant, two-level set policies."""
+"""Shared color encoders with mean pooling or ordered concatenation."""
 
 from typing import NamedTuple
 
@@ -10,6 +10,11 @@ class Shape(NamedTuple):
     width: int
     hidden: int
     paired: bool
+    concat: bool = False
+
+    @property
+    def context(self):
+        return self.width * (5 if self.concat else 1)
 
     @property
     def outputs(self):
@@ -19,7 +24,7 @@ class Shape(NamedTuple):
     def count(self):
         w, h = self.width, self.hidden
         extra = 3 * w * w + h * h if w == 256 else 0
-        return 88 * w + (2 * w + 32 + self.outputs) * h + extra
+        return 88 * w + (w + self.context + 32 + self.outputs) * h + extra
 
 
 VARIANTS = (
@@ -27,6 +32,8 @@ VARIANTS = (
     Shape(256, 512, False),
     Shape(64, 64, True),
     Shape(256, 512, True),
+    Shape(64, 64, False, True),
+    Shape(64, 64, True, True),
 )
 SHAPES = {s.count: s for s in VARIANTS}
 PARAMETERS = VARIANTS[0].count
@@ -52,7 +59,7 @@ def combine(scores, colors, paired):
 def logits(weights, obs, *, activation=jax.nn.relu):
     """Infer the architecture from the static length of the packed checkpoint."""
     shape = SHAPES[weights.size]
-    w, h, _ = shape
+    w, h, context = shape.width, shape.hidden, shape.context
     batch = obs.shape[:-1]
     obs = obs.reshape(-1, 501)
     n = len(obs)
@@ -82,7 +89,7 @@ def logits(weights, obs, *, activation=jax.nn.relu):
     suits = activation(dense(local, w))
     if w == 256:
         suits = activation(dense(suits, w))
-    pooled = suits.mean(axis=1)
+    pooled = suits.reshape(n, context) if shape.concat else suits.mean(axis=1)
     if w == 256:
         pooled = activation(dense(pooled, w))
         pooled = activation(dense(pooled, w))
@@ -95,9 +102,9 @@ def logits(weights, obs, *, activation=jax.nn.relu):
     global_info = jnp.concatenate(
         [pooled, obs[:, 420:423], obs[:, 453:471], jnp.ones((n, 1))], axis=1
     )
-    shared = jnp.broadcast_to(global_info[:, None], (n, 14, w + 22))
+    shared = jnp.broadcast_to(global_info[:, None], (n, 14, context + 22))
     x = jnp.concatenate(
-        [candidate, shared[..., :w], jax.nn.one_hot(rank, 10), shared[..., w:]], axis=-1
+        [candidate, shared[..., :context], jax.nn.one_hot(rank, 10), shared[..., context:]], axis=-1
     )
     x = activation(dense(x, h))
     if w == 256:

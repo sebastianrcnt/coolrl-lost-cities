@@ -12,7 +12,7 @@ from lost_cities_jax.native import load_native
 from lost_cities_jax.opponents import policy_logits
 
 
-@pytest.mark.parametrize("shape", VARIANTS)
+@pytest.mark.parametrize("shape", [s for s in VARIANTS if not s.concat])
 def test_color_permutations(shape):
     rng = np.random.default_rng(91)
     x = rng.random(501, dtype=np.float32)
@@ -34,6 +34,24 @@ def test_color_permutations(shape):
         expected = z[0, slots][..., np.r_[0, 1 + perm]]
         np.testing.assert_allclose(z[i], expected, atol=2e-5)
     np.testing.assert_allclose(z[0, 0], z[0, 1])
+
+
+@pytest.mark.parametrize("base,expanded", [(0, 4), (2, 5)])
+def test_concat_starts_at_mean_and_can_distinguish_colors(base, expanded):
+    rng = np.random.default_rng(12)
+    weights = rng.normal(0, 0.05, VARIANTS[base].count).astype("f")
+    start, size = (88 + 64) * 64, 64 * 64
+    block = weights[start : start + size] / 5
+    wide = np.concatenate([weights[:start], np.tile(block, 5), weights[start + size :]])
+    assert wide.size == VARIANTS[expanded].count
+    obs = jnp.zeros((2, 501)).at[:, :56:7].set(1)
+    # Swap only the two unheld colors. No slot or pile rank changes.
+    obs = obs.at[0, 424].set(1).at[1, 425].set(1)
+    ref = logits(jnp.asarray(weights), obs)
+    np.testing.assert_allclose(logits(jnp.asarray(wide), obs), ref, atol=1e-6)
+    wide[start + size : start + 2 * size] = 1
+    result = logits(jnp.asarray(wide), obs)
+    assert not np.allclose(result[0, :6:5], result[1, :6:5])
 
 
 @pytest.mark.parametrize("shape", VARIANTS)
@@ -83,3 +101,20 @@ def test_paired_contrasts():
     extra = list(compare(np.vstack([margins, margins[3]])))
     assert extra[:-1] == list(rows.values())
     assert extra[-1]["win"] == extra[-1]["lead"] == 0
+    concat = {r["contrast"]: r for r in compare(margins, concat=True)}
+    assert concat["E-A"]["win"] == 0.25 and concat["F-C"]["win"] == 0.5
+
+
+def test_color_probe_maps_slots_and_draws_together():
+    from scripts.sets_color_probe import rotate
+
+    obs = np.arange(501, dtype="f")[None, :]
+    obs[:, :420] = 0
+    obs[0, 7 * np.array([0, 1, 8, 12, 26, 46, 49, 57])] = 1
+    shifted, mapping = rotate(obs, 1)
+    # Original last color now comes first. Slot 6 discards and draws color 0.
+    assert mapping[0, 6 * 12 + 6 + 1] == 6 + 2
+    assert mapping[0, 0] == 2 * 12
+    restored, inverse = rotate(shifted, -1)
+    np.testing.assert_array_equal(restored, obs)
+    np.testing.assert_array_equal(inverse[0, mapping[0]], np.arange(96))

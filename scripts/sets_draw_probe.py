@@ -94,7 +94,7 @@ def main():
             net, step = load_native(path)
             if step != 64000:
                 raise ValueError(path)
-            model = "ABCD"[VARIANTS.index(SHAPES[net.weights.size])]
+            model = "ABCDEF"[VARIANTS.index(SHAPES[net.weights.size])]
             row = {"model": model, **measure(net, examples)}
             if writer is None:
                 writer = csv.DictWriter(stream, fieldnames=row.keys(), lineterminator="\n")

@@ -6,7 +6,7 @@ file=${1:?native Deep Sets state.bin}
 steps=${2:-12}
 [[ $steps =~ ^[0-9]+$ && $steps -ge 6 && -f $file ]] || exit 2
 export DEEP_SETS=${DEEP_SETS:-4} GAE_LAMBDAS=${GAE_LAMBDAS:-0.60} REPEAT=1 PROFILE_PPO=1
-[[ $DEEP_SETS =~ ^[1-4]$ ]] || exit 2
+[[ $DEEP_SETS =~ ^[1-6]$ ]] || exit 2
 mkdir -p runs/tmp
 root=$(mktemp -d runs/tmp/sets-profile-XXXXXX)
 echo "$root"

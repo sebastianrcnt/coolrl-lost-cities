@@ -39,7 +39,7 @@ __global__ void pack(const BF *obs, Act *x, int *ids) {
 }
 
 // Each lane owns one hidden coordinate. The 14 candidates are eight hand
-// cards, the stock and five piles. No color or hand index enters the MLP.
+// cards, the stock and five piles. Only concat exposes the color order.
 template<bool backward>
 __global__ void pool(const BF *obs, const int *ids, Act *s, Act *x, Act *global) {
   int b = blockIdx.x, i = threadIdx.x;
@@ -57,17 +57,21 @@ __global__ void pool(const BF *obs, const int *ids, Act *s, Act *x, Act *global)
   for (int j = 0; j < tokens; ++j, x += features) {
     int id = ids[j], color = j < 8 ? id / 12 : j - 9;
     if constexpr (backward) {
-      mean += (large ? 1.f : .2f) * float(x[width + i]);
+      if constexpr (concat) {
+        for (int c = 0; c < colors; ++c) h[c] += float(x[(1 + c) * width + i]);
+      } else mean += (large ? 1.f : .2f) * float(x[width + i]);
       for (int c = 0; c < colors; ++c)
         if (color == c) h[c] += float(x[i]);
     } else {
       x[i] = color < 0 ? 0.f : fmaxf(0, float(s[color * width]));
-      x[width + i] = mean;
+      if constexpr (concat) {
+        for (int c = 0; c < colors; ++c) x[(1 + c) * width + i] = h[c];
+      } else x[width + i] = mean;
       if (i < 32) {
         float v = i < 10 ? float(id >= 0 && rank(id) == i) :
                   i < 13 ? float(obs[420 + i - 10]) :
                   i < 31 ? float(obs[453 + i - 13]) : 1.f;
-        x[2 * width + i] = v;
+        x[width + context + i] = v;
       }
     }
   }
@@ -221,6 +225,16 @@ struct Actor {
     std::vector<float> w(sets_weights);
     std::normal_distribution<float> normal;
     for (int i = 0; i < readout; ++i) {
+      // Start with the same function and RNG stream as mean pooling.
+      // The five slices are separate parameters after initialization.
+      if constexpr (concat) {
+        constexpr int start = decoder + width * hidden;
+        if (i >= start && i < start + context * hidden) {
+          w[i] = i < start + width * hidden ? normal(gen) * .125f / colors
+                                             : w[i - width * hidden];
+          continue;
+        }
+      }
       float sd = i < suit2 ? .25f : i < decoder ? sqrtf(2.f / width) :
                  i < decoder2 ? (large ? sqrtf(2.f / features) : .125f) : sqrtf(2.f / hidden);
       w[i] = normal(gen) * sd;

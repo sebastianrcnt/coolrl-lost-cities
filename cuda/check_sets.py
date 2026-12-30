@@ -91,7 +91,22 @@ def check(path, data, mode="reference"):
         if rel_z > 1e-5 or rel_grad > 0.005 or tv.mean() > 1e-5:
             raise ValueError("Large factored decoder deviation from FP32")
     else:
-        np.testing.assert_allclose(z, expected, rtol=1e-5, atol=3e-5)
+        if SHAPES[actor.weights.size].concat and not np.allclose(
+            z, expected, rtol=1e-5, atol=3e-5
+        ):
+            # Long FP32 sums can cancel in the 416-input decoder. Adjudicate
+            # disagreements against FP64 without increasing the tolerance.
+            with jax.enable_x64():
+                oracle = np.asarray(logits(actor.weights.astype("float64"), jnp.asarray(obs, "f8")))
+            disputed = ~np.isclose(z, expected, rtol=1e-5, atol=3e-5)
+            print(
+                f"fp32_disagreements={disputed.sum()} legal={(disputed & mask).sum()} "
+                f"cuda_error={abs(z - oracle)[disputed].max():.8g} "
+                f"jax_error={abs(expected - oracle)[disputed].max():.8g}"
+            )
+            np.testing.assert_allclose(z, oracle, rtol=1e-5, atol=3e-5)
+        else:
+            np.testing.assert_allclose(z, expected, rtol=1e-5, atol=3e-5)
         if inspect and not np.allclose(grad, g, rtol=1e-4, atol=1e-5):
             check_relu(actor.weights, jnp.asarray(obs), jnp.asarray(dz), grad, activations)
         else:
