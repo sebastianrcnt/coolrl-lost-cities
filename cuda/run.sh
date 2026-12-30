@@ -92,7 +92,7 @@ mkdir -p runs/tmp
 out=$(mktemp -d runs/tmp/cuda-XXXXXX)
 echo "$out"
 image=nvidia/cuda:13.0.1-devel-ubuntu24.04
-key=$({ echo "$sets_kernel $sets $finish ${penalties:+penalized} ${limits:+capped} $restarts $models $card $card_input $card_id $bidi $shape_flags ${TRACE:-0}"; docker image inspect --format '{{.Id}}' "$image"; sha256sum cuda/{run.sh,bidi_flags.sh,*.cu,*.cuh}; } | sha256sum | cut -d' ' -f1)
+key=$({ echo "$bonus_weight $sets_kernel $sets $finish ${penalties:+penalized} ${limits:+capped} $restarts $models $card $card_input $card_id $bidi $shape_flags ${TRACE:-0}"; docker image inspect --format '{{.Id}}' "$image"; sha256sum cuda/{run.sh,bidi_flags.sh,*.cu,*.cuh}; } | sha256sum | cut -d' ' -f1)
 if [[ ${PROFILE_PPO:-0} == 1 ]]; then
   [[ ${1:-1} -ge 3 ]] || { echo "Profiling requires at least 3 updates"; exit 2; }
   key="$key-cupti-$(sha256sum cuda/tiny/activity.cpp | cut -d' ' -f1)"
@@ -110,7 +110,7 @@ fi
 date +%s.%N > "$out/start"
 docker run --rm --network none --user "$(id -u):$(id -g)" \
   "${mount[@]}" -e PPO_MODELS="$models" -e PPO_TRACE="${TRACE:-0}" -e SAVE_EVERY="${SAVE_EVERY:-0}" \
-  -e SETS_KERNEL="$sets_kernel" -e DEEP_SETS="$sets" -e PURE_MLP="$pure" -e PPO_CARD_HEAD="$card" -e BIDI="$bidi" -e SAME_SEED="${SAME_SEED:-0}" -e LEARNING_RATES="${LEARNING_RATES:-}" \
+  -e SETS_BONUS_WEIGHT="$bonus_weight" -e SETS_KERNEL="$sets_kernel" -e DEEP_SETS="$sets" -e PURE_MLP="$pure" -e PPO_CARD_HEAD="$card" -e BIDI="$bidi" -e SAME_SEED="${SAME_SEED:-0}" -e LEARNING_RATES="${LEARNING_RATES:-}" \
   -e OPENING_PENALTIES="$penalties" -e PENALTY_FADE="$fade" -e BEST_FINISH="$finish" \
   -e OPENING_LIMITS="$limits" -e RESTARTS="$restarts" -e CARD_ID="$card_id" \
   -e ENTROPY_COEFS="${ENTROPY_COEFS:-}" -e GAE_LAMBDAS="${GAE_LAMBDAS:-}" \
@@ -120,7 +120,7 @@ docker run --rm --network none --user "$(id -u):$(id -g)" \
   -v "$PWD/$cache:/build" --entrypoint bash "$image" -ec '
   if [[ ! -x /build/train ]]; then
     flags=()
-    if [[ "$DEEP_SETS" != 0 ]]; then flags+=(-DPPO_SETS="$DEEP_SETS" -DSETS_KERNEL="$SETS_KERNEL"); fi
+    if [[ "$DEEP_SETS" != 0 ]]; then flags+=(-DSETS_BONUS_WEIGHT="$SETS_BONUS_WEIGHT" -DPPO_SETS="$DEEP_SETS" -DSETS_KERNEL="$SETS_KERNEL"); fi
     if [[ "$PURE_MLP" == 1 ]]; then flags+=(-DPPO_PURE); fi
     if [[ "$PROFILE_PPO" == 1 ]]; then
       flags+=(-DPPO_CUPTI cuda/tiny/activity.cpp -lcupti)

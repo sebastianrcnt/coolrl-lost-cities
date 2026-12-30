@@ -48,7 +48,7 @@ def check_relu(weights, obs, dz, grad, activations):
     np.testing.assert_allclose(grad, aligned, rtol=1e-4, atol=1e-5)
 
 
-def check(path, data, mode="reference"):
+def check(path, data, mode="reference", bonus_weight=1):
     actor, _ = load_native(path)
     with data.open("rb") as f:
         obs = np.fromfile(f, jnp.bfloat16, 512 * 512).reshape(512, 512)[:, :501].astype("f")
@@ -64,7 +64,7 @@ def check(path, data, mode="reference"):
     if SHAPES[actor.weights.size].auxiliary:
         def extra(w):
             _, pred = logits(w, jnp.asarray(obs), with_aux=True)
-            return auxiliary_loss(pred, jnp.asarray(obs))
+            return auxiliary_loss(pred, jnp.asarray(obs), int(bonus_weight))
 
         extra_grad = np.asarray(jax.grad(extra)(actor.weights))
         # The tail is supervised only, so a large policy gradient cannot mask errors.

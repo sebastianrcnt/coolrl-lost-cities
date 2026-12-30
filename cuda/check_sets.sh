@@ -17,9 +17,9 @@ flock 9
 docker run --rm --network none --user "$(id -u):$(id -g)" \
   --gpus "device=$gpu" \
   -v "$PWD:/work:ro" -v "$PWD/$d:/out" -v "$(realpath "$checkpoint"):/input.bin:ro" \
-  -w /work -e SETS_KERNEL="$sets_kernel" -e DEEP_SETS="$DEEP_SETS" -e HOME=/tmp --entrypoint bash nvidia/cuda:13.0.1-devel-ubuntu24.04 -ec '
-    nvcc -DSETS_KERNEL="$SETS_KERNEL" -DPPO_SETS="$DEEP_SETS" --default-stream per-thread -O3 -std=c++17 -arch=sm_86 cuda/check_sets.cu -lcublas -lcublasLt -o /out/check
+  -w /work -e SETS_BONUS_WEIGHT="$bonus_weight" -e SETS_KERNEL="$sets_kernel" -e DEEP_SETS="$DEEP_SETS" -e HOME=/tmp --entrypoint bash nvidia/cuda:13.0.1-devel-ubuntu24.04 -ec '
+    nvcc -DSETS_BONUS_WEIGHT="$SETS_BONUS_WEIGHT" -DSETS_KERNEL="$SETS_KERNEL" -DPPO_SETS="$DEEP_SETS" --default-stream per-thread -O3 -std=c++17 -arch=sm_86 cuda/check_sets.cu -lcublas -lcublasLt -o /out/check
     /out/check /input.bin /out/data
   '
 flock -u 9
-JAX_PLATFORMS=cpu uv run python cuda/check_sets.py "$checkpoint" "$d/data" "${SETS_KERNEL:-reference}"
+JAX_PLATFORMS=cpu uv run python cuda/check_sets.py "$checkpoint" "$d/data" "${SETS_KERNEL:-reference}" "$bonus_weight"

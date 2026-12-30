@@ -145,8 +145,9 @@ def auxiliary_targets(obs):
     return length, bets, score
 
 
-def auxiliary_loss(pred, obs):
+def auxiliary_loss(pred, obs, bonus_weight=1):
     length, bets, score = auxiliary_targets(obs)
+    weight = jnp.where(length >= 8, float(bonus_weight), 1.0)
 
     def ce(z, target):
         return -(jax.nn.log_softmax(z) * jax.nn.one_hot(target.astype(jnp.int32), z.shape[-1])).sum(
@@ -156,8 +157,11 @@ def auxiliary_loss(pred, obs):
     return (
         0.1
         * (
-            ce(pred[..., :13], length)
-            + ce(pred[..., 13:17], bets)
-            + 0.5 * (pred[..., 17] - score / 40) ** 2
+            weight
+            * (
+                ce(pred[..., :13], length)
+                + ce(pred[..., 13:17], bets)
+                + 0.5 * (pred[..., 17] - score / 40) ** 2
+            )
         ).mean()
     )

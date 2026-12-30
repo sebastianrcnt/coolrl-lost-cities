@@ -61,6 +61,8 @@ def _recipe(name, a, b, rng):
     # In local color coordinates 0..2 are wagers; ID 3 is rank 2.
     a *= 12
     b *= 12
+    if name == "eight":
+        return [*range(a + 3, a + 11), b + 3], [a + 11, b + 11], a + 11
     if name == "bonus":
         return [*range(a + 3, a + 10), b + 3], [a + 10, b + 11], a + 10
     if name == "multiplier":
@@ -103,7 +105,7 @@ def _deal(name, a, b, rng):
     actions = [0] * 43
     actions[::2] = _fifo(rest, k, 22)
     actions[1::2] = _fifo(mine, len(plays), 21)
-    if name in ("multiplier", "bonus", "open"):
+    if name in ("multiplier", "bonus", "open", "eight"):
         control = actions.copy()
         control[1] += 6
         yield name + "_off", deck, control, target

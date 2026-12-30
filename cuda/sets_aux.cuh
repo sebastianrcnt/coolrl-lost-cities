@@ -1,4 +1,7 @@
 #pragma once
+#ifndef SETS_BONUS_WEIGHT
+#define SETS_BONUS_WEIGHT 1
+#endif
 // One warp per expedition. The three training-only heads predict length
 // (0..12), wager count (0..3), and current score in units of 40 points.
 namespace sets {
@@ -15,6 +18,7 @@ __global__ void auxiliary_grad(const float *hist, float *pred, int n) {
     points += (k + 1) * present;
   }
   float scale = .1f / n;
+  if (length >= 8) scale *= SETS_BONUS_WEIGHT;
   if (lane < 17) {
     int start = lane < 13 ? 0 : 13, end = lane < 13 ? 13 : 17;
     float peak = pred[start], sum = 0;

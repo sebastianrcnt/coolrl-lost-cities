@@ -170,3 +170,19 @@ def test_auxiliary_targets_and_policy_isolation():
     policy, pred = logits(weights, obs, with_aux=True)
     np.testing.assert_array_equal(policy, logits(weights[: VARIANTS[5].count], obs))
     assert np.isfinite(auxiliary_loss(pred, obs))
+
+
+def test_bonus_weight_only_changes_gradients_for_completed_expeditions():
+    import jax
+
+    from lost_cities_jax.deep_sets import auxiliary_loss
+
+    obs = jnp.zeros((1, 501))
+    for color, n in enumerate((0, 6, 7, 8, 9)):
+        obs = obs.at[0, 84 * color + 1 + 7 * jnp.arange(n)].set(1)
+    pred = jnp.zeros((1, 5, 18))
+    grad = jax.grad(auxiliary_loss)
+    ref = grad(pred, obs)
+    weighted = grad(pred, obs, 32)
+    np.testing.assert_allclose(weighted[:, :3], ref[:, :3])
+    np.testing.assert_allclose(weighted[:, 3:], 32 * ref[:, 3:])

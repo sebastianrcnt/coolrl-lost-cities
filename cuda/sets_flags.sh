@@ -18,3 +18,8 @@ if [[ ${DEEP_SETS:-0} == 8 && $sets_kernel != 0 ]]; then
   echo "F auxiliary training requires SETS_KERNEL=reference" >&2
   exit 2
 fi
+bonus_weight=${SETS_BONUS_WEIGHT:-1}
+if [[ ! $bonus_weight =~ ^[1-9][0-9]{0,2}$ || ( $bonus_weight != 1 && ${DEEP_SETS:-0} != 8 ) ]]; then
+  echo "SETS_BONUS_WEIGHT must be 1..999 and requires DEEP_SETS=8 when nondefault" >&2
+  exit 2
+fi

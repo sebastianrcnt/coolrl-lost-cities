@@ -263,6 +263,7 @@ int main(int argc, char **argv) try {
   sets::Actor actor(handle, opt, rng[0]);
   Network critic(handle, opt, sets_weights, 681, 1, 2 * M, rng, 2 * N * CStride);
   fprintf(stderr, "deep_sets=%d actor_parameters=%d sets_kernel=%d\n", PPO_SETS, sets_weights, SETS_KERNEL);
+  if constexpr (sets::auxiliary) fprintf(stderr, "sets_bonus_weight=%d\n", SETS_BONUS_WEIGHT);
 #elif defined(PPO_BIDI)
   checkpoint::check(!legacy, "bidi requires a full transformer checkpoint");
   constexpr int nw = model_weights;
