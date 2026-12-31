@@ -4,6 +4,7 @@
 
 ## 색 대칭 구조: 트랜스포머, 평균 모델, Deep Sets
 
+- 2027-01-01 [액터의 어텐션과 단순 평균, PPO3000, LCSS v2 평가용 첫 채점](scratchpad/2027-01-01-attention-or-mean/README.md)
 - 2026-12-31 ["At least k" input columns for the MLP](scratchpad/2026-12-31-thermometers.md)
 - 2026-12-31 [6개 구조 PPO1000 · 5시드 결과](scratchpad/2026-12-31-six-ppo1000/README.md)
 - 2026-12-31 [단일 시드 스윕의 추가 검증](scratchpad/2026-12-31-seeds/README.md)
@@ -29,6 +30,7 @@
 
 ## 판단력 평가와 탐색
 
+- 2027-01-01 [점수를 비교해야 풀리는 국면으로 다시 노출하기, 노출을 멈춘 뒤](scratchpad/2027-01-01-bonus-balanced/README.md)
 - 2027-01-01 [LCSS v2 첫 버전](scratchpad/2027-01-01-lcss-v2/README.md)
 - 2026-12-31 [보너스 노출 실험](scratchpad/2026-12-31-bonus-exposure/README.md)
 - 2026-12-31 [F PPO3000은 어느 쪽을 먼저 여는가](scratchpad/2026-12-31-support/README.md)

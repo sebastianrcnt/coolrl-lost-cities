@@ -4,17 +4,11 @@
 
 ## 지금까지 확인한 것
 
-- **실전은 강하다.** 색 토큰 트랜스포머 PPO3000은 규칙 봇 V4를 83%, V5를 58% 이긴다. [학습과 커널](docs/results/scratchpad/2026-12-31-round-cut-and-cuda-kernels.md)
+- **실전은 강하다.** 색 토큰 트랜스포머는 PPO1000에서 규칙 봇 V4를 약 81%, V5를 약 54% 이긴다(5시드). [노출 실험의 기준 모델](docs/results/scratchpad/2026-12-31-bonus-exposure/README.md)
 - **그런데 조건이 바뀌어도 답을 바꾸지 않는 문제가 많다.** 8장 보너스 문항을 한쪽만 채점하면 98~100%지만, 같은 국면에서 장수만 바꾼 쌍으로 채점하면 0~6%다. [모델 8개의 비교](docs/results/2026-12-31-color-ablation-and-bench.md), [한쪽 채점의 문제](docs/results/scratchpad/2026-12-31-one-sided-pairs/README.md)
-- **보너스 국면을 자주 겪게 하면 이 쌍은 풀지만 장수 세기로 푼다.** 7번째 카드여도 9가 나은 문제는 2%만 맞혔고 V4전 승률은 81%에서 약 41%로 떨어졌다. [보너스 노출 실험](docs/results/scratchpad/2026-12-31-bonus-exposure/README.md)
-- **어텐션 없이 평균만 써도 PPO1000에서는 더 강했다.** 3시드이고 두 조건의 GPU와 커널이 달랐다. [비교](docs/results/2026-12-31-color-ablation-and-bench.md)
-
-## 진행 중인 실험
-
-| 질문 | 계획 |
-|---|---|
-| 장수 세기로 풀 수 없는 국면을 겪으면 점수를 비교하는가 | [bonus-balanced](docs/plans/bonus-balanced.md) |
-| 같은 장비에서 PPO3000까지 학습해도 평균이 어텐션보다 강한가 | [attention-or-mean](docs/plans/attention-or-mean.md) |
+- **무엇을 겪게 하느냐에 따라 배우는 것이 다르다.** 장수만 세도 풀리는 보너스 국면을 섞으면 장수 규칙을, 점수를 비교해야 풀리는 국면을 섞으면 비교를 배운다. 이미 잘 두는 정책에 섞으면 실전 승률도 유지되지만, 처음부터 섞으면 대부분 약해진다. [점수 비교 국면](docs/results/scratchpad/2027-01-01-bonus-balanced/README.md)
+- **노출을 멈추면 잊는다.** 비교를 배운 다섯 시드 모두 노출 없는 자가대국 500회 만에 습관으로 돌아갔다. 노출을 계속하면 네 시드가 유지했다. 두 조건의 승률 차이는 보이지 않았다. 승률만 보면 이 차이를 알 수 없다. [같은 문서](docs/results/scratchpad/2027-01-01-bonus-balanced/README.md)
+- **학습을 3,000회로 늘려도 강해지지 않았다.** 자가대국이 끝나지 않는 정체가 생기고 시드 차이가 커진다. 액터의 어텐션을 평균으로 바꾼 모델과의 차이는 보이지 못했다. [PPO3000 비교와 LCSS v2](docs/results/scratchpad/2027-01-01-attention-or-mean/README.md)
 
 ## 평가
 
