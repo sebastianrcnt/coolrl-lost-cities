@@ -1,5 +1,7 @@
 """Phases 2-4: match reward, match observation, asymmetric critic, both-seat training."""
 
+import json
+
 import jax
 import jax.numpy as jnp
 import numpy as np
@@ -16,12 +18,15 @@ from lost_cities_jax.match_obs import (
 from lost_cities_jax.match_ppo import (
     MIN_MATCH_PLIES,
     create_match_train_state,
+    gae_lambda,
+    learning_rate_scale,
     make_match_rollout_fn,
     make_match_train_iteration,
     match_ppo_update,
     match_reward,
+    match_train,
 )
-from lost_cities_jax.ppo import JaxPPOConfig
+from lost_cities_jax.ppo import JaxPPOConfig, compute_gae
 from lost_cities_jax.types import DRAW_DECK, LOC_P0_HAND, N_ACTIONS, N_CARDS
 from tests.lost_cities_jax.helpers import random_legal_action
 
@@ -305,3 +310,94 @@ def test_whose_turn_it_is_is_observable():
     from_mover = np.asarray(match_observation(match, jnp.int32(mover)))
     from_waiter = np.asarray(match_observation(match, jnp.int32(1 - mover)))
     assert not np.array_equal(from_mover, from_waiter)
+
+
+@pytest.mark.parametrize("actor", ["bidi", "color"])
+@pytest.mark.parametrize("bf16", [False, True])
+def test_transformer_rollout_probabilities_match_the_update(bf16, actor):
+    """The first minibatch sees unchanged weights, so its KL and policy ratio must be trivial."""
+    cfg = _cfg(rollout_steps=64)
+    cfg.network.actor, cfg.network.bf16 = actor, bf16
+    cfg.ppo.minibatches = 1
+    state = create_match_train_state(cfg, jax.random.PRNGKey(1))
+    env = jax.vmap(match_reset)(jax.random.split(jax.random.PRNGKey(2), cfg.ppo.batch_games))
+    train = make_match_train_iteration(cfg)
+    new, env, rng, metrics = train(state, env, jax.random.PRNGKey(3))
+    # BF16 rounds differently in rollout and update batches. FP32 shows the paths agree.
+    assert abs(float(metrics["approx_kl"])) < (1e-4 if bf16 else 1e-5)
+    before, after = state.params["params"], new.params["params"]
+    assert "Dense_4" not in before  # only the critic keeps dense layers
+    name = {"bidi": "bidi", "color": "colors"}[actor]
+    pairs = zip(*map(jax.tree_util.tree_leaves, (before[name], after[name])), strict=True)
+    assert all(not np.array_equal(a, b) for a, b in pairs)
+    _, _, _, metrics = train(new, env, rng)
+    assert all(np.isfinite(np.asarray(v)).all() for v in jax.tree_util.tree_leaves(metrics))
+
+
+def test_learning_rate_decays_linearly_to_its_end():
+    cfg = JaxPPOConfig()
+    cfg.run.total_updates, cfg.ppo.epochs, cfg.ppo.minibatches = 10, 2, 5
+    cfg.ppo.learning_rate, cfg.ppo.learning_rate_end = 3e-4, 3e-5
+    scale = [float(learning_rate_scale(cfg, jnp.asarray(s))) for s in (0, 50, 100, 200)]
+    np.testing.assert_allclose(scale, [1.0, 0.55, 0.1, 0.1], rtol=1e-5)
+
+
+def test_cut_rounds_restart_and_bootstrap_from_the_critic():
+    cfg = _cfg(rollout_steps=100, batch_games=8)
+    cfg.ppo.round_cut = 20
+    state = create_match_train_state(cfg, jax.random.PRNGKey(0))
+    env = jax.vmap(match_reset)(jax.random.split(jax.random.PRNGKey(1), 8))
+    env, tr, last, metrics = make_match_rollout_fn(cfg)(state, env, jax.random.PRNGKey(2))
+    # No round ends within 20 plies, so every match is cut on each 20th ply.
+    expected = np.zeros((100, 16), bool)
+    expected[19::20] = True
+    np.testing.assert_array_equal(tr.done, expected)
+    np.testing.assert_array_equal(tr.active, ~expected)
+    assert not np.asarray(tr.actor_mask)[expected].any()
+    assert int(metrics["cut_matches"]) == 40 and int(metrics["matches_completed"]) == 0
+    assert (np.asarray(env.round.step_count) == 0).all()
+    advantages, returns = compute_gae(tr.reward, tr.value, tr.done, 1.0, 1.0, last)
+    np.testing.assert_allclose(np.asarray(advantages)[expected], 0, atol=1e-6)
+    rewards = np.asarray(tr.reward)[:19].sum(0)
+    np.testing.assert_allclose(returns[0], rewards + np.asarray(tr.value)[19], atol=1e-5)
+
+
+def test_gae_lambda_rises_between_its_two_updates():
+    cfg = JaxPPOConfig()
+    ppo = cfg.ppo
+    ppo.epochs, ppo.minibatches, ppo.gae_lambda = 2, 5, 0.6
+    assert gae_lambda(cfg, jnp.asarray(150)) == 0.6
+    ppo.gae_lambda_end, ppo.gae_lambda_from, ppo.gae_lambda_to = 0.8, 10, 20
+    values = [float(gae_lambda(cfg, jnp.asarray(s))) for s in (0, 100, 150, 200, 900)]
+    np.testing.assert_allclose(values, [0.6, 0.6, 0.7, 0.8, 0.8], rtol=1e-5)
+
+
+def test_color_critic_trains():
+    cfg = _cfg(rollout_steps=32, batch_games=8)
+    cfg.network.actor = cfg.network.critic = "color"
+    cfg.ppo.epochs, cfg.ppo.minibatches = 1, 2
+    state = create_match_train_state(cfg, jax.random.PRNGKey(0))
+    assert set(state.params["params"]) == {"colors", "critic_colors"}
+    env = jax.vmap(match_reset)(jax.random.split(jax.random.PRNGKey(1), 8))
+    new, _, _, metrics = make_match_train_iteration(cfg)(state, env, jax.random.PRNGKey(2))
+    before, after = (x.params["params"]["critic_colors"] for x in (state, new))
+    pairs = zip(*map(jax.tree_util.tree_leaves, (before, after)), strict=True)
+    assert all(not np.array_equal(a, b) for a, b in pairs)
+    assert np.isfinite(float(metrics["value_loss"]))
+
+
+def test_continued_training_equals_uninterrupted_training(tmp_path):
+    def train(name, updates, **kwargs):
+        cfg = JaxPPOConfig()
+        cfg.run.artifact_root, cfg.run.total_updates = str(tmp_path / name), updates
+        cfg.network.hidden_size = 16
+        cfg.ppo.batch_games, cfg.ppo.rollout_steps = 4, 32
+        cfg.ppo.epochs, cfg.ppo.minibatches = 1, 2
+        run = match_train(cfg, **kwargs)
+        rows = [json.loads(x) for x in (run / "metrics.jsonl").read_text().splitlines()]
+        return run, [{k: v for k, v in r.items() if "seconds" not in k} for r in rows]
+
+    _, whole = train("whole", 4)
+    half, first = train("half", 2)
+    _, rest = train("rest", 4, continue_from=half / "latest")
+    assert first + rest == whole

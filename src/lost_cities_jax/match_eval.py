@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import math
+from dataclasses import asdict
 
 import jax
 import jax.numpy as jnp
 import numpy as np
 
+from lost_cities_jax import bidi
 from lost_cities_jax.match import (
     N_ROUNDS,
     MatchState,
@@ -16,7 +18,7 @@ from lost_cities_jax.match import (
     match_score,
     match_step,
 )
-from lost_cities_jax.match_obs import match_critic_observation, match_observation
+from lost_cities_jax.match_obs import match_critic_observation, match_observation, with_pile_order
 from lost_cities_jax.match_ppo import MatchActorCritic
 from lost_cities_jax.ppo import JaxPPOConfig, mask_logits
 from lost_cities_jax.types import MAX_STEPS, N_CARDS
@@ -55,7 +57,7 @@ def head_to_head(
     """
 
     decks, coins = match_bank(seed, matches)
-    model = MatchActorCritic(cfg.network.hidden_size, cfg.network.num_layers, cfg.network.card_head)
+    model = MatchActorCritic(**{**asdict(cfg.network), "bf16": False})
 
     @jax.jit
     def run(env: MatchState, a_seat: jax.Array):
@@ -65,6 +67,10 @@ def head_to_head(
             to_move = env.round.to_move.astype(jnp.int32)
             obs = jax.vmap(match_observation)(env, to_move)
             critic = jax.vmap(match_critic_observation)(env, to_move)
+            if cfg.network.pile_order:
+                obs, critic = (jax.vmap(with_pile_order)(x, env.round) for x in (obs, critic))
+            if cfg.network.actor == "bidi":
+                obs = bidi.inputs(obs, env.carry, to_move)
             mask = jax.vmap(match_legal_action_mask)(env)
             if cfg.ppo.opening_limit is not None:
                 from lost_cities_jax.opponents import restrict_openings

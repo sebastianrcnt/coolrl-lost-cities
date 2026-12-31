@@ -1,0 +1,30 @@
+run:
+  experiment_name: borealis-transformer
+  seed: 20260715
+  total_updates: 1000  # Self-play baseline: 131,072,000 actions
+  log_every: 10
+  checkpoint_every: 50
+  artifact_root: runs
+network:
+  bf16: true  # BF16 Dense compute, FP32 master weights and Adam
+  hidden_size: 512
+  num_layers: 3  # Critic only
+  actor: bidi  # Card transformer on the minimal observation
+  bidi_depth: 1
+  bidi_norm: 1  # Pre-RMSNorm
+
+ppo:
+  batch_games: 512
+  rollout_steps: 256
+  gamma: 1.0
+  gae_lambda: 0.60
+  clip_epsilon: 0.2
+  entropy_coef: 0.01
+  value_coef: 0.5
+  max_grad_norm: 0.5
+  learning_rate: 0.0003
+  epochs: 4
+  minibatches: 32
+
+reward:
+  terminal_scale: 50.0

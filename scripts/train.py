@@ -16,7 +16,13 @@ def main() -> None:
     parser.add_argument("--config", type=Path, default=Path("configs/borealis.yaml"))
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--smoke", action="store_true")
-    mode.add_argument("--resume", type=Path)
+    mode.add_argument("--resume", type=Path, help="Start new matches from these weights")
+    mode.add_argument(
+        "--continue",
+        dest="continue_from",
+        type=Path,
+        help="Go on to total_updates exactly as if the run had not stopped",
+    )
     mode.add_argument("--eval", type=Path, nargs=2, metavar=("A", "B"))
     parser.add_argument("--matches", type=int, default=1024, help="deal sets per seat")
     parser.add_argument("--eval-seed", type=int, default=20260717, help="Evaluation deal seed")
@@ -47,7 +53,8 @@ def main() -> None:
         return
     if any(i < 0 or i > cfg.run.total_updates for i in args.snapshots):
         parser.error("snapshot outside the training range")
-    run = match_train(cfg, resume=args.resume, snapshots=tuple(args.snapshots))
+    starts = dict(resume=args.resume, continue_from=args.continue_from)
+    run = match_train(cfg, **starts, snapshots=tuple(args.snapshots))
     print(f"Checkpoint: {run / 'latest'}")
 
 

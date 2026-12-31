@@ -1,0 +1,32 @@
+run:
+  experiment_name: borealis-colors
+  seed: 20260715
+  total_updates: 1000  # Self-play baseline: 131,072,000 actions
+  log_every: 10
+  checkpoint_every: 50
+  artifact_root: runs
+network:
+  bf16: true  # BF16 Dense compute, FP32 master weights and Adam
+  hidden_size: 512
+  num_layers: 3  # MLP critic only
+  actor: color  # Five color tokens and one global token, no move history
+  color_width: 128
+  color_depth: 2
+  critic: color  # The same network over the critic's view
+
+ppo:
+  batch_games: 512
+  rollout_steps: 256
+  gamma: 1.0
+  gae_lambda: 0.60
+  clip_epsilon: 0.2
+  entropy_coef: 0.01
+  value_coef: 0.5
+  max_grad_norm: 0.5
+  learning_rate: 0.0003
+  epochs: 4
+  minibatches: 32
+  round_cut: 100  # Replace matches whose round reaches 100 plies, in training only
+
+reward:
+  terminal_scale: 50.0

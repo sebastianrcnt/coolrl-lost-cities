@@ -1,10 +1,13 @@
 """Fixed, observation-legal opponents and paired evaluation for three-round matches."""
 
+import dataclasses
+from typing import NamedTuple
+
 import jax
 import jax.numpy as jnp
 import numpy as np
 
-from lost_cities_jax import bidi, deep_sets
+from lost_cities_jax import bidi, colors, deep_sets
 from lost_cities_jax.card_head import (
     CardActor,
     CardIdActor,
@@ -31,7 +34,7 @@ from lost_cities_jax.match import (
     match_step_with_round,
 )
 from lost_cities_jax.match_eval import MATCH_SCAN_STEPS, match_bank
-from lost_cities_jax.match_obs import match_observation
+from lost_cities_jax.match_obs import match_observation, with_pile_order, with_thermometers
 from lost_cities_jax.ppo import mask_logits
 from lost_cities_jax.types import (
     CARDS_PER_COLOR,
@@ -115,15 +118,59 @@ def search_actions(boards, active):
     return jnp.where(active, moves, 0)
 
 
-def actor_weights(params):
+class PileOrderActor(NamedTuple):
+    """An actor trained with ``NetworkConfig.pile_order``."""
+
+    base: tuple
+
+
+class ThermometerActor(NamedTuple):
+    """An MLP actor trained with ``NetworkConfig.thermometers``."""
+
+    base: tuple
+
+
+def actor_weights(params, network=None):
+    """Policy half of a JAX checkpoint. Transformers also need their NetworkConfig."""
+    if network is not None and network.pile_order:
+        plain = dataclasses.replace(network, pile_order=False)
+        return PileOrderActor(actor_weights(params, plain))
+    if network is not None and network.thermometers:
+        plain = dataclasses.replace(network, thermometers=False)
+        return ThermometerActor(actor_weights(params, plain))
     layers = params["params"]
+    if "colors" in layers:
+        if network is None:
+            raise ValueError("Transformer checkpoints need their network config")
+        shape = colors.Shape(
+            network.color_width,
+            network.color_depth,
+            uniform=network.color_uniform,
+            ffn=network.color_ffn,
+        )
+        return colors.ColorActor(layers["colors"], shape)
+    if "bidi" in layers:
+        if network is None:
+            raise ValueError("Transformer checkpoints need their network config")
+        return bidi.BidiActor(
+            layers["bidi"], bidi.Shape(depth=network.bidi_depth, norm=network.bidi_norm)
+        )
     base = tuple((layers[f"Dense_{i}"]["kernel"], layers[f"Dense_{i}"]["bias"]) for i in range(4))
     return CardActor(base, layers["card_head"]) if "card_head" in layers else base
 
 
 def policy_logits(net, x, mask, *, state=None, who=None):
+    if isinstance(net, PileOrderActor):
+        if state is None:
+            raise ValueError("Pile-order actors need the match state")
+        x = jax.vmap(with_pile_order)(x, state.round)
+        return policy_logits(net.base, x, mask, state=state, who=who)
+    if isinstance(net, ThermometerActor):
+        return policy_logits(net.base, with_thermometers(x), mask)
     if isinstance(net, deep_sets.SetsActor):
         return mask_logits(deep_sets.logits(net.weights, x), mask)
+    if isinstance(net, colors.ColorActor):
+        return mask_logits(colors.logits(net.weights, x, net.shape), mask)
     if isinstance(net, (bidi.BidiActor, bidi.MinimalActor)):
         if state is None or who is None:
             raise ValueError("Minimal actors need match state and viewer for prior-round scores")

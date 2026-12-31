@@ -37,6 +37,7 @@ import numpy as np
 import optax
 from jax.flatten_util import ravel_pytree
 
+from lost_cities_jax import bidi, colors
 from lost_cities_jax.behavior import behavior_metrics, sample_round
 from lost_cities_jax.card_head import CardHead
 from lost_cities_jax.match import (
@@ -52,6 +53,8 @@ from lost_cities_jax.match_obs import (
     MATCH_OBS_DIM,
     match_critic_observation,
     match_observation,
+    with_pile_order,
+    with_thermometers,
 )
 from lost_cities_jax.ppo import (
     EpisodeEnd,
@@ -91,6 +94,12 @@ class MatchTransition(NamedTuple):
     play_action: jax.Array
 
 
+def color_shape(net) -> colors.Shape:
+    return colors.Shape(
+        net.color_width, net.color_depth, uniform=net.color_uniform, ffn=net.color_ffn
+    )
+
+
 class MatchActorCritic(nn.Module):
     """Separate trunks, so the critic's privileged input cannot reach the logits."""
 
@@ -98,18 +107,47 @@ class MatchActorCritic(nn.Module):
     num_layers: int = 3
     card_head: str = "none"
     bf16: bool = False
+    actor: str = "mlp"
+    bidi_depth: int = 1
+    bidi_norm: int = 1
+    color_width: int = 128
+    color_depth: int = 2
+    color_uniform: bool = False
+    color_ffn: int = 2
+    critic: str = "mlp"
+    critic_readout: str = "mean"  # color critic: "mean" or "pool"
+    pile_order: bool = False  # changes the inputs, not the network
+    thermometers: bool = False  # MLP actor: append "at least k" columns
+    critic_thermometers: bool = False  # the same columns for the critic
 
     @nn.compact
     def __call__(self, obs: jax.Array, critic_obs: jax.Array) -> tuple[jax.Array, jax.Array]:
         # Dense keeps FP32 master parameters. Return to FP32 before masking,
         # probability calculations, value targets and PPO losses.
         dtype = jnp.bfloat16 if self.bf16 else None
-        x = obs
-        for _ in range(self.num_layers):
-            x = nn.relu(nn.Dense(self.hidden_size, dtype=dtype)(x))
-        logits = nn.Dense(N_ACTIONS, dtype=dtype)(x).astype(jnp.float32)
+        if self.actor == "bidi":
+            # obs holds bidi.inputs rows here, not the full observation.
+            shape = bidi.Shape(depth=self.bidi_depth, norm=self.bidi_norm)
+            weights = self.param("bidi", bidi.init_weights, shape)
+            logits = bidi.train_logits(weights, obs, shape, dtype or jnp.float32)
+        elif self.actor == "color":
+            shape = color_shape(self)
+            weights = self.param("colors", colors.init_weights, shape)
+            logits = colors.logits(weights, obs, shape, dtype or jnp.float32)
+        else:
+            x = with_thermometers(obs) if self.thermometers else obs
+            for _ in range(self.num_layers):
+                x = nn.relu(nn.Dense(self.hidden_size, dtype=dtype)(x))
+            logits = nn.Dense(N_ACTIONS, dtype=dtype)(x).astype(jnp.float32)
 
-        v = critic_obs
+        if self.critic == "color":
+            readout = self.critic_readout
+            weights = self.param("critic_colors", colors.init_critic, colors.Shape(), readout)
+            value = colors.critic_value(
+                weights, critic_obs, dtype=dtype or jnp.float32, readout=readout
+            )
+            return logits, value
+        v = with_thermometers(critic_obs) if self.critic_thermometers else critic_obs
         for _ in range(self.num_layers):
             v = nn.relu(nn.Dense(self.hidden_size, dtype=dtype)(v))
         value = nn.Dense(1, dtype=dtype)(v).astype(jnp.float32)
@@ -120,13 +158,34 @@ class MatchActorCritic(nn.Module):
         return logits, jnp.squeeze(value, axis=-1)
 
 
+def actor_dim(cfg: JaxPPOConfig) -> int:
+    return bidi.INPUT_DIM if cfg.network.actor == "bidi" else MATCH_OBS_DIM
+
+
 def create_match_train_state(cfg: JaxPPOConfig, rng: jax.Array) -> TrainState:
-    model = MatchActorCritic(
-        cfg.network.hidden_size, cfg.network.num_layers, cfg.network.card_head, cfg.network.bf16
-    )
+    net = cfg.network
+    if net.actor not in ("mlp", "bidi", "color"):
+        raise ValueError(f"Unknown actor: {net.actor}")
+    if net.actor == "bidi" and (
+        net.card_head != "none" or not 1 <= net.bidi_depth <= 8 or net.bidi_norm not in (0, 1, 2)
+    ):
+        raise ValueError("Transformer actors need 1-8 blocks, norm 0-2 and no card head")
+    if net.actor == "color" and (
+        net.card_head != "none" or net.color_width % 32 or not 1 <= net.color_depth <= 8
+    ):
+        raise ValueError("Color transformers need width 32n, 1-8 blocks and no card head")
+    if net.critic not in ("mlp", "color") or net.critic_readout not in ("mean", "pool"):
+        raise ValueError(f"Unknown critic: {net.critic}, {net.critic_readout}")
+    if net.critic == "color" and (net.card_head != "none" or net.critic_thermometers):
+        raise ValueError("The color critic supports neither a card head nor thermometers")
+    if net.thermometers and (net.actor != "mlp" or net.card_head != "none"):
+        raise ValueError("Thermometer inputs need the plain MLP actor")
+    if net.actor == "bidi" and net.pile_order:
+        raise ValueError("The card transformer does not support pile order")
+    model = MatchActorCritic(**asdict(net))
     params = model.init(
         rng,
-        jnp.zeros((1, MATCH_OBS_DIM), dtype=jnp.float32),
+        jnp.zeros((1, actor_dim(cfg)), dtype=jnp.float32),
         jnp.zeros((1, MATCH_CRITIC_OBS_DIM), dtype=jnp.float32),
     )
     tx = optax.chain(
@@ -134,6 +193,21 @@ def create_match_train_state(cfg: JaxPPOConfig, rng: jax.Array) -> TrainState:
         optax.adam(cfg.ppo.learning_rate),
     )
     return TrainState.create(apply_fn=model.apply, params=params, tx=tx)
+
+
+def learning_rate_scale(cfg: JaxPPOConfig, step: jax.Array) -> jax.Array:
+    """Factor for Adam's update, kept out of the optimizer so checkpoints stay compatible."""
+    done = step / (cfg.run.total_updates * cfg.ppo.epochs * cfg.ppo.minibatches)
+    return 1 + (cfg.ppo.learning_rate_end / cfg.ppo.learning_rate - 1) * jnp.minimum(done, 1.0)
+
+
+def gae_lambda(cfg: JaxPPOConfig, step: jax.Array) -> float | jax.Array:
+    ppo = cfg.ppo
+    if ppo.gae_lambda_end is None:
+        return ppo.gae_lambda
+    update = step // (ppo.epochs * ppo.minibatches)
+    done = (update - ppo.gae_lambda_from) / max(1, ppo.gae_lambda_to - ppo.gae_lambda_from)
+    return ppo.gae_lambda + (ppo.gae_lambda_end - ppo.gae_lambda) * jnp.clip(done, 0.0, 1.0)
 
 
 def match_reward(before, after, active, terminal, cfg):
@@ -202,13 +276,13 @@ def match_episode_metrics(transitions: MatchTransition, episodes: EpisodeEnd) ->
     }
 
 
-def _match_pool(rng: jax.Array, steps: int, batch: int) -> MatchState:
+def _match_pool(rng: jax.Array, steps: int, batch: int, cut: int | None = None) -> MatchState:
     """Fresh matches for one rollout, indexed (match, game).
 
     A match lasts at least three rounds of 44 deck draws, which bounds how many
     can end in one rollout. Shuffling them up front replaces a shuffle per ply.
     """
-    count = 1 + (steps - 1) // MIN_MATCH_PLIES
+    count = 1 + (steps - 1) // min(MIN_MATCH_PLIES, cut or MIN_MATCH_PLIES)
     keys = jax.random.split(rng, count * batch)
     pool = jax.vmap(match_reset)(keys)
     return jax.tree_util.tree_map(lambda x: x.reshape((count, batch, *x.shape[1:])), pool)
@@ -245,27 +319,46 @@ def make_match_rollout_fn(cfg: JaxPPOConfig):
     limit = cfg.ppo.opening_limit
     if limit is not None and limit not in (3, 4):
         raise ValueError("Training caps must be 3 or 4")
+    round_cut = cfg.ppo.round_cut
+    if round_cut is not None and round_cut < 1:
+        raise ValueError("round_cut must be positive")
     seats = jnp.arange(N_SEATS, dtype=jnp.int32)
     games = jnp.arange(batch)
     # Dense layers cast to BF16 anyway, so storing the views that way changes no
     # result. The card head reads its features in FP32.
     bf16 = cfg.network.bf16 and cfg.network.card_head == "none"
     view_dtype = jnp.bfloat16 if bf16 else jnp.float32
-    no_obs = jnp.zeros((1, MATCH_OBS_DIM), view_dtype)
+    no_obs = jnp.zeros((1, actor_dim(cfg)), view_dtype)
+    transformer = cfg.network.actor == "bidi"
     no_critic_obs = jnp.zeros((1, MATCH_CRITIC_OBS_DIM), view_dtype)
 
     def critic_views(env):
         view = jax.vmap(match_critic_observation, in_axes=(None, 0))
-        return jax.vmap(view, in_axes=(0, None), out_axes=1)(env, seats).astype(view_dtype)
+        views = jax.vmap(view, in_axes=(0, None), out_axes=1)(env, seats)
+        if cfg.network.pile_order:
+            order = jax.vmap(with_pile_order, in_axes=(0, None))
+            views = jax.vmap(order, in_axes=(1, 0), out_axes=1)(views, env.round)
+        return views.astype(view_dtype)
 
     @jax.jit
     def rollout_fn(state: TrainState, env: MatchState, rng: jax.Array):
         rng, pool_key = jax.random.split(rng)
-        pool = _match_pool(pool_key, steps, batch)
+        pool = _match_pool(pool_key, steps, batch, round_cut)
         params = state.params
         if bf16:
             # Dense repeats this cast on every call; the weights are fixed here.
             params = jax.tree_util.tree_map(lambda x: x.astype(jnp.bfloat16), params)
+        if transformer:
+            shape = bidi.Shape(depth=cfg.network.bidi_depth, norm=cfg.network.bidi_norm)
+            policy = bidi.make_policy(params["params"]["bidi"], shape, view_dtype)
+        elif cfg.network.actor == "color":
+            shape = color_shape(cfg.network)
+            policy = colors.make_policy(params["params"]["colors"], shape, view_dtype)
+        else:
+
+            def policy(obs):
+                return state.apply_fn(params, obs, no_critic_obs)[0]
+
         layout = None
 
         # The loop only plays. Everything the moves do not depend on (values, log
@@ -289,7 +382,9 @@ def make_match_rollout_fn(cfg: JaxPPOConfig):
                 critic_obs[0, :, :MATCH_OBS_DIM],
                 critic_obs[1, :, :MATCH_OBS_DIM],
             )
-            logits, _ = state.apply_fn(params, actor_obs, no_critic_obs)
+            if transformer:
+                actor_obs = bidi.inputs(actor_obs, env.carry, to_move)
+            logits = policy(actor_obs)
             actions = jax.random.categorical(act_key, mask_logits(logits, legal)).astype(jnp.int32)
             active = ~env.done
 
@@ -304,23 +399,29 @@ def make_match_rollout_fn(cfg: JaxPPOConfig):
             episode_return = episode_return + reward0
             episode = _episode_end(next_env, terminal, episode_return)
 
+            cut = jnp.zeros_like(done)
+            if round_cut is not None:
+                cut = active & ~done & (next_env.round.step_count >= round_cut)
+            ended = done | cut
             fresh = jax.tree_util.tree_map(lambda x: x[used, games], pool)
             next_env = jax.tree_util.tree_map(
-                lambda old, new: jnp.where(_broadcast_done(done, old), new, old), next_env, fresh
+                lambda old, new: jnp.where(_broadcast_done(ended, old), new, old), next_env, fresh
             )
-            used = used + done
-            episode_return = jnp.where(done, 0.0, episode_return)
-            step = (actions, to_move, active, done, reward0, episode, sample)
+            used = used + ended
+            episode_return = jnp.where(ended, 0.0, episode_return)
+            step = (actions, to_move, active & ~cut, ended, cut, reward0, episode, sample)
             layout = jax.eval_shape(lambda: step)
-            return (next_env, episode_return, used, key), (critic_obs, legal, logits, _pack(step))
+            # The MLP view is a slice of the critic view, so only the transformer stores its own.
+            views = (critic_obs, actor_obs if transformer else None)
+            return (next_env, episode_return, used, key), (views, legal, logits, _pack(step))
 
         zeros = jnp.zeros((batch,), dtype=jnp.float32)
         used = jnp.zeros((batch,), dtype=jnp.int32)
         init = (env, zeros, used, rng)
-        (next_env, _, _, _), (critic_obs, legal, logits, step) = jax.lax.scan(
+        (next_env, _, _, _), ((critic_obs, actor_obs), legal, logits, step) = jax.lax.scan(
             body, init, xs=None, length=steps
         )
-        actions, to_move, active, done, reward0, episodes, samples = _unpack(step, layout)
+        actions, to_move, active, done, cut, reward0, episodes, samples = _unpack(step, layout)
 
         # Fold the seat axis into the batch: each column is then an independent
         # episode chain, which is exactly what GAE wants.
@@ -341,14 +442,15 @@ def make_match_rollout_fn(cfg: JaxPPOConfig):
         entropy = categorical_entropy(masked).reshape(actions.shape)
         actor_mask = jnp.concatenate(((to_move == 0) & active, (to_move == 1) & active), axis=1)
         transitions = MatchTransition(
-            obs=critic_obs[..., :MATCH_OBS_DIM],
+            obs=both(actor_obs) if transformer else critic_obs[..., :MATCH_OBS_DIM],
             critic_obs=critic_obs,
             legal_mask=both(legal),
             action=both(actions),
             log_prob=jnp.where(actor_mask, both(log_prob), 0),
             value=value[:-1],
-            # Zero-sum: seat 1 sees exactly the negation.
-            reward=jnp.concatenate((reward0, -reward0), axis=1),
+            # Zero-sum: seat 1 sees exactly the negation. The ply that cuts a match is not
+            # trained on, and ending there with its own value lets earlier plies bootstrap.
+            reward=jnp.where(both(cut), value[:-1], jnp.concatenate((reward0, -reward0), axis=1)),
             done=both(done),
             active=both(active),
             actor_mask=actor_mask,
@@ -357,6 +459,7 @@ def make_match_rollout_fn(cfg: JaxPPOConfig):
         )
 
         metrics = match_episode_metrics(transitions, episodes)
+        metrics["cut_matches"] = jnp.sum(cut)
         metrics.update(behavior_metrics(samples, transitions.action, transitions.actor_mask))
         return next_env, transitions, value[-1], metrics
 
@@ -444,7 +547,8 @@ def match_ppo_update(
             else:
                 critic_idx = mb_idx
             mb = jax.tree_util.tree_map(lambda x: x[mb_idx], flat._replace(obs=None))
-            obs = flat.obs if not paired else flat.critic_obs[:, :MATCH_OBS_DIM]
+            own_obs = not paired or cfg.network.actor == "bidi"
+            obs = flat.obs if own_obs else flat.critic_obs[:, :MATCH_OBS_DIM]
             mb = mb._replace(obs=obs[mb_idx])
             (_, metrics), grads = jax.value_and_grad(loss_fn, has_aux=True)(
                 unravel(train_state.params), mb, flat_advantages[mb_idx], critic_idx
@@ -452,6 +556,8 @@ def match_ppo_update(
             updates, opt_state = train_state.tx.update(
                 ravel_pytree(grads)[0], train_state.opt_state, train_state.params
             )
+            if cfg.ppo.learning_rate_end is not None:
+                updates = updates * learning_rate_scale(cfg, train_state.step)
             train_state = train_state.replace(
                 step=train_state.step + 1,
                 params=optax.apply_updates(train_state.params, updates),
@@ -504,7 +610,7 @@ def make_match_train_iteration(cfg: JaxPPOConfig):
             transitions.value,
             transitions.done,
             cfg.ppo.gamma,
-            cfg.ppo.gae_lambda,
+            gae_lambda(cfg, state.step),
             last_value,
         )
         state, update_metrics = match_ppo_update(
@@ -515,9 +621,40 @@ def make_match_train_iteration(cfg: JaxPPOConfig):
     return train_iteration
 
 
+def _progress_path(checkpoint: Path) -> Path:
+    return checkpoint.with_name(checkpoint.name + ".progress.npz")
+
+
+def _save_progress(checkpoint: Path, step, env: MatchState, rng: jax.Array, update: int) -> None:
+    """Save what a checkpoint lacks for an identical continuation: open matches and randomness."""
+    leaves = {f"env{i}": np.asarray(x) for i, x in enumerate(jax.tree_util.tree_leaves(env))}
+    np.savez(_progress_path(checkpoint), step=step, rng=rng, update=update, **leaves)
+
+
+def _load_progress(checkpoint: Path, step, env: MatchState):
+    path = _progress_path(checkpoint)
+    if not path.exists():
+        raise ValueError(f"No saved progress beside this checkpoint: {path}")
+    with np.load(path) as data:
+        if int(data["step"]) != int(step):
+            raise ValueError("The checkpoint and its progress file are from different updates")
+        leaves, treedef = jax.tree_util.tree_flatten(env)
+        saved = [data[f"env{i}"] for i in range(len(leaves))]
+        if any(a.shape != b.shape or a.dtype != b.dtype for a, b in zip(saved, leaves)):
+            raise ValueError("The saved matches do not fit this config")
+        env = jax.tree_util.tree_unflatten(treedef, [jnp.asarray(x) for x in saved])
+        return env, jnp.asarray(data["rng"]), int(data["update"])
+
+
 def match_train(
-    cfg: JaxPPOConfig, *, resume: Path | None = None, snapshots: tuple[int, ...] = ()
+    cfg: JaxPPOConfig,
+    *,
+    resume: Path | None = None,
+    continue_from: Path | None = None,
+    snapshots: tuple[int, ...] = (),
 ) -> Path:
+    """Train for total_updates. ``resume`` starts new matches and counts from zero, while
+    ``continue_from`` goes on exactly as if the earlier run had not stopped."""
     run_dir = _create_run_dir(cfg)
     _write_json(run_dir / "config.json", asdict(cfg))
     metrics_path = run_dir / "metrics.jsonl"
@@ -525,17 +662,24 @@ def match_train(
     rng = jax.random.PRNGKey(cfg.run.seed)
     rng, init_key, reset_key = jax.random.split(rng, 3)
     state = create_match_train_state(cfg, init_key)
-    if resume:
-        state = restore_checkpoint(resume, state)
+    if resume or continue_from:
+        state = restore_checkpoint(resume or continue_from, state)
     if 0 in snapshots:
         save_checkpoint(run_dir / "update0000", state, cfg)
 
     env = jax.jit(jax.vmap(match_reset))(jax.random.split(reset_key, cfg.ppo.batch_games))
+    first = 0
+    if continue_from:
+        env, rng, first = _load_progress(continue_from, state.step, env)
     train_iteration = make_match_train_iteration(cfg)
 
+    def save(name: str, updates: int) -> None:
+        save_checkpoint(run_dir / name, state, cfg)
+        _save_progress(run_dir / name, state.step, env, rng, updates)
+
     start = time.perf_counter()
-    learner_actions_seen = 0
-    for update in range(cfg.run.total_updates):
+    learner_actions_seen = first * cfg.ppo.batch_games * cfg.ppo.rollout_steps
+    for update in range(first, cfg.run.total_updates):
         iter_start = time.perf_counter()
         state, env, rng, metrics = train_iteration(state, env, rng)
         metrics = _host_metrics(metrics)
@@ -567,9 +711,9 @@ def match_train(
                 flush=True,
             )
         if update + 1 in snapshots:
-            save_checkpoint(run_dir / f"update{update + 1:04d}", state, cfg)
+            save(f"update{update + 1:04d}", update + 1)
         if cfg.run.checkpoint_every and (update + 1) % cfg.run.checkpoint_every == 0:
-            save_checkpoint(run_dir / "latest", state, cfg)
+            save("latest", update + 1)
 
-    save_checkpoint(run_dir / "latest", state, cfg)
+    save("latest", max(first, cfg.run.total_updates))
     return run_dir
