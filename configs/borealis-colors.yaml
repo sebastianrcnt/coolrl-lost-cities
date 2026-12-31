@@ -26,6 +26,7 @@ ppo:
   learning_rate: 0.0003
   epochs: 4
   minibatches: 32
+  round_cut: 100  # Replace matches whose round reaches 100 plies, in training only
 
 reward:
   terminal_scale: 50.0

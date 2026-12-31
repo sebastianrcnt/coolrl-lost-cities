@@ -276,13 +276,13 @@ def match_episode_metrics(transitions: MatchTransition, episodes: EpisodeEnd) ->
     }
 
 
-def _match_pool(rng: jax.Array, steps: int, batch: int) -> MatchState:
+def _match_pool(rng: jax.Array, steps: int, batch: int, cut: int | None = None) -> MatchState:
     """Fresh matches for one rollout, indexed (match, game).
 
     A match lasts at least three rounds of 44 deck draws, which bounds how many
     can end in one rollout. Shuffling them up front replaces a shuffle per ply.
     """
-    count = 1 + (steps - 1) // MIN_MATCH_PLIES
+    count = 1 + (steps - 1) // min(MIN_MATCH_PLIES, cut or MIN_MATCH_PLIES)
     keys = jax.random.split(rng, count * batch)
     pool = jax.vmap(match_reset)(keys)
     return jax.tree_util.tree_map(lambda x: x.reshape((count, batch, *x.shape[1:])), pool)
@@ -319,6 +319,9 @@ def make_match_rollout_fn(cfg: JaxPPOConfig):
     limit = cfg.ppo.opening_limit
     if limit is not None and limit not in (3, 4):
         raise ValueError("Training caps must be 3 or 4")
+    round_cut = cfg.ppo.round_cut
+    if round_cut is not None and round_cut < 1:
+        raise ValueError("round_cut must be positive")
     seats = jnp.arange(N_SEATS, dtype=jnp.int32)
     games = jnp.arange(batch)
     # Dense layers cast to BF16 anyway, so storing the views that way changes no
@@ -340,7 +343,7 @@ def make_match_rollout_fn(cfg: JaxPPOConfig):
     @jax.jit
     def rollout_fn(state: TrainState, env: MatchState, rng: jax.Array):
         rng, pool_key = jax.random.split(rng)
-        pool = _match_pool(pool_key, steps, batch)
+        pool = _match_pool(pool_key, steps, batch, round_cut)
         params = state.params
         if bf16:
             # Dense repeats this cast on every call; the weights are fixed here.
@@ -396,13 +399,17 @@ def make_match_rollout_fn(cfg: JaxPPOConfig):
             episode_return = episode_return + reward0
             episode = _episode_end(next_env, terminal, episode_return)
 
+            cut = jnp.zeros_like(done)
+            if round_cut is not None:
+                cut = active & ~done & (next_env.round.step_count >= round_cut)
+            ended = done | cut
             fresh = jax.tree_util.tree_map(lambda x: x[used, games], pool)
             next_env = jax.tree_util.tree_map(
-                lambda old, new: jnp.where(_broadcast_done(done, old), new, old), next_env, fresh
+                lambda old, new: jnp.where(_broadcast_done(ended, old), new, old), next_env, fresh
             )
-            used = used + done
-            episode_return = jnp.where(done, 0.0, episode_return)
-            step = (actions, to_move, active, done, reward0, episode, sample)
+            used = used + ended
+            episode_return = jnp.where(ended, 0.0, episode_return)
+            step = (actions, to_move, active & ~cut, ended, cut, reward0, episode, sample)
             layout = jax.eval_shape(lambda: step)
             # The MLP view is a slice of the critic view, so only the transformer stores its own.
             views = (critic_obs, actor_obs if transformer else None)
@@ -414,7 +421,7 @@ def make_match_rollout_fn(cfg: JaxPPOConfig):
         (next_env, _, _, _), ((critic_obs, actor_obs), legal, logits, step) = jax.lax.scan(
             body, init, xs=None, length=steps
         )
-        actions, to_move, active, done, reward0, episodes, samples = _unpack(step, layout)
+        actions, to_move, active, done, cut, reward0, episodes, samples = _unpack(step, layout)
 
         # Fold the seat axis into the batch: each column is then an independent
         # episode chain, which is exactly what GAE wants.
@@ -441,8 +448,9 @@ def make_match_rollout_fn(cfg: JaxPPOConfig):
             action=both(actions),
             log_prob=jnp.where(actor_mask, both(log_prob), 0),
             value=value[:-1],
-            # Zero-sum: seat 1 sees exactly the negation.
-            reward=jnp.concatenate((reward0, -reward0), axis=1),
+            # Zero-sum: seat 1 sees exactly the negation. The ply that cuts a match is not
+            # trained on, and ending there with its own value lets earlier plies bootstrap.
+            reward=jnp.where(both(cut), value[:-1], jnp.concatenate((reward0, -reward0), axis=1)),
             done=both(done),
             active=both(active),
             actor_mask=actor_mask,
@@ -451,6 +459,7 @@ def make_match_rollout_fn(cfg: JaxPPOConfig):
         )
 
         metrics = match_episode_metrics(transitions, episodes)
+        metrics["cut_matches"] = jnp.sum(cut)
         metrics.update(behavior_metrics(samples, transitions.action, transitions.actor_mask))
         return next_env, transitions, value[-1], metrics
 

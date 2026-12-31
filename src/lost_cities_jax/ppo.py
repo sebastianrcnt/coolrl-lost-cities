@@ -66,6 +66,9 @@ class PPOHyperConfig:
     epochs: int = 4
     minibatches: int = 32
     opening_limit: int | None = None
+    # Training only: drop a match once a round lasts this many plies. The critic's value
+    # stands in for the rest, so stalling is neither rewarded nor punished.
+    round_cut: int | None = None
 
 
 @dataclass

@@ -26,7 +26,7 @@ from lost_cities_jax.match_ppo import (
     match_reward,
     match_train,
 )
-from lost_cities_jax.ppo import JaxPPOConfig
+from lost_cities_jax.ppo import JaxPPOConfig, compute_gae
 from lost_cities_jax.types import DRAW_DECK, LOC_P0_HAND, N_ACTIONS, N_CARDS
 from tests.lost_cities_jax.helpers import random_legal_action
 
@@ -340,6 +340,26 @@ def test_learning_rate_decays_linearly_to_its_end():
     cfg.ppo.learning_rate, cfg.ppo.learning_rate_end = 3e-4, 3e-5
     scale = [float(learning_rate_scale(cfg, jnp.asarray(s))) for s in (0, 50, 100, 200)]
     np.testing.assert_allclose(scale, [1.0, 0.55, 0.1, 0.1], rtol=1e-5)
+
+
+def test_cut_rounds_restart_and_bootstrap_from_the_critic():
+    cfg = _cfg(rollout_steps=100, batch_games=8)
+    cfg.ppo.round_cut = 20
+    state = create_match_train_state(cfg, jax.random.PRNGKey(0))
+    env = jax.vmap(match_reset)(jax.random.split(jax.random.PRNGKey(1), 8))
+    env, tr, last, metrics = make_match_rollout_fn(cfg)(state, env, jax.random.PRNGKey(2))
+    # No round ends within 20 plies, so every match is cut on each 20th ply.
+    expected = np.zeros((100, 16), bool)
+    expected[19::20] = True
+    np.testing.assert_array_equal(tr.done, expected)
+    np.testing.assert_array_equal(tr.active, ~expected)
+    assert not np.asarray(tr.actor_mask)[expected].any()
+    assert int(metrics["cut_matches"]) == 40 and int(metrics["matches_completed"]) == 0
+    assert (np.asarray(env.round.step_count) == 0).all()
+    advantages, returns = compute_gae(tr.reward, tr.value, tr.done, 1.0, 1.0, last)
+    np.testing.assert_allclose(np.asarray(advantages)[expected], 0, atol=1e-6)
+    rewards = np.asarray(tr.reward)[:19].sum(0)
+    np.testing.assert_allclose(returns[0], rewards + np.asarray(tr.value)[19], atol=1e-5)
 
 
 def test_gae_lambda_rises_between_its_two_updates():

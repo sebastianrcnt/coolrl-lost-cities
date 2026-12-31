@@ -4,13 +4,14 @@ The input is the full actor observation of the standard MLP, split by color. All
 colors share every weight, so swapping two colors in the position swaps the
 corresponding move logits.
 
-``rocm/colors.hip`` holds the same steps as fused Radeon kernels. They replace the
-generic code for BF16 at the default width and serve rollouts and updates alike.
+``cuda/colors.cu`` runs whole passes of the actor and the critic on NVIDIA GPUs. On Radeon GPUs
+``rocm/colors.hip`` holds the steps of a pass. Both replace the generic code for BF16 at
+the default width and serve rollouts and updates alike.
 """
 
 import ctypes
 import os
-from functools import cache
+from functools import cache, partial
 from typing import NamedTuple
 
 import jax
@@ -165,6 +166,75 @@ def hip_kernels():
     return True
 
 
+@cache
+def cuda_library():
+    """Register the kernels of cuda/colors.cu if COLORS_CUDA names their library."""
+    path = os.environ.get("COLORS_CUDA")
+    if not path or jax.default_backend() != "gpu":
+        return None
+    library = ctypes.CDLL(path)
+    for name in ("color_forward", "color_backward"):
+        target = jax.ffi.pycapsule(getattr(library, name))
+        jax.ffi.register_ffi_target(name, target, platform="CUDA")
+    for name in ("color_bytes", "color_work_bytes"):
+        getattr(library, name).restype = ctypes.c_int64
+    return library
+
+
+def _flat(w):
+    """Weights as one FP32 row: embedding, head, then the four matrices of each block."""
+    parts = [w["embed"], w["head"]]
+    for i in range(len(w) - 2):
+        parts += [w[f"block{i}"][name] for name in ("qkv", "out", "up", "down")]
+    return jnp.concatenate([x.astype(jnp.float32).reshape(-1) for x in parts])
+
+
+@partial(jax.custom_vjp, nondiff_argnums=(2,))
+def cuda_net(w, obs, critic):
+    """Logits [b, 96] or values [b, 1] of the whole network."""
+    return _cuda_forward(w, obs, critic, keep=False)[0]
+
+
+def _cuda_forward(w, obs, critic, keep=True):
+    depth, n = len(w) - 2, len(obs)
+    size = cuda_library().color_bytes(n, critic, keep, depth)
+    out = (
+        jax.ShapeDtypeStruct((n, 1 if critic else 96), jnp.float32),
+        jax.ShapeDtypeStruct((size // 2,), jnp.bfloat16),
+    )
+    result, saved = jax.ffi.ffi_call("color_forward", out)(
+        obs, _flat(w), critic=critic, keep=keep, depth=np.int32(depth)
+    )
+    return result, (w, obs, saved)
+
+
+def _cuda_backward(critic, saved, g):
+    w, obs, state = saved
+    depth = len(w) - 2
+    flat = jax.eval_shape(_flat, w)
+    size = cuda_library().color_work_bytes(len(obs), critic, depth)
+    out = (flat, jax.ShapeDtypeStruct((size // 2,), jnp.bfloat16))
+    grads, _ = jax.ffi.ffi_call("color_backward", out)(
+        obs, _flat(w), state, g, critic=critic, depth=np.int32(depth)
+    )
+    at, parts = 0, {}
+
+    def take(like):
+        nonlocal at
+        part = grads[at : at + like.size].reshape(like.shape).astype(like.dtype)
+        at += like.size
+        return part
+
+    parts["embed"], parts["head"] = take(w["embed"]), take(w["head"])
+    for i in range(depth):
+        names = ("qkv", "out", "up", "down")
+        parts[f"block{i}"] = {name: take(w[f"block{i}"][name]) for name in names}
+    return parts, None
+
+
+cuda_net.defvjp(_cuda_forward, _cuda_backward)
+
+
 def _hip(name, shapes, *args):
     """BF16 results, except for negative widths, which mean FP32."""
     out = tuple(
@@ -270,10 +340,14 @@ def _finish_backward(saved, g):
 finish.defvjp(_finish_forward, _finish_backward)
 
 
-def fused(shape, dtype):
-    """Whether the kernels support this actor here."""
+def _default_size(shape, dtype):
     size = (shape.width, shape.head, shape.uniform, shape.ffn)
-    return dtype == jnp.bfloat16 and size == (128, 32, False, 2) and hip_kernels()
+    return dtype == jnp.bfloat16 and size == (128, 32, False, 2) and shape.depth <= 8
+
+
+def fused(shape, dtype):
+    """Whether the Radeon kernels support this actor here."""
+    return _default_size(shape, dtype) and hip_kernels()
 
 
 def logits(weights, obs, shape=Shape(), dtype=jnp.float32, hip=None):
@@ -281,6 +355,8 @@ def logits(weights, obs, shape=Shape(), dtype=jnp.float32, hip=None):
 
     ``hip`` selects the fused Radeon kernels, by default when available.
     """
+    if hip is None and _default_size(shape, dtype) and cuda_library():
+        return cuda_net(weights, obs.astype(dtype), False)
     w = jax.tree_util.tree_map(lambda x: x.astype(dtype), weights)
     obs = obs.astype(dtype)
     if not (fused(shape, dtype) if hip is None else hip):
@@ -323,6 +399,8 @@ def critic_value(weights, obs, shape=Shape(), dtype=jnp.float32, hip=None, reado
         return jnp.concatenate(
             [critic_value(weights, x, shape, dtype, hip, readout) for x in parts]
         )
+    if hip is None and readout == "mean" and _default_size(shape, dtype) and cuda_library():
+        return cuda_net(weights, obs.astype(dtype), True)[:, 0]
     w = jax.tree_util.tree_map(lambda x: x.astype(dtype), weights)
     use_hip = fused(shape, dtype) if hip is None else hip
     h = critic_tokens(obs.astype(dtype)) @ w["embed"]
