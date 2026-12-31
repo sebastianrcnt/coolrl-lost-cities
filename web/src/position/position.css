@@ -1,0 +1,15 @@
+.positions { padding: 24px 28px; background: #171b1b; color: #e8e5dc; }
+.positions h1 { margin: 0 0 18px; font-size: 26px; }
+.positions > div { display: flex; gap: 28px; }
+.position { width: 760px; }
+.position h2 { margin: 0 0 6px; color: var(--gold); font-size: 23px; }
+.position p { margin: 8px 0; font-size: 19px; }
+.position__board { height: 640px; }
+.position__hand { margin: 18px 0 14px; display: flex; justify-content: space-between; }
+.position__hand > div { width: 91px; display: grid; justify-items: center; gap: 5px; }
+.position__hand b { font-size: 16px; white-space: nowrap; }
+.position__hand small { color: #a9a698; font-size: 14px; white-space: nowrap; }
+.position__hand .is-best { padding: 2px 6px; border-radius: 6px; background: var(--gold); color: #171b1b; }
+.position .position__answer { color: var(--gold); font-size: 21px; font-weight: 700; }
+.is-right { color: #7cc79a; }
+.is-wrong { color: #ef8a78; }
