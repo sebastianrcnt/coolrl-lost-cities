@@ -112,6 +112,25 @@ def build(folder, split):
     print(manifest)
 
 
+def load_run(folder):
+    """Actor of an update folder of a JAX run and a hash of its weights."""
+    import hashlib
+
+    import jax
+
+    from lost_cities_jax.match_ppo import create_match_train_state
+    from lost_cities_jax.opponents import actor_weights
+    from lost_cities_jax.ppo import load_config, restore_checkpoint
+
+    cfg = load_config(folder.parent / "config.json")
+    state = create_match_train_state(cfg, jax.random.PRNGKey(0))
+    actor = actor_weights(restore_checkpoint(folder, state).params, cfg.network)
+    digest = hashlib.sha256()
+    for leaf in jax.tree.leaves(actor):
+        digest.update(np.asarray(leaf, np.float32).tobytes())
+    return actor, digest.hexdigest()
+
+
 def infer(inputs, checkpoint):
     mask = inputs["mask"]
     if checkpoint is None:
@@ -124,7 +143,10 @@ def infer(inputs, checkpoint):
     from scripts.strategy_data import predict_all, sha256
 
     jax.config.update("jax_default_matmul_precision", "highest")
-    actor, _ = load_native(checkpoint)
+    if checkpoint.is_dir():
+        actor, identity = load_run(checkpoint)
+    else:
+        actor, identity = load_native(checkpoint)[0], sha256(checkpoint)
     if isinstance(actor, MinimalActor):
         x = inputs["obs"]
         positions = dict(
@@ -138,7 +160,7 @@ def infer(inputs, checkpoint):
         prob = predict_all(actor, positions)
     else:
         prob = probabilities(actor, inputs)
-    return prob, sha256(checkpoint)
+    return prob, identity
 
 
 def validate(p, mask):
