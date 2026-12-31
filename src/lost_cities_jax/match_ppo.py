@@ -53,6 +53,7 @@ from lost_cities_jax.match_obs import (
     MATCH_OBS_DIM,
     match_critic_observation,
     match_observation,
+    with_pile_order,
 )
 from lost_cities_jax.ppo import (
     EpisodeEnd,
@@ -104,6 +105,7 @@ class MatchActorCritic(nn.Module):
     bidi_norm: int = 1
     color_width: int = 128
     color_depth: int = 2
+    pile_order: bool = False  # changes the inputs, not the network
 
     @nn.compact
     def __call__(self, obs: jax.Array, critic_obs: jax.Array) -> tuple[jax.Array, jax.Array]:
@@ -152,6 +154,8 @@ def create_match_train_state(cfg: JaxPPOConfig, rng: jax.Array) -> TrainState:
         net.card_head != "none" or net.color_width % 32 or not 1 <= net.color_depth <= 8
     ):
         raise ValueError("Color transformers need width 32n, 1-8 blocks and no card head")
+    if net.actor == "bidi" and net.pile_order:
+        raise ValueError("The card transformer does not support pile order")
     model = MatchActorCritic(**asdict(net))
     params = model.init(
         rng,
@@ -292,7 +296,11 @@ def make_match_rollout_fn(cfg: JaxPPOConfig):
 
     def critic_views(env):
         view = jax.vmap(match_critic_observation, in_axes=(None, 0))
-        return jax.vmap(view, in_axes=(0, None), out_axes=1)(env, seats).astype(view_dtype)
+        views = jax.vmap(view, in_axes=(0, None), out_axes=1)(env, seats)
+        if cfg.network.pile_order:
+            order = jax.vmap(with_pile_order, in_axes=(0, None))
+            views = jax.vmap(order, in_axes=(1, 0), out_axes=1)(views, env.round)
+        return views.astype(view_dtype)
 
     @jax.jit
     def rollout_fn(state: TrainState, env: MatchState, rng: jax.Array):

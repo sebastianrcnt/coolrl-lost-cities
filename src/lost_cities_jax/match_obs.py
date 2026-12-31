@@ -31,6 +31,8 @@ from lost_cities_jax.engine import board_score
 from lost_cities_jax.match import N_ROUNDS, MatchState
 from lost_cities_jax.obs import observation
 from lost_cities_jax.types import (
+    CARD_CHANNELS,
+    CARD_OBS_DIM,
     CARDS_PER_COLOR,
     LOC_DECK,
     LOC_DISCARD,
@@ -39,6 +41,8 @@ from lost_cities_jax.types import (
     N_COLORS,
     OBS_DIM,
 )
+
+BELOW_TOP = 4  # card channel of discards that are not on top
 
 # Bin edges for the carry one-hot. Packed tightly around zero: that is where the
 # round-three decision actually flips.
@@ -150,6 +154,22 @@ def match_observation(state: MatchState, player: jax.Array) -> jax.Array:
     return jnp.concatenate([base, extra], axis=0).reshape((MATCH_OBS_DIM,))
 
 
+def with_pile_order(obs: jax.Array, state) -> jax.Array:
+    """Write 1/2, 1/3, ... for the cards below the top of each pile instead of 1.
+
+    The order is public and decides what a draw uncovers. ``obs`` is one view of the
+    round ``state`` that starts with the card channels, so critic views work too.
+    """
+    slots = state.pile.shape[1]
+    depth = state.pile_len.astype(jnp.int32)[:, None] - np.arange(slots)
+    ids = np.arange(N_CARDS).reshape(N_COLORS, 1, CARDS_PER_COLOR)
+    here = (state.pile[:, :, None] == ids) & (depth > 0)[:, :, None]
+    value = jnp.where(here, 1 / jnp.maximum(depth, 1)[:, :, None], 0.0).sum(1).reshape(-1)
+    cards = obs[:CARD_OBS_DIM].reshape(N_CARDS, CARD_CHANNELS)
+    below = jnp.where(cards[:, BELOW_TOP] > 0, value, 0.0).astype(obs.dtype)
+    return obs.at[:CARD_OBS_DIM].set(cards.at[:, BELOW_TOP].set(below).reshape(-1))
+
+
 CRITIC_EXTRA_CHANNELS = 3
 MATCH_CRITIC_OBS_DIM = MATCH_OBS_DIM + N_CARDS * CRITIC_EXTRA_CHANNELS
 
@@ -192,4 +212,5 @@ __all__ = [
     "N_CARRY_BINS",
     "match_critic_observation",
     "match_observation",
+    "with_pile_order",
 ]

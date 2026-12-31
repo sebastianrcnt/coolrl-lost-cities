@@ -53,7 +53,21 @@ stall: players drew from discard piles instead of the deck. Averages over 100 up
 | A, 2900-2999 | 1.96 | 163.6 | 29.2% |
 | MLP, 2900-2999 | 0.37 | 48.1 | 91.5% |
 
-The cause is not established. The 3,000 updates took 1,296 s for A and 603 s for the MLP.
+The stalling sits in the endgame. In 32,768 self-play plies per model, this share of plies discarded
+a card and drew from a pile:
+
+| Cards left in the deck | A, 2000 | A, 3000 | MLP, 3000 |
+|---|---:|---:|---:|
+| 9 or more | 0-1% | 0-1% | 0-1% |
+| 4-5 | 1% | 65% | 0% |
+| 3 | 1% | 3% | 1% |
+| 2 | 36% | 98% | 17% |
+| 1 | 14% | 27% | 10% |
+
+A at update 3000 spent 57% of its plies with two cards left, mostly with no card to play on its open
+expeditions. Drawing at two cards lets the opponent end the round, so waiting is a plausible choice
+and nothing in the rules stops both players from waiting. That such plies then crowd out the rest of
+the training data is a guess, and no remedy was tested. The 3,000 updates took 1,296 s for A and 603 s for the MLP.
 
 **Four blocks** (573,440 weights, seed 1) are not stronger at 1,000 updates and take 675 s:
 

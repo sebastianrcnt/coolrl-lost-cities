@@ -39,6 +39,7 @@ class NetworkConfig:
     bidi_norm: int = 1  # 0 post, 1 pre, 2 pre with a final RMSNorm
     color_width: int = 128
     color_depth: int = 2
+    pile_order: bool = False  # show how deep each discarded card lies
 
 
 @dataclass
