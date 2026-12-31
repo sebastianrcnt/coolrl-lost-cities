@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import type { MatchState } from "../game/match";
 import type { SavedFrame } from "../game/persistence";
@@ -51,8 +51,19 @@ function SearchList({ moves }: { moves: Move[] | "loading" | "failed" | null }) 
 
 const singleNote = "분석 모델은 3라운드 매치로 학습해 단판에서는 참고만 하세요.";
 
-/** Shown on the player's turn. Mount with a key per position to clear it. */
-export function HintPanel({ match, ...disclosure }: Disclosure & { match: MatchState }) {
+/** Keep the player's choice for the match. Only the recommendations expire each turn. */
+export function HintPanel({ match, position, canAct, ...disclosure }: Disclosure & {
+  match: MatchState; position: number; canAct: boolean;
+}) {
+  const [started, setStarted] = useState(false);
+  return <Panel label="AI 힌트" {...disclosure}>
+    {!canAct ? <p>{match.roundComplete ? "다음 라운드 대기 중…" : "상대 차례 · 다음 수 대기 중…"}</p>
+      : !started ? <button onClick={() => setStarted(true)}>힌트 보기</button>
+      : <LiveHint key={position} match={match} open={disclosure.open} />}
+  </Panel>;
+}
+
+function LiveHint({ match, open }: { match: MatchState; open: boolean }) {
   const [result, setResult] = useState<Evaluation | "loading" | "failed" | null>(null);
   const search = useSearch(match);
   function run() {
@@ -60,18 +71,23 @@ export function HintPanel({ match, ...disclosure }: Disclosure & { match: MatchS
     evaluate([match]).then(([first]) => setResult(first), () => setResult("failed"));
     search.run();
   }
-  return <Panel label="AI 힌트" {...disclosure}>
-    {result === null || result === "failed"
-      ? <button onClick={run}>{result ? "다시 시도" : "힌트 보기"}</button>
-      : result === "loading" ? <p>계산 중…</p>
+  const requested = useRef(false);
+  useEffect(() => {
+    if (open && !requested.current) {
+      requested.current = true;
+      run();
+    }
+  }, [open]);
+  return result === "failed"
+      ? <button onClick={run}>다시 시도</button>
+      : !result || result === "loading" ? <p>계산 중…</p>
       : <>
         {match.totalRounds === 3
           ? <p className="analysis-margin">예상 최종 점수 차 <b>{signed(result.margin)}</b></p>
           : <p>{singleNote}</p>}
         <MoveList title="Pure MLP PPO3000" moves={policyMoves(match, result.logits)} />
         <SearchList moves={search.moves} />
-      </>}
-  </Panel>;
+      </>;
 }
 
 function MarginChart({ frames, values, index, marks, onSeek }: {

@@ -628,7 +628,7 @@ function App() {
 
       {analysis && (review
         ? <ReviewAnalysis frames={review.frames} index={review.index} onSeek={seek} />
-        : canAct && <HintPanel key={`${gameId}/${frames.length}`} match={match}
+        : !match.done && <HintPanel key={gameId} match={match} position={frames.length} canAct={canAct}
             open={hintOpen} onToggle={() => setHintOpen(open => !open)} />)}
 
       {review ? <nav className="review-bar" aria-label="복기">
