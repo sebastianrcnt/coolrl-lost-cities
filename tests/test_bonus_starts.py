@@ -42,3 +42,20 @@ def test_targets_sit_at_the_planned_count_and_never_repeat_the_exam(kind):
     np.testing.assert_array_equal(wagers[::2], wagers[1::2])
     assert not ((ranks == 9) & (wagers == 0)).any()
     assert len(set(wagers)) == 4 and len(set(ranks)) > 2
+
+
+@pytest.mark.parametrize("kind", COUNT)
+def test_natural_exposure_counts_exactly_the_bonus_flips(kind):
+    import jax
+
+    from lost_cities_jax.match_ppo import replay_last_round
+    from scripts.bonus_exposure import bonus_decisions
+
+    data = make(kind, 30, 9)
+    env, _ = replay_last_round(data["orders"], data["moves"].astype(np.int32))
+    eighth, last, flips = map(np.asarray, jax.vmap(bonus_decisions)(env.round))
+    assert last.all()
+    if kind == "bonus":  # only the "on" half has seven cards down
+        assert not flips[::2].any() and flips[1::2].all() and eighth[1::2].all()
+    else:
+        assert not flips.any()
