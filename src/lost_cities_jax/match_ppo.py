@@ -37,6 +37,7 @@ import numpy as np
 import optax
 from jax.flatten_util import ravel_pytree
 
+from lost_cities_jax import bidi
 from lost_cities_jax.behavior import behavior_metrics, sample_round
 from lost_cities_jax.card_head import CardHead
 from lost_cities_jax.match import (
@@ -98,16 +99,25 @@ class MatchActorCritic(nn.Module):
     num_layers: int = 3
     card_head: str = "none"
     bf16: bool = False
+    actor: str = "mlp"
+    bidi_depth: int = 1
+    bidi_norm: int = 1
 
     @nn.compact
     def __call__(self, obs: jax.Array, critic_obs: jax.Array) -> tuple[jax.Array, jax.Array]:
         # Dense keeps FP32 master parameters. Return to FP32 before masking,
         # probability calculations, value targets and PPO losses.
         dtype = jnp.bfloat16 if self.bf16 else None
-        x = obs
-        for _ in range(self.num_layers):
-            x = nn.relu(nn.Dense(self.hidden_size, dtype=dtype)(x))
-        logits = nn.Dense(N_ACTIONS, dtype=dtype)(x).astype(jnp.float32)
+        if self.actor == "bidi":
+            # obs holds bidi.inputs rows here, not the full observation.
+            shape = bidi.Shape(depth=self.bidi_depth, norm=self.bidi_norm)
+            weights = self.param("bidi", bidi.init_weights, shape)
+            logits = bidi.train_logits(weights, obs, shape, dtype or jnp.float32)
+        else:
+            x = obs
+            for _ in range(self.num_layers):
+                x = nn.relu(nn.Dense(self.hidden_size, dtype=dtype)(x))
+            logits = nn.Dense(N_ACTIONS, dtype=dtype)(x).astype(jnp.float32)
 
         v = critic_obs
         for _ in range(self.num_layers):
@@ -120,13 +130,22 @@ class MatchActorCritic(nn.Module):
         return logits, jnp.squeeze(value, axis=-1)
 
 
+def actor_dim(cfg: JaxPPOConfig) -> int:
+    return bidi.INPUT_DIM if cfg.network.actor == "bidi" else MATCH_OBS_DIM
+
+
 def create_match_train_state(cfg: JaxPPOConfig, rng: jax.Array) -> TrainState:
-    model = MatchActorCritic(
-        cfg.network.hidden_size, cfg.network.num_layers, cfg.network.card_head, cfg.network.bf16
-    )
+    net = cfg.network
+    if net.actor not in ("mlp", "bidi"):
+        raise ValueError(f"Unknown actor: {net.actor}")
+    if net.actor == "bidi" and (
+        net.card_head != "none" or not 1 <= net.bidi_depth <= 8 or net.bidi_norm not in (0, 1, 2)
+    ):
+        raise ValueError("Transformer actors need 1-8 blocks, norm 0-2 and no card head")
+    model = MatchActorCritic(**asdict(net))
     params = model.init(
         rng,
-        jnp.zeros((1, MATCH_OBS_DIM), dtype=jnp.float32),
+        jnp.zeros((1, actor_dim(cfg)), dtype=jnp.float32),
         jnp.zeros((1, MATCH_CRITIC_OBS_DIM), dtype=jnp.float32),
     )
     tx = optax.chain(
@@ -251,7 +270,8 @@ def make_match_rollout_fn(cfg: JaxPPOConfig):
     # result. The card head reads its features in FP32.
     bf16 = cfg.network.bf16 and cfg.network.card_head == "none"
     view_dtype = jnp.bfloat16 if bf16 else jnp.float32
-    no_obs = jnp.zeros((1, MATCH_OBS_DIM), view_dtype)
+    no_obs = jnp.zeros((1, actor_dim(cfg)), view_dtype)
+    transformer = cfg.network.actor == "bidi"
     no_critic_obs = jnp.zeros((1, MATCH_CRITIC_OBS_DIM), view_dtype)
 
     def critic_views(env):
@@ -266,6 +286,9 @@ def make_match_rollout_fn(cfg: JaxPPOConfig):
         if bf16:
             # Dense repeats this cast on every call; the weights are fixed here.
             params = jax.tree_util.tree_map(lambda x: x.astype(jnp.bfloat16), params)
+        if transformer:
+            shape = bidi.Shape(depth=cfg.network.bidi_depth, norm=cfg.network.bidi_norm)
+            policy = bidi.make_policy(params["params"]["bidi"], shape, view_dtype)
         layout = None
 
         # The loop only plays. Everything the moves do not depend on (values, log
@@ -289,7 +312,11 @@ def make_match_rollout_fn(cfg: JaxPPOConfig):
                 critic_obs[0, :, :MATCH_OBS_DIM],
                 critic_obs[1, :, :MATCH_OBS_DIM],
             )
-            logits, _ = state.apply_fn(params, actor_obs, no_critic_obs)
+            if transformer:
+                actor_obs = bidi.inputs(actor_obs, env.carry, to_move)
+                logits = policy(actor_obs)
+            else:
+                logits, _ = state.apply_fn(params, actor_obs, no_critic_obs)
             actions = jax.random.categorical(act_key, mask_logits(logits, legal)).astype(jnp.int32)
             active = ~env.done
 
@@ -312,12 +339,14 @@ def make_match_rollout_fn(cfg: JaxPPOConfig):
             episode_return = jnp.where(done, 0.0, episode_return)
             step = (actions, to_move, active, done, reward0, episode, sample)
             layout = jax.eval_shape(lambda: step)
-            return (next_env, episode_return, used, key), (critic_obs, legal, logits, _pack(step))
+            # The MLP view is a slice of the critic view, so only the transformer stores its own.
+            views = (critic_obs, actor_obs if transformer else None)
+            return (next_env, episode_return, used, key), (views, legal, logits, _pack(step))
 
         zeros = jnp.zeros((batch,), dtype=jnp.float32)
         used = jnp.zeros((batch,), dtype=jnp.int32)
         init = (env, zeros, used, rng)
-        (next_env, _, _, _), (critic_obs, legal, logits, step) = jax.lax.scan(
+        (next_env, _, _, _), ((critic_obs, actor_obs), legal, logits, step) = jax.lax.scan(
             body, init, xs=None, length=steps
         )
         actions, to_move, active, done, reward0, episodes, samples = _unpack(step, layout)
@@ -341,7 +370,7 @@ def make_match_rollout_fn(cfg: JaxPPOConfig):
         entropy = categorical_entropy(masked).reshape(actions.shape)
         actor_mask = jnp.concatenate(((to_move == 0) & active, (to_move == 1) & active), axis=1)
         transitions = MatchTransition(
-            obs=critic_obs[..., :MATCH_OBS_DIM],
+            obs=both(actor_obs) if transformer else critic_obs[..., :MATCH_OBS_DIM],
             critic_obs=critic_obs,
             legal_mask=both(legal),
             action=both(actions),
@@ -444,7 +473,8 @@ def match_ppo_update(
             else:
                 critic_idx = mb_idx
             mb = jax.tree_util.tree_map(lambda x: x[mb_idx], flat._replace(obs=None))
-            obs = flat.obs if not paired else flat.critic_obs[:, :MATCH_OBS_DIM]
+            own_obs = not paired or cfg.network.actor == "bidi"
+            obs = flat.obs if own_obs else flat.critic_obs[:, :MATCH_OBS_DIM]
             mb = mb._replace(obs=obs[mb_idx])
             (_, metrics), grads = jax.value_and_grad(loss_fn, has_aux=True)(
                 unravel(train_state.params), mb, flat_advantages[mb_idx], critic_idx

@@ -9,6 +9,8 @@ import numpy as np
 import pytest
 
 from lost_cities_jax import bidi
+from lost_cities_jax.match import match_legal_action_mask, match_reset, match_step
+from lost_cities_jax.match_obs import match_observation
 from lost_cities_jax.native import load_native
 from lost_cities_jax.opponents import policy_logits
 
@@ -155,3 +157,46 @@ def test_independent_critic_header(tag, depth, width, critic, tmp_path):
     path.write_bytes(wrong + path.read_bytes()[4:])
     with pytest.raises(ValueError):
         load_native(path)
+
+
+def _positions(count):
+    """Real mid-match states with nonzero prior-round totals."""
+    env = jax.vmap(match_reset)(jax.random.split(jax.random.PRNGKey(3), count))
+    step = jax.jit(jax.vmap(match_step))
+    for i in range(70):
+        legal = jax.vmap(match_legal_action_mask)(env)
+        action = jax.random.categorical(jax.random.PRNGKey(i), jnp.where(legal, 0.0, -jnp.inf))
+        env = step(env, action)[0]
+    carry = jax.random.randint(jax.random.PRNGKey(9), env.carry.shape, -90, 90)
+    env = env._replace(carry=carry.astype(env.carry.dtype))
+    who = env.round.to_move.astype(jnp.int32)
+    return env, who, jax.vmap(match_observation)(env, who)
+
+
+@pytest.mark.parametrize("depth", [1, 2, 4])
+@pytest.mark.parametrize("norm", [0, 1, 2])
+def test_training_forward_matches_the_native_reader(depth, norm):
+    shape = bidi.Shape(depth=depth, norm=norm)
+    w = bidi.init_weights(jax.random.PRNGKey(depth), shape)
+    assert w.shape == (shape.count,)
+    env, who, obs = _positions(16)
+    x = bidi.inputs(obs, env.carry, who)
+    assert x.shape == (16, bidi.INPUT_DIM)
+    full = bidi.minimal_features(obs, env.carry, who)
+    target = jax.random.normal(jax.random.PRNGKey(5), (16, 96))
+
+    def fast(w):
+        return (bidi.train_logits(w, x, shape) * target).sum()
+
+    def slow(w):
+        return (bidi.logits(w, full, shape=shape) * target).sum()
+
+    a, b = bidi.train_logits(w, x, shape), bidi.logits(w, full, shape=shape)
+    np.testing.assert_allclose(a, b, rtol=2e-4, atol=2e-5)
+    ga, gb = jax.grad(fast)(w), jax.grad(slow)(w)
+    np.testing.assert_allclose(ga, gb, atol=2e-4 * float(jnp.abs(gb).max()))
+    assert float(jnp.abs(gb).max()) > 0
+    mixed = bidi.logits(w, full, mixed=True, shape=shape)
+    rounded = bidi.train_logits(w, x, shape, jnp.bfloat16)
+    assert rounded.dtype == jnp.float32
+    np.testing.assert_allclose(rounded, mixed, atol=0.1 * float(jnp.abs(mixed).max()))

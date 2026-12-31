@@ -34,6 +34,9 @@ class NetworkConfig:
     num_layers: int = 3
     card_head: str = "none"
     bf16: bool = False
+    actor: str = "mlp"  # "bidi" is the minimal-input card transformer
+    bidi_depth: int = 1
+    bidi_norm: int = 1  # 0 post, 1 pre, 2 pre with a final RMSNorm
 
 
 @dataclass

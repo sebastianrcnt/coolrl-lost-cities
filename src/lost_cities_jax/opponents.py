@@ -115,8 +115,15 @@ def search_actions(boards, active):
     return jnp.where(active, moves, 0)
 
 
-def actor_weights(params):
+def actor_weights(params, network=None):
+    """Policy half of a JAX checkpoint. Transformers also need their NetworkConfig."""
     layers = params["params"]
+    if "bidi" in layers:
+        if network is None:
+            raise ValueError("Transformer checkpoints need their network config")
+        return bidi.BidiActor(
+            layers["bidi"], bidi.Shape(depth=network.bidi_depth, norm=network.bidi_norm)
+        )
     base = tuple((layers[f"Dense_{i}"]["kernel"], layers[f"Dense_{i}"]["bias"]) for i in range(4))
     return CardActor(base, layers["card_head"]) if "card_head" in layers else base
 

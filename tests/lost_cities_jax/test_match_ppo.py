@@ -305,3 +305,22 @@ def test_whose_turn_it_is_is_observable():
     from_mover = np.asarray(match_observation(match, jnp.int32(mover)))
     from_waiter = np.asarray(match_observation(match, jnp.int32(1 - mover)))
     assert not np.array_equal(from_mover, from_waiter)
+
+
+@pytest.mark.parametrize("bf16", [False, True])
+def test_transformer_rollout_probabilities_match_the_update(bf16):
+    """The first minibatch sees unchanged weights, so its KL and policy ratio must be trivial."""
+    cfg = _cfg(rollout_steps=64)
+    cfg.network.actor, cfg.network.bf16 = "bidi", bf16
+    cfg.ppo.minibatches = 1
+    state = create_match_train_state(cfg, jax.random.PRNGKey(1))
+    env = jax.vmap(match_reset)(jax.random.split(jax.random.PRNGKey(2), cfg.ppo.batch_games))
+    train = make_match_train_iteration(cfg)
+    new, env, rng, metrics = train(state, env, jax.random.PRNGKey(3))
+    # BF16 rounds differently in rollout and update batches. FP32 shows the paths agree.
+    assert abs(float(metrics["approx_kl"])) < (1e-4 if bf16 else 1e-5)
+    before, after = state.params["params"], new.params["params"]
+    assert "Dense_4" not in before  # only the critic keeps dense layers
+    assert not np.array_equal(before["bidi"], after["bidi"])
+    _, _, _, metrics = train(new, env, rng)
+    assert all(np.isfinite(np.asarray(v)).all() for v in jax.tree_util.tree_leaves(metrics))

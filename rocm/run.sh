@@ -15,4 +15,13 @@ docker run --rm --network none --user "$(id -u):$(id -g)" --shm-size 8G \
   --device /dev/dxg -v /usr/lib/wsl/lib/libdxcore.so:/usr/lib/libdxcore.so:ro \
   -e XLA_FLAGS="${XLA_FLAGS-$flags}" -e HOME=/tmp -e PYTHONPATH=/work/src \
   -v "$PWD:/work:ro" -v "$PWD/runs:/work/runs" -w /work \
-  "${IMAGE:-lost-cities-rocm:7.2.4}" python -u "$@"
+  "${IMAGE:-lost-cities-rocm:7.2.4}" bash -c '
+    # Transformer actors use these kernels. Other models ignore them.
+    include=$(python -c "import jax; print(jax.ffi.include_dir())")
+    if hipcc -O3 -std=c++17 -fPIC -shared --offload-arch='"${GFX:-gfx1201}"' -I"$include" \
+      rocm/attention.hip -o /tmp/attention.so; then
+      export BIDI_HIP=/tmp/attention.so
+    else
+      echo "warning: transformer actors will use slow generic kernels" >&2
+    fi
+    exec python -u "$@"' run "$@"
