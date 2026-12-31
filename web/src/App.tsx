@@ -165,6 +165,7 @@ function App() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [viewportWidth, setViewportWidth] = useState(() => window.innerWidth);
   const [undoEnabled, setUndoEnabled] = useState(loadUndoEnabled);
+  const [hintOpen, setHintOpen] = useState(true);
   const [analysis, setAnalysis] = useState(
     () => selectable && window.localStorage.getItem(ANALYSIS_KEY) === "on");
   const generation = useRef(0);
@@ -627,7 +628,8 @@ function App() {
 
       {analysis && (review
         ? <ReviewAnalysis frames={review.frames} index={review.index} onSeek={seek} />
-        : canAct && <HintPanel key={`${gameId}/${frames.length}`} match={match} />)}
+        : canAct && <HintPanel key={`${gameId}/${frames.length}`} match={match}
+            open={hintOpen} onToggle={() => setHintOpen(open => !open)} />)}
 
       {review ? <nav className="review-bar" aria-label="복기">
         <button onClick={() => seek(0)} disabled={!review.index}>처음</button>

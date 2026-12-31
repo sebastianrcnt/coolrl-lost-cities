@@ -20,11 +20,12 @@ function MoveList({ title, moves }: { title: string; moves: Move[] }) {
   </section>;
 }
 
-function Panel({ label, children }: { label: string; children: ReactNode }) {
-  const [open, setOpen] = useState(true);
+type Disclosure = { open: boolean; onToggle: () => void };
+
+function Panel({ label, children, open, onToggle }: Disclosure & { label: string; children: ReactNode }) {
   return <aside className="analysis-panel" aria-label={label}>
     <header>실험 · AI 분석
-      <button aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "접기" : "펼치기"}</button>
+      <button aria-expanded={open} onClick={onToggle}>{open ? "접기" : "펼치기"}</button>
     </header>
     {/* Hidden, not unmounted, so a computed hint survives folding. */}
     <div hidden={!open}>{children}</div>
@@ -51,7 +52,7 @@ function SearchList({ moves }: { moves: Move[] | "loading" | "failed" | null }) 
 const singleNote = "분석 모델은 3라운드 매치로 학습해 단판에서는 참고만 하세요.";
 
 /** Shown on the player's turn. Mount with a key per position to clear it. */
-export function HintPanel({ match }: { match: MatchState }) {
+export function HintPanel({ match, ...disclosure }: Disclosure & { match: MatchState }) {
   const [result, setResult] = useState<Evaluation | "loading" | "failed" | null>(null);
   const search = useSearch(match);
   function run() {
@@ -59,7 +60,7 @@ export function HintPanel({ match }: { match: MatchState }) {
     evaluate([match]).then(([first]) => setResult(first), () => setResult("failed"));
     search.run();
   }
-  return <Panel label="AI 힌트">
+  return <Panel label="AI 힌트" {...disclosure}>
     {result === null || result === "failed"
       ? <button onClick={run}>{result ? "다시 시도" : "힌트 보기"}</button>
       : result === "loading" ? <p>계산 중…</p>
@@ -130,6 +131,8 @@ function Position({ match, evaluation, played }: {
 export function ReviewAnalysis({ frames, index, onSeek }: {
   frames: SavedFrame[]; index: number; onSeek: (i: number) => void;
 }) {
+  const [open, setOpen] = useState(true);
+  const toggle = () => setOpen(value => !value);
   const [loaded, setLoaded] = useState<{ frames: SavedFrame[]; values: Evaluation[] | null } | null>(null);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
@@ -142,7 +145,7 @@ export function ReviewAnalysis({ frames, index, onSeek }: {
   const values = loaded?.frames === frames ? loaded.values : undefined;
   const single = frames[0].state.totalRounds !== 3;
 
-  if (!values) return <Panel label="AI 복기 분석">
+  if (!values) return <Panel label="AI 복기 분석" open={open} onToggle={toggle}>
     {values === null
       ? <button onClick={() => { setLoaded(null); setAttempt(n => n + 1); }}>분석 다시 시도</button>
       : <p>분석 중…</p>}
@@ -158,7 +161,7 @@ export function ReviewAnalysis({ frames, index, onSeek }: {
   });
   const when = (i: number) =>
     `${frames[i].state.roundIdx + 1}R ${frames[i].state.round.stepCount}수`;
-  return <Panel label="AI 복기 분석">
+  return <Panel label="AI 복기 분석" open={open} onToggle={toggle}>
     {single ? <p>{singleNote}</p> : <>
       <MarginChart frames={frames} values={values.map(v => v.margin)} index={index}
         marks={gaps.map(g => g.i)} onSeek={onSeek} />
