@@ -5,25 +5,52 @@ weights. It sees the same 501 values as the MLP actor and no past moves. Shared 
 equivariant to swapping colors. The critic is the same 3x512 MLP in every run.
 Config: `configs/borealis-colors.yaml` (GAE lambda 0.60, 512 games x 256 plies, 1,000 updates).
 
+Each block is pre-norm attention followed by a pre-norm MLP (128 to 256, ReLU, back to 128), both
+with residual connections. There are no biases, positional encodings or learned norm parameters.
+This is a stack of Set Transformer self-attention blocks without inducing points or pooling:
+color tokens score their own cards, and the global token scores drawing from the deck.
+
+Like the MLP, the model does not see past moves or the order of discarded cards below the top.
+The pile order is public and affects what a draw uncovers, so it is a real loss of information.
+
 ## Strength
 
-Seed 1 only. 8,192 matches against V4 and the MLP of the same seed and update, 1,024 against V5.
-Percentages are match wins with the evaluation's paired error estimate.
+8,192 matches against V4 and against the MLP of the same seed and update, 1,024 against V5.
+Values are match wins in percent with the evaluation's paired error estimate.
 
-| Update | A vs V4 | MLP seed 1 vs V4 | A vs MLP |
-|---:|---:|---:|---:|
-| 250 | 49.9 ± 1.0 | 34.8 ± 1.0 | 57.5 ± 1.0 |
-| 500 | 69.4 ± 0.9 | 44.4 ± 1.0 | 71.0 ± 0.9 |
-| 750 | 72.6 ± 0.9 | 54.2 ± 1.0 | 67.4 ± 0.9 |
-| 1000 | 74.7 ± 0.9 | 61.3 ± 1.0 | 63.4 ± 1.0 |
+| Seed | Update | A vs V4 | MLP vs V4 | A vs MLP |
+|---:|---:|---:|---:|---:|
+| 1 | 250 | 49.9 ± 1.0 | 34.8 ± 1.0 | 57.5 ± 1.0 |
+| 1 | 500 | 69.4 ± 0.9 | 44.4 ± 1.0 | 71.0 ± 0.9 |
+| 1 | 750 | 72.6 ± 0.9 | 54.2 ± 1.0 | 67.4 ± 0.9 |
+| 1 | 1000 | 74.7 ± 0.9 | 61.3 ± 1.0 | 63.4 ± 1.0 |
+| 2 | 250 | 52.8 ± 1.0 | 27.5 ± 0.9 | 66.6 ± 1.0 |
+| 2 | 500 | 68.4 ± 1.0 | 45.8 ± 1.0 | 71.9 ± 0.9 |
+| 2 | 750 | 73.4 ± 0.9 | 54.5 ± 1.0 | 67.5 ± 0.9 |
+| 2 | 1000 | 74.6 ± 0.9 | 60.7 ± 1.0 | 62.2 ± 1.0 |
+| 3 | 250 | 57.8 ± 1.0 | 29.4 ± 0.9 | 71.0 ± 0.9 |
+| 3 | 500 | 70.6 ± 0.9 | 52.2 ± 1.0 | 66.5 ± 1.0 |
+| 3 | 750 | 72.8 ± 0.9 | 58.8 ± 1.0 | 64.1 ± 1.0 |
+| 3 | 1000 | 74.2 ± 0.9 | 62.5 ± 1.0 | 61.5 ± 1.0 |
 
-At update 1000, A wins 48.2 ± 2.8% against V5. The three MLP seeds win 33.5, 32.6 and 35.4%
-against V5 and 61.3, 60.7 and 62.5% against V4.
+At update 1000, A wins 48.2 ± 2.8, 45.2 ± 2.7 and 48.1 ± 2.7% against V5 (seeds 1, 2, 3). The MLP
+wins 33.5, 32.6 and 35.4%. A's lead over the MLP shrinks after update 500 in every seed.
+
+**Four blocks** (573,440 weights, seed 1) are not stronger at 1,000 updates and take 675 s:
+
+| Update | vs V4 | vs A, seed 1 |
+|---:|---:|---:|
+| 250 | 55.8 ± 1.0 | 58.9 ± 1.0 |
+| 500 | 68.4 ± 0.9 | 49.4 ± 1.0 |
+| 750 | 72.9 ± 0.9 | 49.1 ± 1.0 |
+| 1000 | 72.0 ± 0.9 | 47.5 ± 0.9 |
+
+They win 43.6 ± 2.6% against V5 at update 1000.
 
 **B** differs from A in two settings at once: 2 epochs instead of 4, and a learning rate falling
 linearly from 3e-4 to 3e-5. It learned never to open an expedition and won no evaluation match.
-By update 50 it opened 0.002 colors per round. One seed cannot tell which setting caused this, or
-whether A escapes the same trap with every seed.
+By update 50 it opened 0.002 colors per round. All three seeds of A avoided this. B has one seed,
+so neither the cause nor how often it happens is known.
 
 ## Speed on a Radeon RX 9070 XT
 
@@ -48,6 +75,7 @@ The rollout kernel matches the training kernels bit for bit. Logits differ from 
 
 The four-block card transformer (61 tokens) takes 2,639 ms per update with the kernels in
 `rocm/attention.hip`. Its goal was 800-1,000 ms.
+Two 10-update runs with one seed logged identical metrics, for one block and for four.
 
 ## Number of parallel games
 
