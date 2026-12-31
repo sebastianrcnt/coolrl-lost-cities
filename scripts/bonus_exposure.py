@@ -128,7 +128,13 @@ def pairs(args):
             stay = prob[4 * size : sizes[0]]
             for kind in osp.CONCEPT:
                 row = osp.stay_row(held, stay, kind)
-                row = {k: row[k] for k in ("stay_pair", "stay_changed")}
+                keep = (
+                    "stay_pair",
+                    "stay_changed",
+                    "stay_pair_other_best",
+                    "stay_pair_target_best",
+                )
+                row = {k: row[k] for k in keep}
                 stream.write(json.dumps(dict(**tag, bank="stay", type=kind, **row)) + "\n")
             start = sizes[0]
             for kind, x in extra.items():
