@@ -18,7 +18,15 @@ constexpr int K = 6, In = 128, Out = 256, Obs = 501;      // tokens, inputs, out
 constexpr int Rows = 30, Lanes = 32, Parts = 8;           // tokens of a group, waves per token
 constexpr int Note = 32;                                  // saved floats per token
 constexpr int Group = Lanes * Parts, Hand = 8, Rank = 8, Move = 2 + Rank, Draw = 24 * Move;
-constexpr float Scale = 0.17677669529663687f, Couple = 0.35355339059327373f;
+// Without scores every token averages all tokens equally, and queries and keys get no gradient.
+#ifdef UNIFORM
+constexpr float Scale = 0;
+extern "C" int color_uniform() { return 1; }
+#else
+constexpr float Scale = 0.17677669529663687f;
+extern "C" int color_uniform() { return 0; }
+#endif
+constexpr float Couple = 0.35355339059327373f;
 
 using Weights = const __attribute__((address_space(4))) uint32_t *;
 using Pair = __bf16 __attribute__((ext_vector_type(2)));

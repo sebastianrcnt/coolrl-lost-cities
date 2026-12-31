@@ -1,5 +1,6 @@
 #!/bin/bash
-# Build cuda/colors.cu for JAX: colors.sh JAX_INCLUDE_DIR OUTPUT.so
+# Build cuda/colors.cu for JAX: colors.sh JAX_INCLUDE_DIR OUTPUT.so [-DUNIFORM]
+# -DUNIFORM is for color_uniform, the ablation without attention scores.
 # JAX_INCLUDE_DIR is jax.ffi.include_dir(). Training uses the library named by COLORS_CUDA.
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -16,4 +17,4 @@ E
 gcc -O2 -fPIC -c "$work/compat.c" -o "$work/compat.o"
 nvcc -O3 -use_fast_math -std=c++17 -arch=sm_86 -shared \
   -Xcompiler -fPIC,-static-libstdc++,-static-libgcc -Xlinker --exclude-libs,ALL \
-  -diag-suppress 940,2473 -Xcompiler -w "-I$1" colors.cu "$work/compat.o" -o "$2"
+  -diag-suppress 940,2473 -Xcompiler -w "-I$1" colors.cu "$work/compat.o" -o "$2" "${@:3}"

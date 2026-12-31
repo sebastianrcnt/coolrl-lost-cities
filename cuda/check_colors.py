@@ -1,6 +1,6 @@
-"""Compare values and gradients of colors.cu and the generic BF16 code with FP32.
+"""Compare values and gradients of the color kernels and the generic BF16 code with FP32.
 
-Run with COLORS_CUDA set to the library that colors.sh builds.
+Run with COLORS_CUDA set to a library that colors.sh builds, or through rocm/run.sh.
 """
 
 import jax
@@ -11,7 +11,7 @@ from lost_cities_jax.match import match_legal_action_mask, match_reset, match_st
 from lost_cities_jax.match_obs import match_critic_observation
 
 VARIANTS = {
-    "cuda": (jnp.bfloat16, None),
+    "fused": (jnp.bfloat16, None),
     "bf16": (jnp.bfloat16, False),
     "fp32": (jnp.float32, False),
 }
@@ -32,6 +32,10 @@ def positions(key):
     return jax.vmap(match_critic_observation)(env, env.round.to_move.astype(jnp.int32))
 
 
+def library():
+    return colors.cuda_library() or colors.hip_kernels()
+
+
 def error(a, b):
     a, b = a.astype(jnp.float32), b.astype(jnp.float32)
     return float(jnp.linalg.norm(a - b) / jnp.linalg.norm(b))
@@ -39,6 +43,7 @@ def error(a, b):
 
 def compare(views, critic):
     n = len(views)
+    shape = colors.Shape(uniform=bool(library().color_uniform()))
     if critic:
         weights, run = colors.init_critic(jax.random.PRNGKey(4)), colors.critic_value
         target = jax.random.normal(jax.random.PRNGKey(5), (n,))
@@ -49,7 +54,7 @@ def compare(views, critic):
         target = jax.random.normal(jax.random.PRNGKey(5), (n, 96))
 
     def loss(w, views, dtype, hip):
-        out = run(w, views.astype(dtype), dtype=dtype, hip=hip)
+        out = run(w, views.astype(dtype), shape, dtype=dtype, hip=hip)
         return (out * target).sum(), out
 
     grad = jax.jit(jax.value_and_grad(loss, has_aux=True), static_argnums=(2, 3))
@@ -60,13 +65,15 @@ def compare(views, critic):
         results[name] = {"output": out} | {jax.tree_util.keystr(k): x for k, x in leaves}
     print("critic" if critic else "actor", n)
     for key, exact in results["fp32"].items():
-        cuda, bf16 = (error(results[name][key], exact) for name in ("cuda", "bf16"))
-        print(f"  {key:20} cuda {cuda:.4f}  bf16 {bf16:.4f}")
-        assert cuda < 1.3 * bf16 + 0.002, key
+        if not exact.any():  # queries and keys without scores
+            continue
+        fused, bf16 = (error(results[name][key], exact) for name in ("fused", "bf16"))
+        print(f"  {key:20} fused {fused:.4f}  bf16 {bf16:.4f}")
+        assert fused < 1.3 * bf16 + 0.002, key
 
 
 if __name__ == "__main__":
-    assert colors.cuda_library(), "set COLORS_CUDA"
+    assert library(), "set COLORS_CUDA"
     views = positions(jax.random.PRNGKey(0))
     for critic in (False, True):
         for n in (4096, 1003):

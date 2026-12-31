@@ -158,12 +158,12 @@ def hip_kernels():
     """Register the kernels of rocm/colors.hip if rocm/run.sh built them."""
     path = os.environ.get("COLORS_HIP")
     if not path or jax.default_backend() != "gpu":
-        return False
+        return None
     library = ctypes.CDLL(path)
     for name in HIP_KERNELS:
         target = jax.ffi.pycapsule(getattr(library, name))
         jax.ffi.register_ffi_target(name, target, platform="ROCM")
-    return True
+    return library
 
 
 @cache
@@ -340,14 +340,17 @@ def _finish_backward(saved, g):
 finish.defvjp(_finish_forward, _finish_backward)
 
 
-def _default_size(shape, dtype):
-    size = (shape.width, shape.head, shape.uniform, shape.ffn)
-    return dtype == jnp.bfloat16 and size == (128, 32, False, 2) and shape.depth <= 8
+def _serves(library, shape, dtype):
+    """Whether these kernels compute this network. A library has attention scores or none."""
+    size = (shape.width, shape.head, shape.ffn)
+    if library is None or dtype != jnp.bfloat16 or size != (128, 32, 2) or shape.depth > 8:
+        return False
+    return bool(library.color_uniform()) == shape.uniform
 
 
 def fused(shape, dtype):
     """Whether the Radeon kernels support this actor here."""
-    return _default_size(shape, dtype) and hip_kernels()
+    return _serves(hip_kernels(), shape, dtype)
 
 
 def logits(weights, obs, shape=Shape(), dtype=jnp.float32, hip=None):
@@ -355,7 +358,7 @@ def logits(weights, obs, shape=Shape(), dtype=jnp.float32, hip=None):
 
     ``hip`` selects the fused Radeon kernels, by default when available.
     """
-    if hip is None and _default_size(shape, dtype) and cuda_library():
+    if hip is None and _serves(cuda_library(), shape, dtype):
         return cuda_net(weights, obs.astype(dtype), False)
     w = jax.tree_util.tree_map(lambda x: x.astype(dtype), weights)
     obs = obs.astype(dtype)
@@ -399,7 +402,7 @@ def critic_value(weights, obs, shape=Shape(), dtype=jnp.float32, hip=None, reado
         return jnp.concatenate(
             [critic_value(weights, x, shape, dtype, hip, readout) for x in parts]
         )
-    if hip is None and readout == "mean" and _default_size(shape, dtype) and cuda_library():
+    if hip is None and readout == "mean" and _serves(cuda_library(), shape, dtype):
         return cuda_net(weights, obs.astype(dtype), True)[:, 0]
     w = jax.tree_util.tree_map(lambda x: x.astype(dtype), weights)
     use_hip = fused(shape, dtype) if hip is None else hip
