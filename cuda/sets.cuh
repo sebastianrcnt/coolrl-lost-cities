@@ -211,6 +211,26 @@ __global__ void sets_mark_end_backward() {}
 #else
 #define SETS_MARK(name) ((void)0)
 #endif
+#ifdef SETS_CHECK_DX
+// Compare two independent destinations. The diagnostic never changes the
+// gradient consumed by pool(). A serial FMA is a third observation only.
+static_assert(PPO_SETS == 6 && !mixed && hidden == 64 && features == 416);
+__device__ unsigned dx_errors;
+__global__ void check_dx(const float *first, const float *second, const float *dy,
+                         const float *weight, int count) {
+  int i = blockIdx.x * blockDim.x + threadIdx.x;
+  if (i >= count) return;
+  unsigned a = __float_as_uint(first[i]), b = __float_as_uint(second[i]);
+  if (a == b || atomicAdd(&dx_errors, 1u) >= 32) return;
+  int row = i / features, col = i % features;
+  float ref = 0;
+  for (int k = 0; k < hidden; ++k)
+    ref = __fmaf_rn(dy[row * hidden + k], weight[col * hidden + k], ref);
+  printf("sets.dx mismatch row=%d col=%d a=%08x b=%08x xor=%08x fma=%08x\n",
+         row, col, a, b, a ^ b, __float_as_uint(ref));
+}
+#endif
+
 struct Actor {
   cublasHandle_t handle;
   Optimizer &opt;
@@ -238,6 +258,9 @@ struct Actor {
   float *rank_grad = split ? alloc<float>(M * tokens / tile * 10 * hidden) : nullptr;
   Act *padded = mixed ? alloc<Act>(pitch * hidden) : nullptr;
   float *padded_grad = mixed ? alloc<float>(pitch * hidden) : nullptr;
+#ifdef SETS_CHECK_DX
+  float *dx_check = alloc<float>(M * tokens * features);
+#endif
   Act *w = nullptr;
   cublasLtHandle_t lt{};
   void *workspace = nullptr;
@@ -349,11 +372,23 @@ struct Actor {
   void grad(int n, int in, int out, Act *a, int start, Act *y, Act *dy, Act *da) {
     if (y) relu<true><<<blocks(n * out), 256>>>(dy, y);
     mm(in, out, n, a, dy, opt.g + start, true);
-    if (da) mm(n, in, out, dy, w + start, da, false, true);
+    TRACE_BUF("sets.dw", opt.g + start, in * out);
+    if (da) {
+      mm(n, in, out, dy, w + start, da, false, true);
+#ifdef SETS_CHECK_DX
+      if (da == dx) {
+        mm(n, in, out, dy, w + start, dx_check, false, true);
+        check_dx<<<blocks(n * in), 256>>>(da, dx_check, dy, w + start, n * in);
+      }
+#endif
+      TRACE_BUF(da == dx ? "sets.dx" : "sets.da", da, n * in);
+    }
   }
   void forward(int rows) {
     int t = rows * tokens, c = rows * colors, base = rows == M ? 6 : 0;
     pack<<<rows, 128>>>(input[0], hist, ids);
+    TRACE_BUF("sets.ids", ids, t);
+    TRACE_BUF("sets.pack", hist, c * local);
     if constexpr (large) {
       dense(c, local, width, hist, 0, s0, base);
       dense(c, width, width, s0, suit2, s, base + 1);
@@ -361,6 +396,7 @@ struct Actor {
       dense(rows, width, width, mean, global1, g1, base + 2);
       dense(rows, width, width, g1, global2, g2, base + 3);
     } else mm(c, width, local, hist, w, s);
+    TRACE_BUF("sets.s", s, c * width);
     SETS_MARK(decode);
     if constexpr (split) {
       prepare_common<<<blocks(rows * common_dim), 256>>>(input[0], g2, x);
@@ -369,25 +405,31 @@ struct Actor {
       compose<<<rows, hidden>>>(by_color, shared, w + rank_w, ids, h0);
     } else {
       pool<false><<<rows, width>>>(input[0], ids, s, x, g2);
+      TRACE_BUF("sets.x", x, t * features);
       dense(t, features, hidden, x, decoder, large ? h0 : h, large ? base + 4 : int(rows == M));
     }
     if constexpr (large) dense(t, hidden, hidden, h0, decoder2, h, base + 5);
     SETS_MARK(readout);
+    TRACE_BUF("sets.h", h, t * hidden);
     if constexpr (mixed)
       pad_readout<<<blocks(hidden * pitch), 256>>>(w + readout, padded);
     mm(t, pitch, hidden, h, mixed ? padded : w + readout, scores);
+    TRACE_BUF("sets.scores", scores, t * pitch);
     combine<<<rows, 96>>>(scores, ids, output);
+    TRACE_BUF("sets.logits", output, rows * 96);
     SETS_MARK(end_forward);
   }
   void backward(int rows) {
     int t = rows * tokens, c = rows * colors;
     uncombine<<<rows, pairs ? 256 : 64>>>(scores, ids, output_grad, dscores);
+    TRACE_BUF("sets.dscores", dscores, t * pitch);
     if constexpr (mixed) {
       mm(hidden, pitch, t, h, dscores, padded_grad, true);
       unpad_grad<<<blocks(hidden * outputs), 256>>>(padded_grad, opt.g + readout);
       mm(t, hidden, pitch, dscores, padded, dh, false, true);
     } else grad(t, hidden, outputs, h, readout, nullptr, dscores, dh);
     SETS_MARK(decode_grad);
+    TRACE_BUF("sets.dh", dh, t * hidden);
     if constexpr (large) grad(t, hidden, hidden, h0, decoder2, h, dh, dh0);
     if constexpr (split) {
       decompose<<<rows, hidden>>>(ids, h0, dh0, by_color, shared);
@@ -411,6 +453,7 @@ struct Actor {
       pool<true><<<rows, width>>>(input[0], ids, large ? ds : s, dx, dg2, aux);
     }
     SETS_MARK(color_grad);
+    TRACE_BUF("sets.ds", large ? ds : s, c * width);
     if constexpr (large) {
       grad(rows, width, width, g1, global2, g2, dg2, dg1);
       grad(rows, width, width, mean, global1, g1, dg1, dmean);
@@ -419,6 +462,7 @@ struct Actor {
       grad(c, local, width, hist, 0, s0, ds0, nullptr);
     } else mm(local, width, c, hist, s, opt.g, true);
     SETS_MARK(end_backward);
+    TRACE_BUF("sets.g", opt.g, sets_weights);
   }
 };
 } // namespace sets

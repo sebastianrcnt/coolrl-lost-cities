@@ -369,6 +369,14 @@ uv run python cuda/compare_trace.py "$out/state.bin.trace.tsv" "$out/repeat.bin.
 
 `TRACE=1`은 별도 바이너리를 빌드한다. `REPEAT=1`을 함께 지정하면 종료 시 호스트에서 uv로 두 기록을 비교해 처음 다른 행을 출력한다. 각 행에는 업데이트, 에폭, 위치, 출력 이름, 64비트 해시가 기록된다. 에폭 0은 자가대국으로 위치가 턴 번호다. 256은 마지막 가치 추정과 GAE 구간이다. 에폭 1~4에서는 위치가 미니배치 번호다. 턴과 미니배치는 0부터 세며 -1은 에폭 준비 단계다. cuBLAS 계열은 API 호출의 출력만 관찰한다.
 
+F의 디코더 역전파를 조사할 때는 위 명령에 `DEEP_SETS=6 GAE_LAMBDAS=.60`을 추가하고 학습 인자를 `200 1`로 바꾼다. `sets.dw`는 각 층의 가중치 기울기, `sets.da`는 이전 층으로 전파할 기울기, `sets.dx`는 디코더 입력 기울기다. `sets.ds`는 색별 인코더로 모은 기울기, `sets.g`는 전체 액터 기울기다. 첫 차이 이후 다시 같아질 수도 있으므로 `adam.w`, `sets.logits`, `act.games`까지 대조한다.
+
+F의 FP32 기준 구현에서 `SETS_CHECK_DX=1`을 켜면 각 학습 미니배치에서 디코더 입력 기울기 행렬곱을 같은 피연산자로 두 번 실행한다. 두 결과의 비트가 다른 원소는 실행당 처음 32개까지 `sets.dx mismatch`로 남기고 학습 종료 후 스크립트가 오류를 반환한다. `a`는 실제 학습에 사용되는 결과이고 `b`는 별도 버퍼의 두 번째 결과다. `fma`는 오류 위치의 내적을 단순한 순서로 다시 계산한 참고값이다. 누적 순서가 다를 수 있으므로 정답으로 간주하지 않는다. 약 91 MiB가 추가되며 기본 학습 경로에서는 꺼져 있다.
+
+```bash
+tmux new-session -d -s check-dx 'TRAIN_GPU=3090 DEEP_SETS=6 SETS_KERNEL=reference SETS_CHECK_DX=1 GAE_LAMBDAS=.60 REPEAT=1 bash cuda/run.sh 250 2 > runs/tmp/check-dx.log 2>&1'
+```
+
 중간값의 해시는 충돌 가능성이 있다. 최종 파일은 `REPEAT=1`에서 별도로 바이트 단위로 비교한다. 추적 커널과 동기화가 실행 타이밍을 바꾸므로 속도 측정 시에는 추적을 끈다.
 
 ## 구현 범위

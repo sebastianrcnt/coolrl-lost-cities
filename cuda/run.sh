@@ -17,6 +17,11 @@ card_id=${CARD_ID:-0}
 pure=${PURE_MLP:-0}
 sets=${DEEP_SETS:-0}
 source cuda/sets_flags.sh
+check_dx=${SETS_CHECK_DX:-0}
+if [[ ! "$check_dx" =~ ^[01]$ || ( $check_dx == 1 && ( $sets != 6 || $sets_kernel != 0 ) ) ]]; then
+  echo "SETS_CHECK_DX=1 requires DEEP_SETS=6 SETS_KERNEL=reference" >&2
+  exit 2
+fi
 if [[ ! "$pure" =~ ^[01]$ || ( $pure == 1 && ( $card != 0 || $card_input != 0 || $card_id != 0 || $bidi != off || $mode == --warm-start ) ) ]]; then
   echo "PURE_MLP=1 requires plain MLP and a fresh run or --resume." >&2
   exit 2
@@ -97,7 +102,7 @@ mkdir -p runs/tmp
 out=$(mktemp -d runs/tmp/cuda-XXXXXX)
 echo "$out"
 image=nvidia/cuda:13.0.1-devel-ubuntu24.04
-key=$({ echo "$bonus_weight $sets_kernel $sets $finish ${penalties:+penalized} ${limits:+capped} $restarts $models $card $card_input $card_id $bidi $shape_flags ${TRACE:-0}"; docker image inspect --format '{{.Id}}' "$image"; sha256sum cuda/{run.sh,bidi_flags.sh,*.cu,*.cuh}; } | sha256sum | cut -d' ' -f1)
+key=$({ echo "$check_dx $bonus_weight $sets_kernel $sets $finish ${penalties:+penalized} ${limits:+capped} $restarts $models $card $card_input $card_id $bidi $shape_flags ${TRACE:-0}"; docker image inspect --format '{{.Id}}' "$image"; sha256sum cuda/{run.sh,bidi_flags.sh,*.cu,*.cuh}; } | sha256sum | cut -d' ' -f1)
 if [[ ${PROFILE_PPO:-0} == 1 ]]; then
   [[ ${1:-1} -ge 3 ]] || { echo "Profiling requires at least 3 updates"; exit 2; }
   key="$key-cupti-$(sha256sum cuda/tiny/activity.cpp | cut -d' ' -f1)"
@@ -117,7 +122,7 @@ if [[ -n ${LC_RUN_TOKEN:-} ]]; then mount+=(--label "lc.run=$LC_RUN_TOKEN"); fi
 date +%s.%N > "$out/start"
 docker run --rm --network none --user "$(id -u):$(id -g)" \
   "${mount[@]}" -e PPO_MODELS="$models" -e PPO_TRACE="${TRACE:-0}" -e SAVE_EVERY="${SAVE_EVERY:-0}" \
-  -e SETS_BONUS_WEIGHT="$bonus_weight" -e SETS_KERNEL="$sets_kernel" -e DEEP_SETS="$sets" -e PURE_MLP="$pure" -e PPO_CARD_HEAD="$card" -e BIDI="$bidi" -e SAME_SEED="${SAME_SEED:-0}" -e LEARNING_RATES="${LEARNING_RATES:-}" \
+  -e SETS_CHECK_DX="$check_dx" -e SETS_BONUS_WEIGHT="$bonus_weight" -e SETS_KERNEL="$sets_kernel" -e DEEP_SETS="$sets" -e PURE_MLP="$pure" -e PPO_CARD_HEAD="$card" -e BIDI="$bidi" -e SAME_SEED="${SAME_SEED:-0}" -e LEARNING_RATES="${LEARNING_RATES:-}" \
   -e OPENING_PENALTIES="$penalties" -e PENALTY_FADE="$fade" -e BEST_FINISH="$finish" \
   -e OPENING_LIMITS="$limits" -e RESTARTS="$restarts" -e CARD_ID="$card_id" -e META_LAMBDA="$meta" \
   -e ENTROPY_COEFS="${ENTROPY_COEFS:-}" -e GAE_LAMBDAS="${GAE_LAMBDAS:-}" -e PPO_GAMMA="${PPO_GAMMA:-1}" \
@@ -127,6 +132,7 @@ docker run --rm --network none --user "$(id -u):$(id -g)" \
   -v "$PWD/$cache:/build" --entrypoint bash "$image" -ec '
   if [[ ! -x /build/train ]]; then
     flags=()
+    if [[ "$SETS_CHECK_DX" == 1 ]]; then flags+=(-DSETS_CHECK_DX); fi
     if [[ "$DEEP_SETS" != 0 ]]; then flags+=(-DSETS_BONUS_WEIGHT="$SETS_BONUS_WEIGHT" -DPPO_SETS="$DEEP_SETS" -DSETS_KERNEL="$SETS_KERNEL"); fi
     if [[ "$PURE_MLP" == 1 ]]; then flags+=(-DPPO_PURE); fi
     if [[ -n "$META_LAMBDA" ]]; then flags+=(-DPPO_META); fi
@@ -161,6 +167,11 @@ docker run --rm --network none --user "$(id -u):$(id -g)" \
   fi
 ' bash "${1:-1}" "${2:-0}" "${3:-}" "${REPEAT:-0}" "$mode" | tee "$out/run.log"
 date +%s.%N > "$out/end"
+if [[ "$check_dx" == 1 ]] && grep -q 'sets.dx mismatch' "$out/run.log"; then
+  echo "F decoder gradient mismatch, see $out/run.log" >&2
+  if [[ ${REPEAT:-0} == 1 ]]; then cmp "$out/state.bin" "$out/repeat.bin" || true; fi
+  exit 1
+fi
 if [[ "${REPEAT:-0}" == 1 ]]; then
   result=0
   if [[ -n "$meta" ]]; then cmp "$out/state.bin.lambda.csv" "$out/repeat.bin.lambda.csv" || result=1; fi
