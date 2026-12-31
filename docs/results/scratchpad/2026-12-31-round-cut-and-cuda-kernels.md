@@ -48,12 +48,14 @@ training uses it when `COLORS_CUDA` names the library. Milliseconds per training
 
 | GPU | Generic JAX | Kernels |
 |---|---:|---:|
-| RTX 3060 Ti | 1,512 | 985 |
-| RTX 3090 | 836 | 529 |
+| RTX 3060 Ti | 1,512 | 900 |
+| RTX 3090 | 835 | 489 |
 
 `cuda/check_colors.py` compares values and gradients with FP32. Errors are at most 1.3 times those
-of the generic BF16 code plus 0.002. Two runs of 40 updates from one seed gave identical weights on
-each GPU. No full training run has used the kernels yet.
+of the generic BF16 code plus 0.002. Two runs of 40 updates from one seed gave identical weights
+within one process on each GPU. Separate processes on the RTX 3090 gave four different results in
+four starts. With `XLA_FLAGS=--xla_gpu_autotune_level=0` four starts agreed, so XLA's timing-based
+choices are the likely cause. Set this flag when a run must repeat exactly. No full training run has used the kernels yet.
 
 What mattered on the 3060 Ti, in ms per iteration:
 
@@ -67,4 +69,7 @@ What mattered on the 3060 Ti, in ms per iteration:
 - Recomputing queries, keys, values and attention instead of storing them, and not reading back
   rows that are still at hand, reduced memory traffic.
 
-The backward pass (330), weight gradients (196) and forward passes (210) still dominate.
+- The backward pass sums the input's gradient in shared memory instead of global memory: 330 to 288.
+- The embedding and the outputs are written in the order in which products read them: another 53.
+
+The backward pass (288), weight gradients (196) and forward passes (210) still dominate.

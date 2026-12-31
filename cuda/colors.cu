@@ -175,6 +175,13 @@ __device__ inline void through_norm(DX dx, X normal, G g, Put put) {
     }
   }
 }
+__device__ inline void load_scaled(Quad (&a)[Tiles][8], const Rows<D> &x, const float (&r)[Tiles][2]) {
+  load(a, x);
+#pragma unroll
+  for (int m = 0; m < Tiles; m++)
+#pragma unroll
+    for (int k = 0; k < 8; k++) a[m][k] = times(a[m][k], r[m]);
+}
 // 48 rows x 128 columns in shared memory. Registers would hold them too, but then the
 // compiler spills others, and that costs more than anything else here.
 struct Held {
@@ -185,12 +192,6 @@ struct Held {
     for (int m = 0; m < Tiles; m++)
 #pragma unroll
       for (int k = 0; k < 8; k++) (*this)(m, k) = x.get(m, from + k);
-  }
-  __device__ void load(const Rows<D> &x, const float (&r)[Tiles][2]) const {
-#pragma unroll 1
-    for (int m = 0; m < Tiles; m++)
-#pragma unroll
-      for (int k = 0; k < 8; k++) (*this)(m, k) = times(x.get(m, k), r[m]);
   }
   // Divide the rows by their root mean square and return the factors.
   __device__ void normalize(const Rows<D> &x, float (&r)[Tiles][2]) const {
@@ -484,17 +485,19 @@ __global__ void backward(int warps, Net8 net, Grads8 grads) {
       for (int m = 0; m < Tiles; m++)
         context.put(m, g * 2, tile(c[m][0], c[m][1])), context.put(m, g * 2 + 1, tile(c[m][2], c[m][3]));
     }
-    x.load(in, ra);
+    // x now sums the gradient of the normalized input. The input itself is read per head.
 #pragma unroll 1
     for (int h = 0; h < Heads; h++) {
+      Quad a[Tiles][8];
       Half q, k, v;
       auto part = [&](Half &y, int i) {
         const Quad *w = piece(from.w[0], i * 4 + h, 0, t.lane);
         Sum c[Tiles][4] = {};
-        product<8>(c, x, w);
+        product<8>(c, [&](int m, int k) { return a[m][k]; }, w);
         halves(y, c);
       };
       Mixer p;
+      load_scaled(a, in, ra);
       part(q, 0), part(k, 1);
       {
         Scores e;
@@ -547,17 +550,17 @@ __global__ void backward(int warps, Net8 net, Grads8 grads) {
         const Quad *w = piece(to.w[0], g, h * 6, t.lane);
         Sum c[Tiles][4] = {};
         if (h) {
-          Half old;
-          load(old, dx, g * 2);
-          start(c, old);
+#pragma unroll
+          for (int m = 0; m < Tiles; m++)
+            split(x(m, g * 2), c[m][0], c[m][1]), split(x(m, g * 2 + 1), c[m][2], c[m][3]);
         }
         product<6>(c, [&](int m, int k) { return d[m][k]; }, w);
 #pragma unroll
         for (int m = 0; m < Tiles; m++)
-          dx.put(m, g * 2, tile(c[m][0], c[m][1])), dx.put(m, g * 2 + 1, tile(c[m][2], c[m][3]));
+          x(m, g * 2) = tile(c[m][0], c[m][1]), x(m, g * 2 + 1) = tile(c[m][2], c[m][3]);
       }
     }
-    through_norm([&](int m, int k) { return dx.get(m, k); }, x, [&](int m, int k) { return mid.get(m, k); },
+    through_norm(x, [&](int m, int k) { return times(in.get(m, k), ra[m]); }, [&](int m, int k) { return mid.get(m, k); },
                    [&](int m, int k, const Quad &y) { out.put(m, k, y); });
   }
 }
@@ -565,19 +568,18 @@ __global__ void backward(int warps, Net8 net, Grads8 grads) {
 // Value of input column c of token k: 0-4 are colors, 5 is global. See tokens() and
 // critic_tokens() in colors.py.
 __device__ inline uint32_t input(const BF *obs, int k, int c) {
-  constexpr uint32_t one = 0x3f80;
   int at = -1;
+  bool one = k < 5 ? c == 96 : c == 118;
   if (c >= 128) {
     if (k < 5 && c < 164) at = View + k * 36 + c - 128;
   } else if (k < 5) {
-    if (c == 96) return one;
     at = c < 84 ? k * 84 + c : c < 90 ? 423 + (c - 84) * 5 + k
          : c < 96 ? 471 + (c - 90) / 3 * 15 + k * 3 + (c - 90) % 3 : -1;
   } else {
-    if (c == 118) return one;
     at = c < 97 ? -1 : c < 100 ? 420 + c - 97 : c < 118 ? 453 + c - 100 : -1;
   }
-  return at < 0 ? 0 : obs[at];
+  uint32_t x = obs[max(at, 0)];  // loads without branches overlap
+  return one ? 0x3f80 : at < 0 ? 0 : x;
 }
 template <int In>  // input columns: 128 or, for the critic, 176
 __global__ void embed(int warps, int positions, const BF *obs, Matrix w, BF *x, BF *h) {
@@ -588,15 +590,16 @@ __global__ void embed(int warps, int positions, const BF *obs, Matrix w, BF *x, 
   Quad a[Tiles][In / 16];
 #pragma unroll
   for (int m = 0; m < Tiles; m++)
-#pragma unroll 8
+#pragma unroll
     for (int e = 0; e < In / 4; e++) {
       int row = m * 16 + t.lane / 4 + e % 2 * 8, c = e / 2 * 8 + t.lane % 4 * 2;
       int n = t.id * Seats + row / K;
-      const BF *view = obs + size_t(n) * (In == D ? View : CriticView);
-      uint32_t v = n < positions ? input(view, row % K, c) | input(view, row % K, c + 1) << 16 : 0;
-      reinterpret_cast<uint32_t *>(save.p + (m * (In / 16) + e / 4) * 32)[e % 4] = v;
+      const BF *view = obs + size_t(min(n, positions - 1)) * (In == D ? View : CriticView);
+      uint32_t v = input(view, row % K, c) | input(view, row % K, c + 1) << 16;
+      v = n < positions ? v : 0;
+      word(a[m][e / 4], e % 4) = v;
+      if (e % 4 == 3) save.put(m, e / 4, a[m][e / 4]);
     }
-  load(a, save);
 #pragma unroll 1
   for (int g = 0; g < 4; g++) {
     Sum c[Tiles][4] = {};
@@ -606,8 +609,12 @@ __global__ void embed(int warps, int positions, const BF *obs, Matrix w, BF *x, 
       to.put(m, g * 2, tile(c[m][0], c[m][1])), to.put(m, g * 2 + 1, tile(c[m][2], c[m][3]));
   }
 }
-// Final normalization and output columns. The actor's go to `out` row by row for the
-// readout. The critic has one, whose mean over the tokens is the value.
+// Place of column c of a token's 256 outputs in the order that `Rows` uses.
+__device__ inline size_t place(size_t token, int c) {
+  int r = token % 48, lane = r % 8 * 4 + c % 8 / 2;
+  return ((token / 48 * Tiles + r / 16) * (Out / 16) + c / 16) * 256 + lane * 8 + (c % 16 / 8 * 2 + r % 16 / 8) * 2 + c % 2;
+}
+// Final normalization and output columns. The critic has one, whose mean over the tokens is the value.
 template <bool Critic>
 __global__ void finish(int warps, int positions, const BF *h, Matrix w, BF *x, float *r, BF *out,
                        float *value) {
@@ -643,40 +650,33 @@ __global__ void finish(int warps, int positions, const BF *h, Matrix w, BF *x, f
         if (t.lane == 0 && t.id * Seats + s < positions) value[t.id * Seats + s] = sum / K;
       }
     } else {
+      Rows<Out> to(out, t.id, t.lane);
 #pragma unroll
-      for (int i = 0; i < Tiles * 8; i++) {
-        int m = i / 8, j = i / 2 % 4, e = i % 2;
-        size_t row = size_t(t.id) * 48 + m * 16 + t.lane / 4 + e * 8;
-        *reinterpret_cast<uint32_t *>(out + row * Out + g * 32 + j * 8 + t.lane % 4 * 2) =
-            join(c[m][j].x[e * 2], c[m][j].x[e * 2 + 1]);
-      }
+      for (int m = 0; m < Tiles; m++)
+        to.put(m, g * 2, tile(c[m][0], c[m][1])), to.put(m, g * 2 + 1, tile(c[m][2], c[m][3]));
     }
   }
 }
 template <bool Critic>
-__global__ void finish_backward(int warps, int positions, const BF *plain, const float *g,
+__global__ void finish_backward(int warps, int positions, const float *g,
                                 Matrix w, const BF *x, const float *r, BF *dout, BF *dx, BF *dh) {
   constexpr int N = Critic ? 32 : Out;
   Warp t(warps);
   if (!t.on) return;
   Rows<N> save(dout, t.id, t.lane);
-#pragma unroll
-  for (int m = 0; m < Tiles; m++)
-#pragma unroll 8
-    for (int e = 0; e < N / 4; e++) {
-      size_t row = m * 16 + t.lane / 4 + e % 2 * 8;
-      int c = e / 2 * 8 + t.lane % 4 * 2, n = t.id * Seats + row / K;
-      uint32_t v = 0;
-      if (!Critic)
-        v = *reinterpret_cast<const uint32_t *>(plain + (size_t(t.id) * 48 + row) * Out + c);
-      else if (c == 0 && n < positions)
-        v = join(g[n] / K, 0);
-      reinterpret_cast<uint32_t *>(save.p + (m * (N / 16) + e / 4) * 32)[e % 4] = v;
-    }
   Rows<D> to(dx, t.id, t.lane), out(dh, t.id, t.lane), a((BF *)x, t.id, t.lane);
   if constexpr (Critic) {
     Quad y[Tiles][1];  // the other 16 columns are zero
-    load(y, save);
+#pragma unroll
+    for (int m = 0; m < Tiles; m++) {
+#pragma unroll
+      for (int e = 0; e < 4; e++) {
+        int n = t.id * Seats + (m * 16 + t.lane / 4 + e % 2 * 8) / K;
+        bool on = e < 2 && t.lane % 4 == 0 && n < positions;
+        word(y[m][0], e) = on ? join(g[n] / K, 0) : 0;
+      }
+      save.put(m, 0, y[m][0]), save.put(m, 1, Quad{});
+    }
 #pragma unroll 1
     for (int i = 0; i < 4; i++) {
       Sum c[Tiles][4] = {};
@@ -686,19 +686,20 @@ __global__ void finish_backward(int warps, int positions, const BF *plain, const
         to.put(m, i * 2, tile(c[m][0], c[m][1])), to.put(m, i * 2 + 1, tile(c[m][2], c[m][3]));
     }
   } else {
+    __shared__ Quad space[Warps][Tiles * 8 * 32];
+    Held y{space[threadIdx.x / 32] + t.lane};
+    Sum c[4][Tiles][4] = {};
 #pragma unroll 1
-    for (int g = 0; g < 4; g++) {
-      Sum c[Tiles][4] = {};
-#pragma unroll 1
-      for (int i = 0; i < 2; i++) {
-        Quad y[Tiles][8];
-        load(y, save, i * 8);
-        product(c, y, w, g, i * 8, t.lane);
-      }
+    for (int i = 0; i < 2; i++) {
+      y.load(save, i * 8);
+#pragma unroll
+      for (int g = 0; g < 4; g++) product<8>(c[g], y, piece(w, g, i * 8, t.lane));
+    }
+#pragma unroll
+    for (int g = 0; g < 4; g++)
 #pragma unroll
       for (int m = 0; m < Tiles; m++)
-        to.put(m, g * 2, tile(c[m][0], c[m][1])), to.put(m, g * 2 + 1, tile(c[m][2], c[m][3]));
-    }
+        to.put(m, g * 2, tile(c[g][m][0], c[g][m][1])), to.put(m, g * 2 + 1, tile(c[g][m][2], c[g][m][3]));
   }
   float f[Tiles][2];
 #pragma unroll
@@ -882,12 +883,12 @@ __global__ void readout(const BF *obs, const BF *out, float *logits) {
   int t = threadIdx.x;  // 96 threads
   find_hand(obs + n * View, held, hand, t);
   int card = hand[t / 12], draw = t % 6, color = card / 12;
-  const BF *move = out + (n * K + color) * Out + (card % 12 * 2 + t / 6 % 2) * Move;
-  const BF *target = out + (n * K + (draw + 5) % 6) * Out + Draw;
+  auto move = [&](int i) { return up(out[place(n * K + color, (card % 12 * 2 + t / 6 % 2) * Move + i)]); };
+  auto target = [&](int i) { return up(out[place(n * K + (draw + 5) % 6, Draw + i)]); };
   float s = 0;
-  for (int i = 0; i < Rank; i++) s += up(move[2 + i]) * up(target[1 + i]);
-  s = s * Couple + up(move[0]) + up(target[0]);
-  logits[n * 96 + t] = draw == color + 1 ? s + up(move[1]) : s;
+  for (int i = 0; i < Rank; i++) s += move(2 + i) * target(1 + i);
+  s = s * Couple + move(0) + target(0);
+  logits[n * 96 + t] = draw == color + 1 ? s + move(1) : s;
 }
 __global__ void readout_backward(const BF *obs, const BF *out, const float *grad, BF *dout) {
   __shared__ int8_t held[60], hand[Hand], slot[60];
@@ -895,15 +896,14 @@ __global__ void readout_backward(const BF *obs, const BF *out, const float *grad
   size_t n = blockIdx.x;
   int t = threadIdx.x;
   find_hand(obs + n * View, held, hand, t);
-  out += n * K * Out;
-  dout += n * K * Out;
+  auto at = [&](int token, int c) { return place(n * K + token, c); };
   g[t / 12][t / 6 % 2][t % 6] = grad[n * 96 + t];
   if (t < 60) slot[t] = -1;
-  if (t < 6 * Rank) draw[t / Rank][t % Rank] = up(out[(t / Rank + 5) % 6 * Out + Draw + 1 + t % Rank]);
+  if (t < 6 * Rank) draw[t / Rank][t % Rank] = up(out[at((t / Rank + 5) % 6, Draw + 1 + t % Rank)]);
   for (int i = t; i < Hand * 2 * Rank; i += 96) {
     int card = hand[i / (2 * Rank)], discard = i / Rank % 2;
     move[i / (2 * Rank)][discard][i % Rank] =
-        up(out[card / 12 * Out + (card % 12 * 2 + discard) * Move + 2 + i % Rank]);
+        up(out[at(card / 12, (card % 12 * 2 + discard) * Move + 2 + i % Rank)]);
   }
   __syncthreads();
   if (t < Hand) slot[hand[t]] = t;
@@ -921,7 +921,7 @@ __global__ void readout_backward(const BF *obs, const BF *out, const float *grad
       if (m >= 0 && f != 1)
         for (int d = 0; d < 6; d++) s += g[m][discard][d] * (f ? Couple * draw[d][f - 2] : 1);
     }
-    dout[i] = join(s, 0);
+    dout[at(token, j)] = join(s, 0);
   }
 }
 
@@ -951,7 +951,7 @@ struct Arena {
 struct State {  // of a forward pass
   Matrix embed, head;
   Net8 net{};
-  BF *x, *first, *last, *normal, *plain;
+  BF *x, *first, *last, *normal, *out;
   float *r;
   State(const Net &n, Arena &a, bool keep) {
     auto matrix = [&](int i) {
@@ -982,7 +982,7 @@ struct State {  // of a forward pass
     }
     normal = a.rows(n, D);
     r = a.take<float>(size_t(n.warps) * 6 * 32);
-    plain = n.critic ? nullptr : a.rows(n, Out);
+    out = n.critic ? nullptr : a.rows(n, Out);
   }
 };
 Packs packs(const Net &n, const State &s, const float *weights) {
@@ -1035,8 +1035,8 @@ ffi::Error Forward(cudaStream_t s, B2 obs, F1 weights, ffi::Result<F2> result,
   if (critic) {
     finish<true><<<count, Warps * 32, 0, s>>>(n.warps, n.positions, to.last, to.head, to.normal, to.r, nullptr, y);
   } else {
-    finish<false><<<count, Warps * 32, 0, s>>>(n.warps, n.positions, to.last, to.head, to.normal, to.r, to.plain, nullptr);
-    readout<<<n.positions, 96, 0, s>>>(view, to.plain, y);
+    finish<false><<<count, Warps * 32, 0, s>>>(n.warps, n.positions, to.last, to.head, to.normal, to.r, to.out, nullptr);
+    readout<<<n.positions, 96, 0, s>>>(view, to.out, y);
   }
   return check();
 }
@@ -1045,7 +1045,7 @@ struct Work {  // of a backward pass
   Outers sums{};
   Grads8 to{};
   Matrix head;
-  BF *plain, *dout, *dx, *top;
+  BF *dout, *dx, *top;
   float *partial;
   Work(const Net &n, const State &from, const float *weights, Arena &arena) {
     int wide = n.critic ? 32 : Out;
@@ -1063,7 +1063,7 @@ struct Work {  // of a backward pass
       sums.add({a, g, tiles(rows), i == 1 ? wide / 16 : tiles(columns), rows, columns, at, 0, i == 1 ? wide / 16 : tiles(columns)});
     };
     head = transposed(1);
-    plain = n.critic ? nullptr : arena.rows(n, Out), dout = arena.rows(n, wide);
+    dout = arena.rows(n, wide);
     dx = arena.rows(n, D);
     BF *g = top = arena.rows(n, D);
     for (int i = n.depth - 1; i >= 0; i--) {
@@ -1094,11 +1094,11 @@ ffi::Error Backward(cudaStream_t s, B2 obs, F1 weights, B1 saved, F2 grad, ffi::
   if (arena.used != work->size_bytes() || grads->dimensions()[0] != n.weights()) return wrong();
   pack<<<groups(w.packs.words, 256), 256, 0, s>>>(w.packs);
   if (critic) {
-    finish_backward<true><<<count, Warps * 32, 0, s>>>(n.warps, n.positions, nullptr, grad.typed_data(), w.head, from.normal, from.r, w.dout, w.dx, w.top);
+    finish_backward<true><<<count, Warps * 32, 0, s>>>(n.warps, n.positions, grad.typed_data(), w.head, from.normal, from.r, w.dout, w.dx, w.top);
   } else {
-    if (n.positions % Seats) cudaMemsetAsync(w.plain, 0, size_t(n.warps) * 48 * Out * 2, s);
-    readout_backward<<<n.positions, 96, 0, s>>>(view, from.plain, grad.typed_data(), w.plain);
-    finish_backward<false><<<count, Warps * 32, 0, s>>>(n.warps, n.positions, w.plain, nullptr, w.head, from.normal, from.r, w.dout, w.dx, w.top);
+    if (n.positions % Seats) cudaMemsetAsync(w.dout, 0, size_t(n.warps) * 48 * Out * 2, s);
+    readout_backward<<<n.positions, 96, 0, s>>>(view, from.out, grad.typed_data(), w.dout);
+    finish_backward<false><<<count, Warps * 32, 0, s>>>(n.warps, n.positions, nullptr, w.head, from.normal, from.r, w.dout, w.dx, w.top);
   }
   if (depth) backward<<<count, Warps * 32, 0, s>>>(n.warps, from.net, w.to);
   outer<<<w.sums.crews * Parts, Crew * 32, 0, s>>>(n.warps, w.sums, w.partial);
