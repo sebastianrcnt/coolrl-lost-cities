@@ -24,6 +24,7 @@ Terminal margin pays that lead once. Terminal win pays only its sign.
 from __future__ import annotations
 
 import json
+import math
 import time
 from dataclasses import asdict
 from pathlib import Path
@@ -32,11 +33,14 @@ from typing import NamedTuple
 import flax.linen as nn
 import jax
 import jax.numpy as jnp
+import numpy as np
 import optax
+from jax.flatten_util import ravel_pytree
 
 from lost_cities_jax.behavior import behavior_metrics, sample_round
 from lost_cities_jax.card_head import CardHead
 from lost_cities_jax.match import (
+    N_ROUNDS,
     MatchState,
     match_legal_action_mask,
     match_reset,
@@ -65,9 +69,11 @@ from lost_cities_jax.ppo import (
     restore_checkpoint,
     save_checkpoint,
 )
-from lost_cities_jax.types import MAX_STEPS, N_ACTIONS, PLAY
+from lost_cities_jax.types import DECK_DRAWS, MAX_STEPS, N_ACTIONS, PLAY
 
 N_SEATS = 2
+LOSS_METRICS = ("loss", "actor_loss", "value_loss", "entropy_loss", "approx_kl")
+MIN_MATCH_PLIES = N_ROUNDS * DECK_DRAWS
 
 
 class MatchTransition(NamedTuple):
@@ -196,40 +202,96 @@ def match_episode_metrics(transitions: MatchTransition, episodes: EpisodeEnd) ->
     }
 
 
+def _match_pool(rng: jax.Array, steps: int, batch: int) -> MatchState:
+    """Fresh matches for one rollout, indexed (match, game).
+
+    A match lasts at least three rounds of 44 deck draws, which bounds how many
+    can end in one rollout. Shuffling them up front replaces a shuffle per ply.
+    """
+    count = 1 + (steps - 1) // MIN_MATCH_PLIES
+    keys = jax.random.split(rng, count * batch)
+    pool = jax.vmap(match_reset)(keys)
+    return jax.tree_util.tree_map(lambda x: x.reshape((count, batch, *x.shape[1:])), pool)
+
+
+def _pack(tree) -> jax.Array:
+    """Per-game fields as one word array, so a ply costs one write instead of one per field."""
+    words = [
+        (jax.lax.bitcast_convert_type(x, jnp.int32) if x.dtype == jnp.float32 else x)
+        .astype(jnp.int32)
+        .reshape((x.shape[0], -1))
+        for x in jax.tree_util.tree_leaves(tree)
+    ]
+    return jnp.concatenate(words, axis=1)
+
+
+def _unpack(words: jax.Array, like):
+    """Invert ``_pack`` after a scan stacked the words over time."""
+    leaves, treedef = jax.tree_util.tree_flatten(like)
+    out, start = [], 0
+    for x in leaves:
+        width = math.prod(x.shape[1:])
+        part = words[..., start : start + width].reshape((words.shape[0], *x.shape))
+        start += width
+        if x.dtype == jnp.float32:
+            part = jax.lax.bitcast_convert_type(part, jnp.float32)
+        out.append(part.astype(x.dtype))
+    return jax.tree_util.tree_unflatten(treedef, out)
+
+
 def make_match_rollout_fn(cfg: JaxPPOConfig):
     batch = cfg.ppo.batch_games
+    steps = cfg.ppo.rollout_steps
     limit = cfg.ppo.opening_limit
     if limit is not None and limit not in (3, 4):
         raise ValueError("Training caps must be 3 or 4")
     seats = jnp.arange(N_SEATS, dtype=jnp.int32)
+    games = jnp.arange(batch)
+    # Dense layers cast to BF16 anyway, so storing the views that way changes no
+    # result. The card head reads its features in FP32.
+    bf16 = cfg.network.bf16 and cfg.network.card_head == "none"
+    view_dtype = jnp.bfloat16 if bf16 else jnp.float32
+    no_obs = jnp.zeros((1, MATCH_OBS_DIM), view_dtype)
+    no_critic_obs = jnp.zeros((1, MATCH_CRITIC_OBS_DIM), view_dtype)
+
+    def critic_views(env):
+        view = jax.vmap(match_critic_observation, in_axes=(None, 0))
+        return jax.vmap(view, in_axes=(0, None), out_axes=1)(env, seats).astype(view_dtype)
 
     @jax.jit
     def rollout_fn(state: TrainState, env: MatchState, rng: jax.Array):
-        def body(carry, _):
-            env, episode_return, key = carry
-            key, act_key, reset_key = jax.random.split(key, 3)
+        rng, pool_key = jax.random.split(rng)
+        pool = _match_pool(pool_key, steps, batch)
+        params = state.params
+        if bf16:
+            # Dense repeats this cast on every call; the weights are fixed here.
+            params = jax.tree_util.tree_map(lambda x: x.astype(jnp.bfloat16), params)
+        layout = None
 
-            obs, critic_obs = _seat_views(env, seats)
+        # The loop only plays. Everything the moves do not depend on (values, log
+        # probabilities, rewards, metrics) is computed in one batch afterwards.
+        def body(carry, _):
+            nonlocal layout
+            env, episode_return, used, key = carry
+            key, act_key = jax.random.split(key)
+
+            critic_obs = critic_views(env)
             legal = jax.vmap(match_legal_action_mask)(env)
             if limit is not None:
                 from lost_cities_jax.opponents import restrict_openings
 
                 legal = jax.vmap(restrict_openings, (0, 0, None))(env.round, legal, limit)
-            legal_both = jnp.broadcast_to(legal, (N_SEATS, batch, N_ACTIONS))
 
             to_move = env.round.to_move.astype(jnp.int32)
-            actor_obs = obs[to_move, jnp.arange(batch)]
-            logits, value = state.apply_fn(state.params, actor_obs, critic_obs)
-            masked = mask_logits(logits, legal)
-            # Keep the original per-seat random draws for seeded rollouts.
-            sampled = jax.random.categorical(
-                act_key, masked, axis=-1, shape=(N_SEATS, batch)
-            ).astype(jnp.int32)
+            # The critic view starts with the same seat's actor view.
+            actor_obs = jnp.where(
+                to_move[:, None] == 0,
+                critic_obs[0, :, :MATCH_OBS_DIM],
+                critic_obs[1, :, :MATCH_OBS_DIM],
+            )
+            logits, _ = state.apply_fn(params, actor_obs, no_critic_obs)
+            actions = jax.random.categorical(act_key, mask_logits(logits, legal)).astype(jnp.int32)
             active = ~env.done
-            actor_mask = (seats[:, None] == to_move[None, :]) & active[None, :]
-            actions = jnp.take_along_axis(sampled, to_move[None, :], axis=0)[0]
-            log_prob = jnp.where(actor_mask, action_log_prob(masked, actions), 0)
-            entropy = jnp.where(actor_mask, categorical_entropy(masked), 0)
 
             before = jax.vmap(match_lead)(env)
             next_env, _, _, board = jax.vmap(match_step_with_round)(env, actions)
@@ -239,48 +301,64 @@ def make_match_rollout_fn(cfg: JaxPPOConfig):
             done = next_env.done
             terminal = active & done
             reward0 = match_reward(before, after, active, terminal, cfg.reward)
-            # Zero-sum: seat 1 sees exactly the negation.
-            reward = jnp.stack([reward0, -reward0], axis=0)
-
-            played = ((actions % 12) // 6 == PLAY)[None, :] & actor_mask
-            transition = MatchTransition(
-                obs=obs,
-                critic_obs=critic_obs,
-                legal_mask=legal_both,
-                action=jnp.broadcast_to(actions, (N_SEATS, batch)),
-                log_prob=log_prob,
-                value=value,
-                reward=reward,
-                done=jnp.broadcast_to(done, (N_SEATS, batch)),
-                active=jnp.broadcast_to(active, (N_SEATS, batch)),
-                actor_mask=actor_mask,
-                entropy=entropy,
-                play_action=played,
-            )
-
             episode_return = episode_return + reward0
             episode = _episode_end(next_env, terminal, episode_return)
-            next_env = reset_done_matches(next_env, reset_key, batch)
-            episode_return = jnp.where(done, 0.0, episode_return)
-            return (next_env, episode_return, key), (transition, episode, sample)
 
-        init_return = jnp.zeros((batch,), dtype=jnp.float32)
-        (next_env, _, rng), (transitions, episodes, samples) = jax.lax.scan(
-            body, (env, init_return, rng), xs=None, length=cfg.ppo.rollout_steps
+            fresh = jax.tree_util.tree_map(lambda x: x[used, games], pool)
+            next_env = jax.tree_util.tree_map(
+                lambda old, new: jnp.where(_broadcast_done(done, old), new, old), next_env, fresh
+            )
+            used = used + done
+            episode_return = jnp.where(done, 0.0, episode_return)
+            step = (actions, to_move, active, done, reward0, episode, sample)
+            layout = jax.eval_shape(lambda: step)
+            return (next_env, episode_return, used, key), (critic_obs, legal, logits, _pack(step))
+
+        zeros = jnp.zeros((batch,), dtype=jnp.float32)
+        used = jnp.zeros((batch,), dtype=jnp.int32)
+        init = (env, zeros, used, rng)
+        (next_env, _, _, _), (critic_obs, legal, logits, step) = jax.lax.scan(
+            body, init, xs=None, length=steps
         )
+        actions, to_move, active, done, reward0, episodes, samples = _unpack(step, layout)
 
         # Fold the seat axis into the batch: each column is then an independent
         # episode chain, which is exactly what GAE wants.
-        transitions = jax.tree_util.tree_map(
-            lambda x: x.reshape((x.shape[0], N_SEATS * batch, *x.shape[3:])), transitions
+        def both(x):
+            return jnp.concatenate((x, x), axis=1)
+
+        critic_obs = critic_obs.reshape((steps, N_SEATS * batch, MATCH_CRITIC_OBS_DIM))
+        final_critic = critic_views(next_env).reshape((1, N_SEATS * batch, MATCH_CRITIC_OBS_DIM))
+        _, value = state.apply_fn(
+            params,
+            no_obs,
+            jnp.concatenate((critic_obs, final_critic)).reshape((-1, MATCH_CRITIC_OBS_DIM)),
         )
-        final_obs, final_critic = _seat_views(next_env, seats)
-        _, last_value = state.apply_fn(state.params, final_obs, final_critic)
-        last_value = last_value.reshape((N_SEATS * batch,))
+        value = value.reshape((steps + 1, N_SEATS * batch))
+
+        masked = mask_logits(logits, legal).reshape((-1, N_ACTIONS))
+        log_prob = action_log_prob(masked, actions.reshape((-1,))).reshape(actions.shape)
+        entropy = categorical_entropy(masked).reshape(actions.shape)
+        actor_mask = jnp.concatenate(((to_move == 0) & active, (to_move == 1) & active), axis=1)
+        transitions = MatchTransition(
+            obs=critic_obs[..., :MATCH_OBS_DIM],
+            critic_obs=critic_obs,
+            legal_mask=both(legal),
+            action=both(actions),
+            log_prob=jnp.where(actor_mask, both(log_prob), 0),
+            value=value[:-1],
+            # Zero-sum: seat 1 sees exactly the negation.
+            reward=jnp.concatenate((reward0, -reward0), axis=1),
+            done=both(done),
+            active=both(active),
+            actor_mask=actor_mask,
+            entropy=jnp.where(actor_mask, both(entropy), 0),
+            play_action=both((actions % 12) // 6 == PLAY) & actor_mask,
+        )
 
         metrics = match_episode_metrics(transitions, episodes)
         metrics.update(behavior_metrics(samples, transitions.action, transitions.actor_mask))
-        return next_env, transitions, last_value, metrics
+        return next_env, transitions, value[-1], metrics
 
     return rollout_fn
 
@@ -334,6 +412,22 @@ def match_ppo_update(
             "approx_kl": masked_mean(mb.log_prob - log_prob, actor_weight),
         }
 
+    # Clipping and Adam on one vector take two kernels instead of three per weight
+    # array. The update is elementwise apart from the global norm.
+    treedef = jax.tree_util.tree_structure(state.params)
+    _, unravel = ravel_pytree(state.params)
+
+    def is_params(x):
+        return jax.tree_util.tree_structure(x) == treedef
+
+    def flatten(tree):
+        return jax.tree_util.tree_map(
+            lambda x: ravel_pytree(x)[0] if is_params(x) else x, tree, is_leaf=is_params
+        )
+
+    template = state.opt_state
+    state = state.replace(params=ravel_pytree(state.params)[0], opt_state=flatten(template))
+
     def epoch_update(carry, key):
         train_state = carry
         permutation = jax.random.permutation(key, samples)
@@ -349,27 +443,53 @@ def match_ppo_update(
                 mb_idx = jnp.where(flat.actor_mask[first], first, second)
             else:
                 critic_idx = mb_idx
-            mb = jax.tree_util.tree_map(lambda x: x[mb_idx], flat)
+            mb = jax.tree_util.tree_map(lambda x: x[mb_idx], flat._replace(obs=None))
+            obs = flat.obs if not paired else flat.critic_obs[:, :MATCH_OBS_DIM]
+            mb = mb._replace(obs=obs[mb_idx])
             (_, metrics), grads = jax.value_and_grad(loss_fn, has_aux=True)(
-                train_state.params, mb, flat_advantages[mb_idx], critic_idx
+                unravel(train_state.params), mb, flat_advantages[mb_idx], critic_idx
             )
-            train_state = train_state.apply_gradients(grads=grads)
-            accum = jax.tree_util.tree_map(lambda a, b: a + b, accum, metrics)
+            updates, opt_state = train_state.tx.update(
+                ravel_pytree(grads)[0], train_state.opt_state, train_state.params
+            )
+            train_state = train_state.replace(
+                step=train_state.step + 1,
+                params=optax.apply_updates(train_state.params, updates),
+                opt_state=opt_state,
+            )
+            accum = accum + jnp.stack([metrics[name] for name in LOSS_METRICS])
             return (train_state, accum), None
 
-        zeros = {
-            key: jnp.array(0.0)
-            for key in ("loss", "actor_loss", "value_loss", "entropy_loss", "approx_kl")
-        }
+        zeros = jnp.zeros(len(LOSS_METRICS))
         (train_state, metrics), _ = jax.lax.scan(
             minibatch_update, (train_state, zeros), jnp.arange(cfg.ppo.minibatches)
         )
-        metrics = jax.tree_util.tree_map(lambda x: x / cfg.ppo.minibatches, metrics)
-        return train_state, metrics
+        return train_state, metrics / cfg.ppo.minibatches
 
     keys = jax.random.split(rng, cfg.ppo.epochs)
     state, metrics = jax.lax.scan(epoch_update, state, keys)
-    return state, jax.tree_util.tree_map(lambda x: jnp.mean(x, axis=0), metrics)
+    opt_state = jax.tree_util.tree_map(
+        lambda like, x: unravel(x) if is_params(like) else x,
+        template,
+        state.opt_state,
+        is_leaf=is_params,
+    )
+    state = state.replace(params=unravel(state.params), opt_state=opt_state)
+    return state, dict(zip(LOSS_METRICS, jnp.mean(metrics, axis=0)))
+
+
+_metric_words = jax.jit(lambda tree: _pack(jax.tree_util.tree_map(lambda x: x[None], tree))[0])
+
+
+def _host_metrics(metrics: dict) -> dict:
+    """Wait for an update and copy its metrics in one transfer instead of one per value."""
+    leaves, treedef = jax.tree_util.tree_flatten(metrics)
+    words, out, start = np.asarray(_metric_words(metrics)), [], 0
+    for x in leaves:
+        part = words[start : start + x.size].reshape(x.shape)
+        start += x.size
+        out.append(part.view(np.float32) if x.dtype == jnp.float32 else part.astype(x.dtype))
+    return jax.tree_util.tree_unflatten(treedef, out)
 
 
 def make_match_train_iteration(cfg: JaxPPOConfig):
@@ -418,7 +538,7 @@ def match_train(
     for update in range(cfg.run.total_updates):
         iter_start = time.perf_counter()
         state, env, rng, metrics = train_iteration(state, env, rng)
-        jax.tree_util.tree_leaves(metrics)[0].block_until_ready()
+        metrics = _host_metrics(metrics)
 
         row = {
             key: float(value) if getattr(value, "shape", ()) == () else value.tolist()
