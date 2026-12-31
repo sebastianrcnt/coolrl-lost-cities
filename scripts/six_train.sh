@@ -7,6 +7,7 @@ gpu=${2:?GPU}
 [[ $root == runs/tmp/* ]]
 case "$gpu" in
 3090) seeds=(1 3 5) ;;
+  3090-only) seeds=(1 3 5 2 4); gpu=3090 ;;
 3060) seeds=(2 4) ;;
 *) exit 2 ;;
 esac
@@ -14,6 +15,7 @@ for seed in "${seeds[@]}"; do
   for arch in concat pure standard card mean others; do
     job="$root/s$seed-$arch"
     mkdir "$job"
+    echo "$gpu" >"$job/gpu"
     args=()
     case "$arch" in
       pure) args=(PURE_MLP=1) ;;

@@ -28,6 +28,9 @@ def save(folder, name, rows):
 def audit(root, seed, name):
     job = root / f"s{seed}-{name}"
     run = job / "run"
+    gpu = (job / "gpu").read_text().strip()
+    if gpu not in ("3090", "3060"):
+        raise ValueError(job)
     if not (job / "ready").exists():
         raise ValueError(job)
     config = dict(
@@ -56,7 +59,7 @@ def audit(root, seed, name):
         records.append(
             dict(
                 seed=seed,
-                gpu="3090" if seed % 2 else "3060",
+                gpu=gpu,
                 name=name,
                 updates=update,
                 identical=a == b,

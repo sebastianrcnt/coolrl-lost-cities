@@ -7,6 +7,7 @@ gpu=${2:?GPU}
 [[ $root == runs/tmp/* ]]
 case $gpu in
   3090) seeds=(1 3 5) ;;
+  3090-only) seeds=(1 3 5 2 4); gpu=3090 ;;
   3060) seeds=(2 4) ;;
   cpu)
     export STRATEGY_ROOT="$root/strategy"
