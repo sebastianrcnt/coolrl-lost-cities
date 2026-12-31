@@ -3,9 +3,10 @@
 ``bonus``: the target is the seventh card of its expedition or the eighth. The other card is
 worth more than the seventh and less than the eighth, so the best move changes.
 ``control``: the target is the fifth card or the sixth. The better card is the same in both, the
-target in half of the pairs.
+target in half of the pairs. In the other half the ranks and wagers are drawn as for bonus.
+Positions that repeat a benchmark question, even in other colors, are replaced.
 
-    python -m scripts.bonus_starts OUTPUT --kind bonus --seed 91101 --pairs 16384 --banks DIR
+    python -m scripts.bonus_starts OUTPUT --kind bonus --seed 91111 --pairs 16384 --banks DIR
 """
 
 import argparse
@@ -19,31 +20,34 @@ import numpy as np
 from lost_cities_jax.match_ppo import replay_last_round
 from scripts.strategy_fixtures import _fifo
 
-SEEDS = {"bonus": 91101, "control": 91102}
-HELD_OUT = {"bonus": 91201, "control": 91202}
 COUNT = {"bonus": 7, "control": 5}  # own cards before the target in the "on" position
 PLIES = 43
 BONUS = 20
 
 
+def combinations(better):
+    """Target rank and wagers, other rank and wagers, grouped by the other color's wagers."""
+    groups = [[] for _ in range(4)]
+    for w, v in itertools.product(range(4), repeat=2):
+        # Seven cards must fit below the target, in both kinds so that they share targets.
+        for r, y in itertools.product(range(9 - w, 11), range(3, 11)):
+            lead = r * (1 + w) - y * (1 + v)
+            if 0 < (lead if better else -lead) < BONUS:
+                groups[v].append((r, w, y, v))
+    return groups
+
+
+GROUPS = {better: combinations(better) for better in (False, True)}
+
+
 def recipe(kind, better, rng):
     """Wagers w and numbers below target rank r, then wagers v and rank y of the other color."""
-    while True:
-        w, v = (int(x) for x in rng.integers(0, 4, 2))
-        numbers = COUNT[kind] - w
-        r = int(rng.integers(2 + numbers, 11))
-        if r == 9 and w == 0:  # every bonus question of the benchmark asks for this card
-            continue
-        y = int(rng.integers(3, 11))
-        gain, other = r * (1 + w), y * (1 + v)
-        if kind == "bonus":
-            fits = gain < other < gain + BONUS
-        else:
-            fits = 0 < (gain - other if better else other - gain) < BONUS
-        if fits:
-            below = np.sort(rng.choice(np.arange(2, r), numbers, replace=False))
-            low = [int(rng.integers(2, y))] if v == 0 or rng.random() < 0.5 else []
-            return w, below.tolist(), r, v, low, y
+    # In bonus pairs the other card always beats the plain target. Its wagers are uniform.
+    group = GROUPS[kind == "control" and better][int(rng.integers(4))]
+    r, w, y, v = group[int(rng.integers(len(group)))]
+    below = np.sort(rng.choice(np.arange(2, r), COUNT[kind] - w, replace=False))
+    low = [int(rng.integers(2, y))] if v == 0 or rng.random() < 0.5 else []
+    return w, below.tolist(), r, v, low, y
 
 
 def deal(kind, better, rng):
@@ -193,14 +197,43 @@ def check(kind, data, rows):
     return answers
 
 
+def canonical(obs):
+    """Observations up to a recoloring, as bytes: sorted color rows, then the shared row."""
+    from lost_cities_jax.colors import TOKENS, tokens
+
+    out = []
+    for i in range(0, len(obs), 4096):
+        rows = np.round(np.asarray(tokens(obs[i : i + 4096]), np.float64), 4) + 0.0
+        for row in rows.reshape(-1, TOKENS, rows.shape[-1]).astype(np.float32):
+            out.append(b"".join([*sorted(map(bytes, row[:-1])), bytes(row[-1])]))
+    return out
+
+
 def known_views(folder):
-    """Every view of the three question banks."""
+    """Every view of the three question banks, up to a recoloring."""
     v1, rest = folder / "lc-v1/test/inputs.npz", folder / "one-sided"
     seen = set()
     for path in (v1, rest / "confirm/cases.npz", rest / "stay/cases.npz"):
         with np.load(path) as bank:
-            seen |= set(map(bytes, bank["obs"]))
+            seen |= set(canonical(bank["obs"]))
     return seen
+
+
+def fresh(kind, pairs, seed, known):
+    """Positions without any that a bank contains, and how many pairs were replaced."""
+    data, replaced = make(kind, pairs, seed), 0
+    while True:
+        rows = views(data)
+        same = np.array([view in known for view in canonical(rows["obs"])])
+        bad = np.flatnonzero(same.reshape(-1, 2).any(1))
+        if not len(bad):
+            return data, rows, replaced
+        replaced += len(bad)
+        # The same pair number keeps the balance of the control kind.
+        other = make(kind, pairs, seed + 1000 * replaced)
+        for i in bad:
+            for key in data:
+                data[key][2 * i : 2 * i + 2] = other[key][2 * i : 2 * i + 2]
 
 
 def main():
@@ -211,18 +244,16 @@ def main():
     parser.add_argument("--pairs", type=int, default=16384)
     parser.add_argument("--banks", type=Path, default=Path("runs/tmp"))
     args = parser.parse_args()
-    data = make(args.kind, args.pairs, args.seed)
-    rows = views(data)
+    data, rows, replaced = fresh(args.kind, args.pairs, args.seed, known_views(args.banks))
     answer = check(args.kind, data, rows)
-    own = set(map(bytes, rows["obs"]))
-    if own & known_views(args.banks):
-        raise ValueError("A position repeats a benchmark question")
+    own = set(canonical(rows["obs"]))
     args.output.parent.mkdir(parents=True, exist_ok=True)
     np.savez_compressed(args.output, answer=answer, **data)
     summary = dict(
         kind=args.kind,
         seed=args.seed,
         pairs=args.pairs,
+        replaced=replaced,
         distinct_views=len(own),
         orders_sha256=hashlib.sha256(data["orders"].tobytes()).hexdigest(),
         moves_sha256=hashlib.sha256(data["moves"].tobytes()).hexdigest(),

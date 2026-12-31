@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-from scripts.bonus_starts import COUNT, check, make, points, views
+from scripts.bonus_starts import COUNT, canonical, check, fresh, make, points, views
 
 
 def test_points_follow_the_printed_rules():
@@ -29,19 +29,53 @@ def test_pairs_have_the_planned_answers(kind):
 
 
 @pytest.mark.parametrize("kind", COUNT)
-def test_targets_sit_at_the_planned_count_and_never_repeat_the_exam(kind):
-    data = make(kind, 200, 8)
+def test_combinations_are_balanced_over_the_other_wagers(kind):
+    data = make(kind, 400, 8)
     rows = views(data)
-    colors = data["key"][:, 0] // 12
-    ranks = data["key"][:, 0] % 12 - 1
-    n = np.arange(len(colors))
-    length = rows["length"][n, colors]
-    np.testing.assert_array_equal(length[::2], COUNT[kind] - 1)
-    np.testing.assert_array_equal(length[1::2], COUNT[kind])
-    wagers = rows["wagers"][n, colors]
-    np.testing.assert_array_equal(wagers[::2], wagers[1::2])
-    assert not ((ranks == 9) & (wagers == 0)).any()
-    assert len(set(wagers)) == 4 and len(set(ranks)) > 2
+    n = np.arange(800)
+    (target, other), rank = (data["key"].T // 12), data["key"].T % 12 - 1
+    np.testing.assert_array_equal(rows["length"][n, target][::2], COUNT[kind] - 1)
+    np.testing.assert_array_equal(rows["length"][n, target][1::2], COUNT[kind])
+    w, v = rows["wagers"][n, target], rows["wagers"][n, other]
+    np.testing.assert_array_equal(w[::2], w[1::2])
+    # Pairs in which the other card beats the plain target follow one rule in both kinds.
+    beaten = rank[1] * (1 + v) > rank[0] * (1 + w)
+    assert beaten.mean() == (1 if kind == "bonus" else 0.5)
+    assert (np.bincount(v[beaten], minlength=4) > 0.15 * beaten.sum()).all()
+    exam = beaten & (v == 0)
+    assert (rank[0][exam] == 9).all() and (rank[1][exam] == 10).all() and (w[exam] == 0).all()
+
+
+def test_canonical_views_ignore_colors_only():
+    data = make("bonus", 20, 3)
+    order = np.array([3, 0, 4, 1, 2])
+    recolored = dict(orders=[], moves=[])
+    for deck, moves in zip(data["orders"].astype(int), data["moves"].astype(int)):
+        new = order[deck // 12] * 12 + deck % 12
+        hands, at, out = [sorted(deck[:8]), sorted(deck[8:16])], 16, []
+        for ply, move in enumerate(moves):
+            hand = hands[ply % 2]
+            card = hand.pop(move // 12)
+            mapped = [order[c // 12] * 12 + c % 12 for c in [*hand, card]]
+            out.append(12 * sorted(mapped).index(mapped[-1]) + move % 12)
+            hands[ply % 2] = sorted([*hand, deck[at]])
+            at += 1
+        recolored["orders"].append(new)
+        recolored["moves"].append(out)
+    recolored = {k: np.array(x, np.int8) for k, x in recolored.items()}
+    old, new = views(data)["obs"], views(recolored)["obs"]
+    assert (old != new).any(1).all()
+    assert canonical(old) == canonical(new)
+    assert len(set(canonical(old))) == 40
+
+
+def test_known_positions_are_replaced():
+    first = views(make("bonus", 6, 4))["obs"]
+    known = set(canonical(first[:3]))
+    data, rows, replaced = fresh("bonus", 6, 4, known)
+    assert replaced == 2 and not known & set(canonical(rows["obs"]))
+    np.testing.assert_array_equal(rows["obs"][4:], first[4:])
+    check("bonus", data, rows)
 
 
 @pytest.mark.parametrize("kind", COUNT)
