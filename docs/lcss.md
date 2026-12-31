@@ -10,7 +10,7 @@ uv run python -m scripts.lcss score v4 이름=체크포인트   # 모델 채점,
 uv run python -m scripts.lcss build dev         # 문제 다시 만들기, 수십 분
 ```
 
-문제는 `configs/lcss-v2/{dev,test,human}.json`에 정답과 함께 들어 있다. `runs/tmp/pure3000/state.bin`은 다시 만들 때만 필요하다. score는 개발용만 채점한다. 평가용은 비교할 모델과 지표를 정한 뒤에 쓴다.
+문제는 `configs/lcss-v2/{dev,test,human}.json`에 정답과 함께 들어 있다. `runs/tmp/pure3000/state.bin`은 다시 만들 때만 필요하다. score는 기본으로 개발용을 채점한다. 평가용(`--split test`)은 비교할 모델과 지표를 정한 뒤에 쓴다.
 
 ## 웹 시험
 

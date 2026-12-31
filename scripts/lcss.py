@@ -1387,8 +1387,8 @@ def equivalents(pos, option):
     return [12 * hand.index(c) + 6 * (not option["play"]) + option["draw"] for c in same]
 
 
-def score(models):
-    items = load("dev")["items"]
+def score(models, split="dev", output=None):
+    items = load(split)["items"]
     positions = [rebuild(i) for i in items]
     states = stack(positions)
     menus = np.zeros((len(items), 4, 96), bool)
@@ -1426,7 +1426,8 @@ def score(models):
     print("\nProbability outside the options (exact move, placement with any draw)")
     for name, r in outside.items():
         print(name, {a: f"{100 * x:.0f}% / {100 * y:.0f}%" for a, (x, y) in r.items()})
-    return dict(results=results, outside=outside)
+    if output:
+        output.write_text(json.dumps(dict(split=split, results=results, outside=outside)) + "\n")
 
 
 def main():
@@ -1443,6 +1444,8 @@ def main():
     sub.add_parser("check").add_argument("--other", type=Path, help="Checkpoint of a search player")
     one = sub.add_parser("score")
     one.add_argument("models", nargs="+", metavar="NAME=CHECKPOINT")
+    one.add_argument("--split", choices=SPLITS, default="dev", help="test: fix models first")
+    one.add_argument("--output", type=Path, help="Results as JSON")
     args = parser.parse_args()
     if args.command == "build":
         build(args.split, args.only, args.output, args.tries)
@@ -1453,7 +1456,7 @@ def main():
     elif args.command == "check":
         check(args.other)
     else:
-        score(args.models)
+        score(args.models, args.split, args.output)
 
 
 if __name__ == "__main__":
