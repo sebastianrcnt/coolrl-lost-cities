@@ -1,0 +1,28 @@
+source,grade,relation,count,denominator,unit,note
+construct_random_k3,A,switch,0,174,deal,생성기 조정 전 무작위 배분
+construct_random_k1,A,switch,0,291,deal,생성기 조정 전 무작위 배분
+construct_random_k3,B,switch,6,174,deal,A를 포함한 누적 개수
+construct_random_k1,B,switch,5,291,deal,A를 포함한 누적 개수
+construct_random_k3,C,switch,20,174,deal,고정 응수 모형
+construct_random_k1,C,switch,22,291,deal,고정 응수 모형
+construct_focused_k3,A,switch,4,324,deal,조정한 생성기
+construct_focused_k1,A,switch,0,366,deal,조정한 생성기
+construct_focused_k3,B,switch,44,324,deal,A를 포함한 누적 개수
+construct_focused_k1,B,switch,23,366,deal,A를 포함한 누적 개수
+construct_focused_k3,C,switch,64,324,deal,고정 응수 모형
+construct_focused_k1,C,switch,35,366,deal,고정 응수 모형
+natural_v4,A,switch,0,1029,swap,1024국면의 같은 색 한 장 교환
+natural_v4,B,switch,18,1029,swap,서로 다른 5국면
+natural_v4,C,switch,37,1029,swap,서로 다른 17국면
+natural_v4_gap1,B,switch,8,1029,swap,양쪽 점수 간격 1점 이상. 서로 다른 3국면
+theory_deck2,A0,switch,0,,,존재할 수 없음을 증명
+theory_deck2,B0,switch,0,,,존재할 수 없음을 증명
+cap_witness,A0,switch,1,1,pair,400수 상한을 쓰는 구성 예시. 문항에 넣지 않음
+frozen_dev,A,switch,40,,pair,고정 세트
+frozen_dev,B,switch,40,,pair,고정 세트
+frozen_dev,A,stay,40,,pair,정지 20 연장 20
+frozen_dev,B,stay,40,,pair,정지 20 연장 20
+frozen_test,A,switch,160,,pair,고정 세트
+frozen_test,B,switch,160,,pair,고정 세트
+frozen_test,A,stay,160,,pair,정지 80 연장 80
+frozen_test,B,stay,160,,pair,정지 80 연장 80

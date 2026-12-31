@@ -1,0 +1,7 @@
+grade,kind,pairs,pairs_with_split_hands,views_with_split_hands,gap_min,gap_median,gap_max,blind_loss_mean,playable_change,win_not_worse_views,win_strict_views,win_contradicted_views,robust_x0.125,robust_x0.25,robust_x0.5,robust_x2,robust_x4,robust_x8
+A,switch,160,0,0,1.0,3.5333,16.0,2.2698,2.4,320,43,0,160,160,160,160,160,160
+A,stay_stop,80,0,0,1.0,3.0,10.0,0.0,2.4,160,20,0,80,80,80,80,80,80
+A,stay_extend,80,0,0,1.0,5.4778,24.0,0.0,2.4,160,49,0,80,80,80,80,80,80
+B,switch,160,160,194,1.0,2.0,10.0,1.2382,0.8,280,43,40,8,38,119,153,132,122
+B,stay_stop,80,39,45,1.0,2.0,11.3333,0.0,0.8,143,9,8,52,70,78,80,80,80
+B,stay_extend,80,10,10,1.0,2.0111,14.0,0.0,0.8,160,30,0,80,80,80,71,61,53

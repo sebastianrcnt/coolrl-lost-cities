@@ -1,0 +1,17 @@
+opponent,grade,answer,views,answer_minus_other,views_answer_ahead,opponent_prolongs
+v4,A,stop,160,-12.1904,3,0.0437
+v4,A,extend,160,6.6113,160,0.0
+v4,B,stop,160,-10.5368,4,0.025
+v4,B,extend,160,7.9283,160,0.025
+pure,A,stop,160,3.3653,106,0.9203
+pure,A,extend,160,5.5135,133,0.5475
+pure,B,stop,160,-0.4851,73,0.7693
+pure,B,extend,160,5.2151,129,0.6076
+card,A,stop,160,7.2086,150,0.9892
+card,A,extend,160,6.5814,151,0.906
+card,B,stop,160,3.6731,124,0.9385
+card,B,extend,160,4.5522,131,0.911
+f,A,stop,160,6.9096,151,0.9597
+f,A,extend,160,4.6819,146,0.9614
+f,B,stop,160,2.0093,102,0.9299
+f,B,extend,160,3.4531,131,0.9497

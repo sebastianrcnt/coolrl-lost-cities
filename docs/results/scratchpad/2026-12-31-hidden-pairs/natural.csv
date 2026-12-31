@@ -1,0 +1,30 @@
+scope,grade,outcome,count
+positions,A,open,808
+positions,B,open,648
+positions,C,open,643
+positions,mixed,False,1011
+swaps,A,all,1029
+swaps,A,switch,0
+swaps,A,stay,168
+positions with a switch,A,False,1024
+swaps,B,all,1029
+swaps,B,switch,18
+swaps,B,stay,402
+positions with a switch,B,False,1019
+swaps,C,all,1029
+swaps,C,switch,37
+swaps,C,stay,385
+positions with a switch,C,False,1007
+positions,A,extend,182
+positions,B,extend,190
+positions,C,extend,195
+"pure switch, gap >= 1",A,False,168
+positions,B,stop,186
+positions,C,stop,186
+positions,A,stop,34
+"pure switch, gap >= 1",B,False,244
+positions with a switch,C,True,17
+positions,mixed,True,13
+positions with a switch,B,True,5
+"pure switch, gap >= 1",B,True,8
+games,,,1024

@@ -1,0 +1,217 @@
+{
+  "plan_defaults": {
+    "theta": 0.8,
+    "phi": 0.5,
+    "margin": 0.05,
+    "rise": 0.1,
+    "flat": 0.05
+  },
+  "input_digest": "a4ac5b40e5e81c5340fabb8d38f23fdfbf7dd21324a6866e1545987799aa16e0",
+  "checkpoints": 146,
+  "cross_checked_with_v1_scorer": 21,
+  "six_not_ready": [
+    "s2-concat",
+    "s2-pure",
+    "s2-standard",
+    "s2-card",
+    "s2-mean",
+    "s2-others",
+    "s3-concat",
+    "s3-pure",
+    "s3-standard",
+    "s3-card",
+    "s3-mean",
+    "s3-others",
+    "s4-concat",
+    "s4-pure",
+    "s4-standard",
+    "s4-card",
+    "s4-mean",
+    "s4-others",
+    "s5-concat",
+    "s5-pure",
+    "s5-standard",
+    "s5-card",
+    "s5-mean",
+    "s5-others"
+  ],
+  "ready_but_not_inferred": [],
+  "verdicts": {
+    "concept": {
+      "a": "partial",
+      "a_seeds": {
+        "v1": {
+          "open": 5,
+          "multiplier": 0,
+          "bonus": 0,
+          "any": 5
+        },
+        "confirm": {
+          "open": 5,
+          "multiplier": 0,
+          "bonus": 0,
+          "any": 5
+        }
+      },
+      "a_events": {
+        "v1": 7,
+        "confirm": 7
+      },
+      "a_sampled_events": {
+        "v1": 7,
+        "confirm": 8
+      },
+      "a_fixed_events": {
+        "v1": 7,
+        "confirm": 7
+      },
+      "b": {
+        "lambda_v1": {
+          "seeds": 5,
+          "mean": 0.010666666666666668,
+          "low": -0.007468996817553482,
+          "high": 0.028802330150886818,
+          "minimum": 0.0,
+          "maximum": 0.02666666666666667,
+          "noise": 0.0,
+          "support": false
+        },
+        "lambda_confirm": {
+          "seeds": 5,
+          "mean": 0.013333333333333332,
+          "low": 0.0016268128921988964,
+          "high": 0.02503985377446777,
+          "minimum": 0.0,
+          "maximum": 0.02666666666666667,
+          "noise": 0.0,
+          "support": true
+        },
+        "update_v1": {
+          "seeds": 5,
+          "mean": 0.006666666666666666,
+          "low": -0.004668123010970929,
+          "high": 0.01800145634430426,
+          "minimum": 0.0,
+          "maximum": 0.022222222222222223,
+          "noise": 0.003333333333333333,
+          "support": false
+        },
+        "update_confirm": {
+          "seeds": 5,
+          "mean": 0.011111111111111112,
+          "low": 0.0013556774101657482,
+          "high": 0.020866544812056475,
+          "minimum": 0.0,
+          "maximum": 0.022222222222222223,
+          "noise": 0.003333333333333333,
+          "support": true
+        }
+      },
+      "c": {
+        "support": false,
+        "seeds": {
+          "v1": {
+            "open": 1,
+            "multiplier": 3,
+            "bonus": 5,
+            "any": 5
+          },
+          "confirm": {
+            "open": 1,
+            "multiplier": 2,
+            "bonus": 5,
+            "any": 5
+          }
+        }
+      }
+    },
+    "flipped": {
+      "a": "withdraw",
+      "a_seeds": {
+        "v1": {
+          "open": 0,
+          "multiplier": 0,
+          "bonus": 0,
+          "any": 0
+        },
+        "confirm": {
+          "open": 0,
+          "multiplier": 0,
+          "bonus": 0,
+          "any": 0
+        }
+      },
+      "a_events": {
+        "v1": 0,
+        "confirm": 0
+      },
+      "a_sampled_events": {
+        "v1": 0,
+        "confirm": 0
+      },
+      "a_fixed_events": {
+        "v1": 0,
+        "confirm": 0
+      },
+      "b": {
+        "lambda_v1": {
+          "seeds": 5,
+          "mean": 0.002666666666666667,
+          "low": -0.004737186947194116,
+          "high": 0.01007052028052745,
+          "minimum": 0.0,
+          "maximum": 0.013333333333333334,
+          "noise": 0.0,
+          "support": false
+        },
+        "lambda_confirm": {
+          "seeds": 5,
+          "mean": 0.005333333333333334,
+          "low": -0.009474373894388231,
+          "high": 0.0201410405610549,
+          "minimum": 0.0,
+          "maximum": 0.02666666666666667,
+          "noise": 0.0,
+          "support": false
+        },
+        "update_v1": {
+          "seeds": 5,
+          "mean": 0.0,
+          "low": 0.0,
+          "high": 0.0,
+          "minimum": 0.0,
+          "maximum": 0.0,
+          "noise": 0.0044444444444444444,
+          "support": false
+        },
+        "update_confirm": {
+          "seeds": 5,
+          "mean": 0.0,
+          "low": 0.0,
+          "high": 0.0,
+          "minimum": 0.0,
+          "maximum": 0.0,
+          "noise": 0.0044444444444444444,
+          "support": false
+        }
+      },
+      "c": {
+        "support": false,
+        "seeds": {
+          "v1": {
+            "open": 0,
+            "multiplier": 4,
+            "bonus": 5,
+            "any": 5
+          },
+          "confirm": {
+            "open": 0,
+            "multiplier": 1,
+            "bonus": 5,
+            "any": 5
+          }
+        }
+      }
+    }
+  }
+}
