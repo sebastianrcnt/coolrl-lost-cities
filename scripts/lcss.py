@@ -1147,6 +1147,14 @@ REASONS = {
 }
 
 
+# On the last move nothing comes later, so only the points count.
+LAST_REASONS = {
+    "skips_ranks": "점수가 더 큰 수가 있습니다",
+    "takes_points_now": "점수가 더 큰 수가 있습니다",
+    "too_passive": "버리면 점수가 그대로입니다",
+}
+
+
 def name(c):
     return f"{NAMES[c // 12]} {rank(c) or '투자'}"
 
@@ -1247,7 +1255,7 @@ def exam(split="human"):
             options=[
                 dict(
                     {k: o[k] for k in ("card", "play", "draw", "text", "value")},
-                    why=REASONS[o["tag"]],
+                    why=(REASONS | (LAST_REASONS if i["grade"] == "A" else {}))[o["tag"]],
                 )
                 for o in i["options"]
             ],
