@@ -37,7 +37,7 @@ import numpy as np
 import optax
 from jax.flatten_util import ravel_pytree
 
-from lost_cities_jax import bidi
+from lost_cities_jax import bidi, colors
 from lost_cities_jax.behavior import behavior_metrics, sample_round
 from lost_cities_jax.card_head import CardHead
 from lost_cities_jax.match import (
@@ -102,6 +102,8 @@ class MatchActorCritic(nn.Module):
     actor: str = "mlp"
     bidi_depth: int = 1
     bidi_norm: int = 1
+    color_width: int = 128
+    color_depth: int = 2
 
     @nn.compact
     def __call__(self, obs: jax.Array, critic_obs: jax.Array) -> tuple[jax.Array, jax.Array]:
@@ -113,6 +115,10 @@ class MatchActorCritic(nn.Module):
             shape = bidi.Shape(depth=self.bidi_depth, norm=self.bidi_norm)
             weights = self.param("bidi", bidi.init_weights, shape)
             logits = bidi.train_logits(weights, obs, shape, dtype or jnp.float32)
+        elif self.actor == "color":
+            shape = colors.Shape(self.color_width, self.color_depth)
+            weights = self.param("colors", colors.init_weights, shape)
+            logits = colors.logits(weights, obs, shape, dtype or jnp.float32)
         else:
             x = obs
             for _ in range(self.num_layers):
@@ -136,12 +142,16 @@ def actor_dim(cfg: JaxPPOConfig) -> int:
 
 def create_match_train_state(cfg: JaxPPOConfig, rng: jax.Array) -> TrainState:
     net = cfg.network
-    if net.actor not in ("mlp", "bidi"):
+    if net.actor not in ("mlp", "bidi", "color"):
         raise ValueError(f"Unknown actor: {net.actor}")
     if net.actor == "bidi" and (
         net.card_head != "none" or not 1 <= net.bidi_depth <= 8 or net.bidi_norm not in (0, 1, 2)
     ):
         raise ValueError("Transformer actors need 1-8 blocks, norm 0-2 and no card head")
+    if net.actor == "color" and (
+        net.card_head != "none" or net.color_width % 32 or not 1 <= net.color_depth <= 8
+    ):
+        raise ValueError("Color transformers need width 32n, 1-8 blocks and no card head")
     model = MatchActorCritic(**asdict(net))
     params = model.init(
         rng,
@@ -153,6 +163,12 @@ def create_match_train_state(cfg: JaxPPOConfig, rng: jax.Array) -> TrainState:
         optax.adam(cfg.ppo.learning_rate),
     )
     return TrainState.create(apply_fn=model.apply, params=params, tx=tx)
+
+
+def learning_rate_scale(cfg: JaxPPOConfig, step: jax.Array) -> jax.Array:
+    """Factor for Adam's update, kept out of the optimizer so checkpoints stay compatible."""
+    done = step / (cfg.run.total_updates * cfg.ppo.epochs * cfg.ppo.minibatches)
+    return 1 + (cfg.ppo.learning_rate_end / cfg.ppo.learning_rate - 1) * jnp.minimum(done, 1.0)
 
 
 def match_reward(before, after, active, terminal, cfg):
@@ -289,6 +305,14 @@ def make_match_rollout_fn(cfg: JaxPPOConfig):
         if transformer:
             shape = bidi.Shape(depth=cfg.network.bidi_depth, norm=cfg.network.bidi_norm)
             policy = bidi.make_policy(params["params"]["bidi"], shape, view_dtype)
+        elif cfg.network.actor == "color":
+            shape = colors.Shape(cfg.network.color_width, cfg.network.color_depth)
+            policy = colors.make_policy(params["params"]["colors"], shape, view_dtype)
+        else:
+
+            def policy(obs):
+                return state.apply_fn(params, obs, no_critic_obs)[0]
+
         layout = None
 
         # The loop only plays. Everything the moves do not depend on (values, log
@@ -314,9 +338,7 @@ def make_match_rollout_fn(cfg: JaxPPOConfig):
             )
             if transformer:
                 actor_obs = bidi.inputs(actor_obs, env.carry, to_move)
-                logits = policy(actor_obs)
-            else:
-                logits, _ = state.apply_fn(params, actor_obs, no_critic_obs)
+            logits = policy(actor_obs)
             actions = jax.random.categorical(act_key, mask_logits(logits, legal)).astype(jnp.int32)
             active = ~env.done
 
@@ -482,6 +504,8 @@ def match_ppo_update(
             updates, opt_state = train_state.tx.update(
                 ravel_pytree(grads)[0], train_state.opt_state, train_state.params
             )
+            if cfg.ppo.learning_rate_end is not None:
+                updates = updates * learning_rate_scale(cfg, train_state.step)
             train_state = train_state.replace(
                 step=train_state.step + 1,
                 params=optax.apply_updates(train_state.params, updates),

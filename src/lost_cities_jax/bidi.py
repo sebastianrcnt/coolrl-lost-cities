@@ -247,6 +247,20 @@ def _attend_backward(saved, g):
 attend.defvjp(_attend_forward, _attend_backward)
 
 
+HIP_KERNELS = (
+    "table_forward",
+    "table_backward",
+    "dense_forward",
+    "dense_backward",
+    "project_forward",
+    "project_gradient",
+    "mix_forward",
+    "mix_gradient",
+    "outer_product",
+    "policy_forward",
+)
+
+
 @cache
 def hip_kernels():
     """Register the kernels of rocm/attention.hip if rocm/run.sh built them."""
@@ -254,7 +268,7 @@ def hip_kernels():
     if not path or jax.default_backend() != "gpu":
         return False
     library = ctypes.CDLL(path)
-    for name in ("table_forward", "table_backward", "dense_forward", "dense_backward", "policy_forward"):
+    for name in HIP_KERNELS:
         target = jax.ffi.pycapsule(getattr(library, name))
         jax.ffi.register_ffi_target(f"bidi_{name}", target, platform="ROCM")
     return True
@@ -265,6 +279,11 @@ def _hip(name, shapes, *args):
     return jax.ffi.ffi_call(f"bidi_{name}", out)(*args)
 
 
+def _saved(q):
+    """Hand queries keep their attention weights. The kernel for all tokens recomputes them."""
+    return (len(q), 4, HAND, 64) if q.shape[1] == HAND else (1, 1, 1, 1)
+
+
 @jax.custom_vjp
 def attend_table(q, table, extra, locations):
     """``attend`` in the first block: [b, q, 64] queries over [420, 128] projected card
@@ -273,8 +292,7 @@ def attend_table(q, table, extra, locations):
 
 
 def _attend_table_forward(q, table, extra, locations):
-    b, n, _ = q.shape
-    out, p = _hip("table_forward", (q.shape, (b, 4, n, 64)), q, table, extra, locations)
+    out, p = _hip("table_forward", (q.shape, _saved(q)), q, table, extra, locations)
     return out, (q, table, extra, locations, p)
 
 
@@ -297,8 +315,7 @@ def attend_dense(q, kv):
 
 
 def _attend_dense_forward(q, kv):
-    b, n, _ = q.shape
-    out, p = _hip("dense_forward", (q.shape, (b, 4, n, 64)), q, kv)
+    out, p = _hip("dense_forward", (q.shape, _saved(q)), q, kv)
     return out, (q, kv, p)
 
 
@@ -308,6 +325,45 @@ def _attend_dense_backward(saved, g):
 
 
 attend_dense.defvjp(_attend_dense_forward, _attend_dense_backward)
+
+
+def _outer(a, b):
+    """``a.T @ b`` for many rows, summed in a fixed order."""
+    parts = max(1, min(1024, len(a) // 32))
+    out = jax.ShapeDtypeStruct((parts, a.shape[1], b.shape[1]), jnp.float32)
+    return jax.ffi.ffi_call("bidi_outer_product", out)(a, b).sum(0).astype(a.dtype)
+
+
+@jax.custom_vjp
+def project(h, wqkv):
+    """Queries [n, 64] and keys with values [n, 128] of normalized rows."""
+    n, d = h.shape
+    return _hip("project_forward", ((n, d), (n, 2 * d)), h, wqkv.T)
+
+
+def _project_backward(saved, g):
+    h, wqkv = saved
+    a, dh = _hip("project_gradient", (h.shape, h.shape), h, wqkv, *g)
+    return dh, jnp.concatenate((_outer(a, g[0]), _outer(a, g[1])), axis=1)
+
+
+project.defvjp(lambda h, w: (project(h, w), (h, w)), _project_backward)
+
+
+@jax.custom_vjp
+def mix(h, context, wo, up, down):
+    """The rest of a pre-norm block: h += context wo, then h += relu(norm(h) up) down."""
+    return _hip("mix_forward", (h.shape,), h, context, wo.T, up.T, down.T)[0]
+
+
+def _mix_backward(saved, g):
+    h, context, wo, up, down = saved
+    weights = (wo.T, up.T, down.T, wo, up, down)
+    dh, dcontext, b, hidden, z = _hip("mix_gradient", (h.shape,) * 5, h, context, *weights, g)
+    return dh, dcontext, _outer(context, dh), _outer(b, hidden), _outer(z, g)
+
+
+mix.defvjp(lambda *a: (mix(*a), a), _mix_backward)
 
 
 @jax.custom_vjp
@@ -385,6 +441,7 @@ def prepared_logits(net, x, shape=Shape(), hip=None):
     b, heads = len(x), d // 16
     if hip is None:
         hip = dtype == jnp.bfloat16 and d == 64 and hip_kernels()
+    fused = hip and mode and shape.ff == d
     locations = x[:, :60].astype(jnp.int32)
     where = (locations[:, :, None] == jnp.arange(7)).astype(dtype)
     held = locations == 0
@@ -416,6 +473,11 @@ def prepared_logits(net, x, shape=Shape(), hip=None):
             else:
                 h = jnp.concatenate((lookup(net.table), glob[:, None]), axis=1)
                 q = jnp.concatenate((lookup(tokens[..., :d]), extra[..., :d]), axis=1)
+        elif fused:
+            q, kv = project(h.reshape(-1, d), wqkv)
+            q, kv = q.reshape(b, 61, d), kv.reshape(b, 61, 2 * d)
+            if last:
+                h, q = pick @ h[:, :60], pick @ q[:, :60]
         else:
             a = _norm(h) if mode else h
             kv = (a.reshape(-1, d) @ wqkv[:, d:]).reshape(b, 61, 2 * d)
@@ -429,6 +491,9 @@ def prepared_logits(net, x, shape=Shape(), hip=None):
             context = attend_dense(q, kv)
         else:
             context = attend(split(q), split(kv[..., :d]), split(kv[..., d:]))
+        if fused:
+            h = mix(h.reshape(-1, d), context.reshape(-1, d), wo, up, down).reshape(b, -1, d)
+            continue
         h = h.reshape(-1, d) + context.reshape(-1, d) @ wo
         if not mode:
             h = _norm(h)

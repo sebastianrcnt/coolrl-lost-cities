@@ -16,6 +16,7 @@ from lost_cities_jax.match_obs import (
 from lost_cities_jax.match_ppo import (
     MIN_MATCH_PLIES,
     create_match_train_state,
+    learning_rate_scale,
     make_match_rollout_fn,
     make_match_train_iteration,
     match_ppo_update,
@@ -307,11 +308,12 @@ def test_whose_turn_it_is_is_observable():
     assert not np.array_equal(from_mover, from_waiter)
 
 
+@pytest.mark.parametrize("actor", ["bidi", "color"])
 @pytest.mark.parametrize("bf16", [False, True])
-def test_transformer_rollout_probabilities_match_the_update(bf16):
+def test_transformer_rollout_probabilities_match_the_update(bf16, actor):
     """The first minibatch sees unchanged weights, so its KL and policy ratio must be trivial."""
     cfg = _cfg(rollout_steps=64)
-    cfg.network.actor, cfg.network.bf16 = "bidi", bf16
+    cfg.network.actor, cfg.network.bf16 = actor, bf16
     cfg.ppo.minibatches = 1
     state = create_match_train_state(cfg, jax.random.PRNGKey(1))
     env = jax.vmap(match_reset)(jax.random.split(jax.random.PRNGKey(2), cfg.ppo.batch_games))
@@ -321,6 +323,16 @@ def test_transformer_rollout_probabilities_match_the_update(bf16):
     assert abs(float(metrics["approx_kl"])) < (1e-4 if bf16 else 1e-5)
     before, after = state.params["params"], new.params["params"]
     assert "Dense_4" not in before  # only the critic keeps dense layers
-    assert not np.array_equal(before["bidi"], after["bidi"])
+    name = {"bidi": "bidi", "color": "colors"}[actor]
+    pairs = zip(*map(jax.tree_util.tree_leaves, (before[name], after[name])), strict=True)
+    assert all(not np.array_equal(a, b) for a, b in pairs)
     _, _, _, metrics = train(new, env, rng)
     assert all(np.isfinite(np.asarray(v)).all() for v in jax.tree_util.tree_leaves(metrics))
+
+
+def test_learning_rate_decays_linearly_to_its_end():
+    cfg = JaxPPOConfig()
+    cfg.run.total_updates, cfg.ppo.epochs, cfg.ppo.minibatches = 10, 2, 5
+    cfg.ppo.learning_rate, cfg.ppo.learning_rate_end = 3e-4, 3e-5
+    scale = [float(learning_rate_scale(cfg, jnp.asarray(s))) for s in (0, 50, 100, 200)]
+    np.testing.assert_allclose(scale, [1.0, 0.55, 0.1, 0.1], rtol=1e-5)

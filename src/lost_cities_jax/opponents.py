@@ -4,7 +4,7 @@ import jax
 import jax.numpy as jnp
 import numpy as np
 
-from lost_cities_jax import bidi, deep_sets
+from lost_cities_jax import bidi, colors, deep_sets
 from lost_cities_jax.card_head import (
     CardActor,
     CardIdActor,
@@ -118,6 +118,11 @@ def search_actions(boards, active):
 def actor_weights(params, network=None):
     """Policy half of a JAX checkpoint. Transformers also need their NetworkConfig."""
     layers = params["params"]
+    if "colors" in layers:
+        if network is None:
+            raise ValueError("Transformer checkpoints need their network config")
+        shape = colors.Shape(network.color_width, network.color_depth)
+        return colors.ColorActor(layers["colors"], shape)
     if "bidi" in layers:
         if network is None:
             raise ValueError("Transformer checkpoints need their network config")
@@ -131,6 +136,8 @@ def actor_weights(params, network=None):
 def policy_logits(net, x, mask, *, state=None, who=None):
     if isinstance(net, deep_sets.SetsActor):
         return mask_logits(deep_sets.logits(net.weights, x), mask)
+    if isinstance(net, colors.ColorActor):
+        return mask_logits(colors.logits(net.weights, x, net.shape), mask)
     if isinstance(net, (bidi.BidiActor, bidi.MinimalActor)):
         if state is None or who is None:
             raise ValueError("Minimal actors need match state and viewer for prior-round scores")

@@ -18,10 +18,11 @@ docker run --rm --network none --user "$(id -u):$(id -g)" --shm-size 8G \
   "${IMAGE:-lost-cities-rocm:7.2.4}" bash -c '
     # Transformer actors use these kernels. Other models ignore them.
     include=$(python -c "import jax; print(jax.ffi.include_dir())")
-    if hipcc -O3 -std=c++17 -fPIC -shared --offload-arch='"${GFX:-gfx1201}"' -I"$include" \
-      rocm/attention.hip -o /tmp/attention.so; then
-      export BIDI_HIP=/tmp/attention.so
-    else
-      echo "warning: transformer actors will use slow generic kernels" >&2
-    fi
+    build() {
+      hipcc -O3 -std=c++17 -fPIC -shared --offload-arch='"${GFX:-gfx1201}"' -I"$include" \
+        "rocm/$1.hip" -o "/tmp/$1.so" ||
+        { echo "warning: transformer actors will use slow generic kernels" >&2; false; }
+    }
+    build attention & build colors && export COLORS_HIP=/tmp/colors.so
+    wait $! && export BIDI_HIP=/tmp/attention.so
     exec python -u "$@"' run "$@"

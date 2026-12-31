@@ -34,9 +34,11 @@ class NetworkConfig:
     num_layers: int = 3
     card_head: str = "none"
     bf16: bool = False
-    actor: str = "mlp"  # "bidi" is the minimal-input card transformer
+    actor: str = "mlp"  # "bidi": card transformer, "color": color-token transformer
     bidi_depth: int = 1
     bidi_norm: int = 1  # 0 post, 1 pre, 2 pre with a final RMSNorm
+    color_width: int = 128
+    color_depth: int = 2
 
 
 @dataclass
@@ -50,6 +52,7 @@ class PPOHyperConfig:
     value_coef: float = 0.5
     max_grad_norm: float = 0.5
     learning_rate: float = 3.0e-4
+    learning_rate_end: float | None = None  # reached linearly at run.total_updates
     epochs: int = 4
     minibatches: int = 32
     opening_limit: int | None = None
