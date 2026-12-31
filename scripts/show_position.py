@@ -32,7 +32,8 @@ PAIRS = {
 SINGLE = {"rank": "같은 색 큰 숫자", "repeat_wager": "추가 투자"}
 
 
-def puzzle(kind, number, models, root):
+def test_cases():
+    """Colors of the target and the other card, then the case, in the order of the test set."""
     from scripts.strategy_bench import SPLITS
     from scripts.strategy_fixtures import _deal
 
@@ -40,13 +41,38 @@ def puzzle(kind, number, models, root):
     rng = np.random.default_rng(seed)
     # The order of strategy_fixtures.bank with bonus controls.
     names = ("multiplier", "bonus", "open", "rank", "repeat_wager", "bonus20", "bonus27")
-    cases = [
-        case
+    return [
+        (a, b, *case)
         for name in names
         for a, b in itertools.permutations(range(5), 2)
         for _ in range(variants)
         for case in _deal(name, a, b, rng)
     ]
+
+
+def forced_choices(models, root, size):
+    """Move probabilities with deck draws only, as in the pair score."""
+    if not models:
+        return {}
+    manifest = json.loads((root / "manifest.json").read_text())
+    with np.load(root / "cases.npz") as data:
+        rows = data["inverse"][manifest["natural"] + size :][:size]
+    prob = {}
+    for name in models:
+        with np.load(root / f"pred-{name}.npz") as data:
+            prob[name] = data["prob"][rows]
+    return prob
+
+
+def own_moves(deck, actions):
+    """The mover's earlier cards of the round and whether each was played."""
+    stream = [*deck[8:16], *deck[17:58:2]]
+    return [(int(card), a % 12 < 6) for card, a in zip(stream, actions[1::2], strict=False)]
+
+
+def puzzle(kind, number, models, root):
+    cases = test_cases()
+    prob = forced_choices(models, root, len(cases))
     sides = [f"{kind}_off", f"{kind}_on"] if kind in PAIRS else [kind]
     prob = {}
     if models:
@@ -60,16 +86,11 @@ def puzzle(kind, number, models, root):
                 prob[name] = data["prob"][rows]
     views = []
     for side in sides:
-        rows = [i for i, case in enumerate(cases) if case[0] == side]
+        rows = [i for i, case in enumerate(cases) if case[2] == side]
         if not 0 <= number < len(rows):
             raise SystemExit(f"{kind} has units 0 to {len(rows) - 1}")
-        _, deck, actions, target = cases[rows[number]]
-        target = int(target) // 12
-        stream = [x for x in deck[8:16]] + deck[17:58:2]
-        placed = sum(
-            card // 12 == target for card, a in zip(stream, actions[1::2], strict=False) if a < 90
-            and a % 12 < 6
-        )  # fmt: skip
+        target, _, _, deck, actions, _ = cases[rows[number]]
+        placed = sum(card // 12 == target and played for card, played in own_moves(deck, actions))
         color = ("빨강", "파랑", "초록", "노랑", "보라")[target]
         views.append(
             dict(
