@@ -33,12 +33,26 @@ def line(folder):
     records = [json.loads(p.read_text()) for p in folder.glob("????-*.json")]
     # Upload retries can arrive out of order. Keep just the selected branch.
     records.sort(key=lambda r: (r["time"], len(r["actions"])))
+    if any(r["game"] != folder.name for r in records):
+        raise ValueError("inconsistent game ID")
     index = {tuple(r["actions"]): r for r in records}
     actions = tuple(records[-1]["actions"])
+    if any(actions[:i] not in index for i in range(1, len(actions) + 1)):
+        # Continuing after an undo starts a new game ID, so earlier moves stay
+        # with the original game. The same deal and actions give the same state.
+        seed, mode = records[-1]["seed"], records[-1]["mode"]
+        for p in sorted(folder.parent.glob("*/????-*.json")):
+            if p.parent == folder or int(p.name[:4]) >= len(actions):
+                continue
+            r = json.loads(p.read_text())
+            key = tuple(r["actions"])
+            if (r["seed"], r["mode"], r["game"]) == (seed, mode, p.parent.name):
+                if key == actions[: len(key)]:
+                    index.setdefault(key, r)
     path = []
     for i in range(1, len(actions) + 1):
         row = index.get(actions[:i])
-        if not row or row["game"] != folder.name or row["action"] != actions[i - 1]:
+        if not row or row["action"] != actions[i - 1]:
             raise ValueError(f"Missing or inconsistent move {i}")
         if not re.fullmatch("[0-9a-f]{32}", row["id"]):
             raise ValueError("invalid move id")
@@ -51,12 +65,11 @@ def describe(rows, ply):
         ply = next((i for i in range(len(rows), 0, -1) if rows[i - 1]["player"] == 0), len(rows))
     if not 1 <= ply <= len(rows):
         raise ValueError(f"Expected move 1..{len(rows)}")
-    focus = rows[ply - 1]
+    focus, end = rows[ply - 1], rows[-1]
     state = focus["before"]["round"]
-    end = rows[-1]
     result = "최종" if end["done"] else "진행 중"
     text = [
-        f"# {focus['game']} · {ply}수 검토",
+        f"# {end['game']} · {ply}수 검토",
         f"{result} · 마지막 기록 {len(rows)}수 · 누적 점수 {end['score']} (나, 상대)",
         f"## {focus['round']}라운드 {focus['turn']}번째 행동 직전",
         f"이전 라운드 누적 {focus['before']['carry']}",

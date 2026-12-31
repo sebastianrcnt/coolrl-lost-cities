@@ -6,8 +6,10 @@ import pytest
 from scripts.lc_review import describe, line, main
 
 
-def move(folder, n, actions):
+def move(folder, n, actions, seed="s"):
     row = dict(
+        seed=seed,
+        mode=3,
         game=folder.name,
         id=f"{n:032x}",
         actions=actions,
@@ -63,3 +65,21 @@ def test_missing(tmp_path):
     move(tmp_path, 1, [0, 12])
     with pytest.raises(ValueError, match="Missing"):
         line(tmp_path)
+
+
+def test_undo_branch(tmp_path):
+    old, new, other = (tmp_path / (c * 32) for c in "abc")
+    for folder in (old, new, other):
+        folder.mkdir()
+    move(old, 1, [0])
+    move(old, 2, [0, 12])
+    move(old, 3, [0, 12, 24])
+    move(new, 4, [0, 12, 36])
+    move(other, 5, [0], seed="t")
+    rows = line(new)
+    assert [r["action"] for r in rows] == [0, 12, 36]
+    assert [r["game"] for r in rows] == [old.name, old.name, new.name]
+    assert describe(rows, 1)[1].startswith(f"# {new.name}")
+    move(other, 6, [0, 12, 36], seed="t")
+    with pytest.raises(ValueError, match="move 2"):
+        line(other)
