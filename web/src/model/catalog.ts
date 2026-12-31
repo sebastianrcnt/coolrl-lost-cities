@@ -21,6 +21,10 @@ const catalog: Opponent[] = [
   })),
 ];
 
+catalog.push({
+  id: "colors3000", url: bundled("colors3000"), group: "PPO · 트랜스포머", name: "색 트랜스포머 PPO 3000",
+});
+
 const responseGroup = "PPO 3000 · Expert v3 상대 추가 학습";
 const responseId = "ppo3000-expert3-1000";
 catalog.push({

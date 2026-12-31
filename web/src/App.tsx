@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import { emptySelection as EMPTY_SELECTION, previousDecision, replay, timeline, type RecordEntry } from "./game/timeline";
+import { emptySelection as EMPTY_SELECTION, placement, previousDecision, replay, reviewSteps, timeline, type RecordEntry } from "./game/timeline";
 import { Board } from "./components/Board";
 import { Card, CardBack } from "./components/Card";
 import { LiveScore, ResultCard, RoundOverlay } from "./components/Scoreboard";
@@ -148,7 +148,7 @@ function App() {
   const [mode, setMode] = useState<Mode>(initial.mode as Mode);
   const [frames, setFrames] = useState<Frame[]>(() => timeline(initial.frames));
   const [draft, setDraft] = useState<Selection>(initial.frames[initial.frames.length - 1].selection);
-  const [review, setReview] = useState<{ frames: Frame[]; index: number; seed: string } | null>(() =>
+  const [review, setReview] = useState<{ frames: Frame[]; index: number; placed?: boolean; seed: string } | null>(() =>
     initial.cursor < initial.frames.length - 1 ? {
       frames: timeline(initial.frames), seed: initial.seed,
       index: timeline(initial.frames.slice(0, initial.cursor + 1)).length - 1,
@@ -174,10 +174,14 @@ function App() {
 
   const current = frames[frames.length - 1].state;
   const match = review ? review.frames[review.index].state : current;
-  const selection = review ? EMPTY_SELECTION : draft;
+  /** The move whose card is on the table but whose draw is still to come. */
+  const pending = review?.placed ? review.frames[review.index + 1].move : undefined;
+  const selection = pending ? placement(pending.action) : review ? EMPTY_SELECTION : draft;
+  const steps = useMemo(() => review ? reviewSteps(review.frames) : [], [review?.frames]);
+  const step = review ? steps.findIndex(s => s.index === review.index && s.placed === !!review.placed) : -1;
   const state = match.round;
   const decision = previousDecision(frames);
-  const canUndo = undoEnabled && !review && decision >= 0;
+  const canUndo = undoEnabled && !review && (draft.placeType !== null || decision >= 0);
   const canAct = !review && !match.done && !match.roundComplete && state.toMove === 0;
   const actions = useMemo(() => frames.flatMap(f => f.move ? [f.move.action] : []), [frames]);
 
@@ -218,7 +222,6 @@ function App() {
   }, []);
 
   const humanHand = useMemo(() => currentHandSorted(state, 0), [state]);
-  const opponentHand = useMemo(() => currentHandSorted(state, 1), [state]);
   const legal = useMemo(() => matchLegalActionMask(match), [match]);
   const selectedCard = selection.handSlot === null ? null : humanHand[selection.handSlot];
   const selectedColor = selectedCard === null ? null : cardColor(selectedCard);
@@ -226,8 +229,9 @@ function App() {
     () => selection.handSlot === null || selection.placeType === null
       ? state
       : previewPlacement(state, selection.handSlot, selection.placeType),
-    [selection, state],
+    [selection.handSlot, selection.placeType, state],
   );
+  const opponentHand = useMemo(() => currentHandSorted(displayState, 1), [displayState]);
   /** This round's board. */
   const roundScores = useMemo(() => boardScore(displayState), [displayState]);
   /** Rounds already banked plus the board in play — the number that decides a match. */
@@ -354,23 +358,33 @@ function App() {
     } catch { window.alert("기보 JSON 파일을 확인해 주세요."); }
   }
 
-  function seek(index: number) {
+  function seek(index: number, placed = false) {
     if (!review || index < 0 || index >= review.frames.length) return;
     if (review.frames[index].state.roundIdx !== match.roundIdx) resetMotion();
-    setReview({ ...review, index });
+    setReview({ ...review, index, placed });
   }
 
-  function branch(items: Frame[], index: number, gameSeed: string) {
+  function seekStep(to: number) {
+    if (steps[to]) seek(steps[to].index, steps[to].placed);
+  }
+
+  /** Continue from a frame, or from halfway into the human's next move after it. */
+  function branch(items: Frame[], index: number, gameSeed: string, placed = false) {
     const target = items[index].state;
     if (target.done) return;
     // Within the same deal only the taken-back cards should move.
     const sameDeal = gameSeed === seed && target.roundIdx === match.roundIdx;
     restart(gameSeed, target.totalRounds as Mode, sameDeal);
     setFrames(items.slice(0, index + 1));
+    const move = items[index + 1]?.move;
+    if (placed && move?.player === 0) setDraft(placement(move.action));
   }
 
+  /** Take back one half of a move: first the draw, then the placed card. */
   function undo() {
-    if (canUndo) branch(frames, decision, seed);
+    if (!canUndo) return;
+    if (draft.placeType !== null) setDraft(EMPTY_SELECTION);
+    else branch(frames, decision, seed, true);
   }
 
   function chooseCard(handSlot: number) {
@@ -402,7 +416,7 @@ function App() {
       if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
         if (review) {
           event.preventDefault();
-          seek(review.index + (event.key === "ArrowLeft" ? -1 : 1));
+          seekStep(step + (event.key === "ArrowLeft" ? -1 : 1));
         } else if (event.key === "ArrowLeft" && canUndo && !event.repeat) {
           event.preventDefault();
           undo();
@@ -414,7 +428,7 @@ function App() {
   });
 
   function legalDraw(drawSource: number): boolean {
-    if (selection.handSlot === null || selection.placeType === null) return false;
+    if (!canAct || selection.handSlot === null || selection.placeType === null) return false;
     return legal[encodeAction(selection.handSlot, selection.placeType, drawSource)];
   }
 
@@ -432,7 +446,7 @@ function App() {
   // lane preview mid-placement); spacing is derived from this rendered list so
   // the leftmost visible card never carries a stale margin.
   const renderedHand = humanHand.flatMap((card, slot) =>
-    selection.placeType !== null && selection.handSlot === slot ? [] : [{ card, slot }],
+    selection.placeType !== null && selection.handSlot === slot && state.toMove === 0 ? [] : [{ card, slot }],
   );
   const handCardMarginLeft =
     handCardStep(viewportWidth, renderedHand.length) - handLayout(viewportWidth).cardWidth;
@@ -448,7 +462,7 @@ function App() {
     : scores[0] > scores[1] ? "승리" : "패배";
 
   const status = review
-    ? `복기 · ${match.roundIdx + 1}라운드 ${state.stepCount}수 · ${match.done ? outcome : match.roundComplete ? "라운드 종료" : state.toMove ? "상대 차례" : "내 차례"}`
+    ? `복기 · ${match.roundIdx + 1}라운드 ${state.stepCount}수 · ${pending ? `${pending.player ? "상대가" : "내가"} 카드를 놓음 · 뽑기 전` : match.done ? outcome : match.roundComplete ? "라운드 종료" : state.toMove ? "상대 차례" : "내 차례"}`
     : error ? "AI 응답 실패"
     : match.done
       ? outcome
@@ -577,8 +591,8 @@ function App() {
       <div className="table-center">
         <Board
           state={displayState}
-          selectedColor={selectedColor}
-          selectedPlace={selection.placeType}
+          selectedColor={review ? null : selectedColor}
+          selectedPlace={review ? null : selection.placeType}
           canPlay={canPlaySelected}
           canDraw={legalDraw}
           cardRef={cardRef}
@@ -612,7 +626,7 @@ function App() {
           <Card
             card={card}
             key={card}
-            selected={selection.handSlot === slot}
+            selected={!review && selection.handSlot === slot}
             disabled={!canAct}
             onClick={() => chooseCard(slot)}
             style={position === 0 ? undefined : { marginLeft: handCardMarginLeft }}
@@ -630,13 +644,13 @@ function App() {
             open={hintOpen} onToggle={() => setHintOpen(open => !open)} />)}
 
       {review ? <nav className="review-bar" aria-label="복기">
-        <button onClick={() => seek(0)} disabled={!review.index}>처음</button>
-        <button onClick={() => seek(review.index - 1)} disabled={!review.index}>← 이전</button>
-        <input type="range" min={0} max={review.frames.length - 1} value={review.index}
-          aria-label="복기 위치" onChange={e => seek(Number(e.target.value))}/>
-        <button onClick={() => seek(review.index + 1)} disabled={review.index === review.frames.length - 1}>다음 →</button>
+        <button onClick={() => seek(0)} disabled={!step}>처음</button>
+        <button onClick={() => seekStep(step - 1)} disabled={!step}>← 이전</button>
+        <input type="range" min={0} max={steps.length - 1} value={step}
+          aria-label="복기 위치" onChange={e => seekStep(Number(e.target.value))}/>
+        <button onClick={() => seekStep(step + 1)} disabled={step === steps.length - 1}>다음 →</button>
         <button onClick={() => seek(review.frames.length - 1)}>끝</button>
-        {undoEnabled && !match.done && <button onClick={() => branch(review.frames, review.index, review.seed)}>여기서 계속</button>}
+        {undoEnabled && !match.done && <button onClick={() => branch(review.frames, review.index, review.seed, review.placed)}>여기서 계속</button>}
         <button onClick={() => setReview(null)}>복기 종료</button>
       </nav> : !match.roundComplete && (!match.done || !resultOpen) && <div className="control-stack">
         {draft.handSlot !== null && <button onClick={() => setDraft(EMPTY_SELECTION)}>선택 취소</button>}
