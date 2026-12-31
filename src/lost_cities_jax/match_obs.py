@@ -34,6 +34,7 @@ from lost_cities_jax.types import (
     CARD_CHANNELS,
     CARD_OBS_DIM,
     CARDS_PER_COLOR,
+    DECK_DRAWS,
     LOC_DECK,
     LOC_DISCARD,
     LOC_P0_HAND,
@@ -170,6 +171,31 @@ def with_pile_order(obs: jax.Array, state) -> jax.Array:
     return obs.at[:CARD_OBS_DIM].set(cards.at[:, BELOW_TOP].set(below).reshape(-1))
 
 
+def with_thermometers(obs: jax.Array) -> jax.Array:
+    """Append "at least k" columns for ordered counts of ``[..., MATCH_OBS_DIM]`` views.
+
+    Own and opponent expedition tops (2-10), their wager counts (1-3) and the deck
+    (1-44). They repeat known information, so a card above the top is one subtraction.
+    """
+    start = CARD_OBS_DIM + 3
+    top, wagers = start + 2 * N_COLORS, start + 4 * N_COLORS
+
+    def at_least(x, scale, first, last):
+        count = jnp.rint(x.astype(jnp.float32) * scale)[..., None]
+        steps = count >= jnp.arange(first, last + 1)
+        return steps.reshape(*obs.shape[:-1], -1).astype(obs.dtype)
+
+    return jnp.concatenate(
+        [
+            obs,
+            at_least(obs[..., start:top], 10, 2, 10),
+            at_least(obs[..., top:wagers], 3, 1, 3),
+            at_least(obs[..., CARD_OBS_DIM : CARD_OBS_DIM + 1], DECK_DRAWS, 1, DECK_DRAWS),
+        ],
+        axis=-1,
+    )
+
+
 CRITIC_EXTRA_CHANNELS = 3
 MATCH_CRITIC_OBS_DIM = MATCH_OBS_DIM + N_CARDS * CRITIC_EXTRA_CHANNELS
 
@@ -213,4 +239,5 @@ __all__ = [
     "match_critic_observation",
     "match_observation",
     "with_pile_order",
+    "with_thermometers",
 ]

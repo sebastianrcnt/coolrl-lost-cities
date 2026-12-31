@@ -40,6 +40,8 @@ class NetworkConfig:
     color_width: int = 128
     color_depth: int = 2
     pile_order: bool = False  # show how deep each discarded card lies
+    thermometers: bool = False  # MLP actor: append "at least k" columns
+    critic_thermometers: bool = False  # the same columns for the critic
 
 
 @dataclass

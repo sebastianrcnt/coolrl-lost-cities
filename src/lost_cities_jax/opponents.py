@@ -34,7 +34,7 @@ from lost_cities_jax.match import (
     match_step_with_round,
 )
 from lost_cities_jax.match_eval import MATCH_SCAN_STEPS, match_bank
-from lost_cities_jax.match_obs import match_observation, with_pile_order
+from lost_cities_jax.match_obs import match_observation, with_pile_order, with_thermometers
 from lost_cities_jax.ppo import mask_logits
 from lost_cities_jax.types import (
     CARDS_PER_COLOR,
@@ -124,11 +124,20 @@ class PileOrderActor(NamedTuple):
     base: tuple
 
 
+class ThermometerActor(NamedTuple):
+    """An MLP actor trained with ``NetworkConfig.thermometers``."""
+
+    base: tuple
+
+
 def actor_weights(params, network=None):
     """Policy half of a JAX checkpoint. Transformers also need their NetworkConfig."""
     if network is not None and network.pile_order:
         plain = dataclasses.replace(network, pile_order=False)
         return PileOrderActor(actor_weights(params, plain))
+    if network is not None and network.thermometers:
+        plain = dataclasses.replace(network, thermometers=False)
+        return ThermometerActor(actor_weights(params, plain))
     layers = params["params"]
     if "colors" in layers:
         if network is None:
@@ -151,6 +160,8 @@ def policy_logits(net, x, mask, *, state=None, who=None):
             raise ValueError("Pile-order actors need the match state")
         x = jax.vmap(with_pile_order)(x, state.round)
         return policy_logits(net.base, x, mask, state=state, who=who)
+    if isinstance(net, ThermometerActor):
+        return policy_logits(net.base, with_thermometers(x), mask)
     if isinstance(net, deep_sets.SetsActor):
         return mask_logits(deep_sets.logits(net.weights, x), mask)
     if isinstance(net, colors.ColorActor):

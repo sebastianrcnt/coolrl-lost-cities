@@ -54,6 +54,7 @@ from lost_cities_jax.match_obs import (
     match_critic_observation,
     match_observation,
     with_pile_order,
+    with_thermometers,
 )
 from lost_cities_jax.ppo import (
     EpisodeEnd,
@@ -106,6 +107,8 @@ class MatchActorCritic(nn.Module):
     color_width: int = 128
     color_depth: int = 2
     pile_order: bool = False  # changes the inputs, not the network
+    thermometers: bool = False  # MLP actor: append "at least k" columns
+    critic_thermometers: bool = False  # the same columns for the critic
 
     @nn.compact
     def __call__(self, obs: jax.Array, critic_obs: jax.Array) -> tuple[jax.Array, jax.Array]:
@@ -122,12 +125,12 @@ class MatchActorCritic(nn.Module):
             weights = self.param("colors", colors.init_weights, shape)
             logits = colors.logits(weights, obs, shape, dtype or jnp.float32)
         else:
-            x = obs
+            x = with_thermometers(obs) if self.thermometers else obs
             for _ in range(self.num_layers):
                 x = nn.relu(nn.Dense(self.hidden_size, dtype=dtype)(x))
             logits = nn.Dense(N_ACTIONS, dtype=dtype)(x).astype(jnp.float32)
 
-        v = critic_obs
+        v = with_thermometers(critic_obs) if self.critic_thermometers else critic_obs
         for _ in range(self.num_layers):
             v = nn.relu(nn.Dense(self.hidden_size, dtype=dtype)(v))
         value = nn.Dense(1, dtype=dtype)(v).astype(jnp.float32)
@@ -154,6 +157,8 @@ def create_match_train_state(cfg: JaxPPOConfig, rng: jax.Array) -> TrainState:
         net.card_head != "none" or net.color_width % 32 or not 1 <= net.color_depth <= 8
     ):
         raise ValueError("Color transformers need width 32n, 1-8 blocks and no card head")
+    if net.thermometers and (net.actor != "mlp" or net.card_head != "none"):
+        raise ValueError("Thermometer inputs need the plain MLP actor")
     if net.actor == "bidi" and net.pile_order:
         raise ValueError("The card transformer does not support pile order")
     model = MatchActorCritic(**asdict(net))
