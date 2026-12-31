@@ -36,6 +36,25 @@ Values are match wins in percent with the evaluation's paired error estimate.
 At update 1000, A wins 48.2 ± 2.8, 45.2 ± 2.7 and 48.1 ± 2.7% against V5 (seeds 1, 2, 3). The MLP
 wins 33.5, 32.6 and 35.4%. A's lead over the MLP shrinks after update 500 in every seed.
 
+**Longer training**, seed 1. The first 1,000 updates repeat the runs above exactly.
+
+| Update | A vs V4 | MLP vs V4 | A vs MLP | A vs V5 | MLP vs V5 |
+|---:|---:|---:|---:|---:|---:|
+| 1000 | 74.7 ± 0.9 | 61.3 ± 1.0 | 63.4 ± 1.0 | 48.2 ± 2.8 | 33.5 ± 2.8 |
+| 2000 | 79.4 ± 0.9 | 70.2 ± 1.0 | 59.1 ± 1.0 | 50.0 ± 2.8 | 42.1 ± 2.8 |
+| 3000 | 74.9 ± 0.9 | 73.4 ± 0.9 | 50.6 ± 1.0 | 48.2 ± 2.8 | 49.1 ± 2.9 |
+
+The row for 3000 does not compare two healthy runs. Around update 2814, A's self-play began to
+stall: players drew from discard piles instead of the deck. Averages over 100 updates:
+
+| Updates | Entropy | Plies per round | Draws from the deck |
+|---|---:|---:|---:|
+| A, 2700-2799 | 0.45 | 47.9 | 91.9% |
+| A, 2900-2999 | 1.96 | 163.6 | 29.2% |
+| MLP, 2900-2999 | 0.37 | 48.1 | 91.5% |
+
+The cause is not established. The 3,000 updates took 1,296 s for A and 603 s for the MLP.
+
 **Four blocks** (573,440 weights, seed 1) are not stronger at 1,000 updates and take 675 s:
 
 | Update | vs V4 | vs A, seed 1 |

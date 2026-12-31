@@ -569,9 +569,40 @@ def make_match_train_iteration(cfg: JaxPPOConfig):
     return train_iteration
 
 
+def _progress_path(checkpoint: Path) -> Path:
+    return checkpoint.with_name(checkpoint.name + ".progress.npz")
+
+
+def _save_progress(checkpoint: Path, step, env: MatchState, rng: jax.Array, update: int) -> None:
+    """Save what a checkpoint lacks for an identical continuation: open matches and randomness."""
+    leaves = {f"env{i}": np.asarray(x) for i, x in enumerate(jax.tree_util.tree_leaves(env))}
+    np.savez(_progress_path(checkpoint), step=step, rng=rng, update=update, **leaves)
+
+
+def _load_progress(checkpoint: Path, step, env: MatchState):
+    path = _progress_path(checkpoint)
+    if not path.exists():
+        raise ValueError(f"No saved progress beside this checkpoint: {path}")
+    with np.load(path) as data:
+        if int(data["step"]) != int(step):
+            raise ValueError("The checkpoint and its progress file are from different updates")
+        leaves, treedef = jax.tree_util.tree_flatten(env)
+        saved = [data[f"env{i}"] for i in range(len(leaves))]
+        if any(a.shape != b.shape or a.dtype != b.dtype for a, b in zip(saved, leaves)):
+            raise ValueError("The saved matches do not fit this config")
+        env = jax.tree_util.tree_unflatten(treedef, [jnp.asarray(x) for x in saved])
+        return env, jnp.asarray(data["rng"]), int(data["update"])
+
+
 def match_train(
-    cfg: JaxPPOConfig, *, resume: Path | None = None, snapshots: tuple[int, ...] = ()
+    cfg: JaxPPOConfig,
+    *,
+    resume: Path | None = None,
+    continue_from: Path | None = None,
+    snapshots: tuple[int, ...] = (),
 ) -> Path:
+    """Train for total_updates. ``resume`` starts new matches and counts from zero, while
+    ``continue_from`` goes on exactly as if the earlier run had not stopped."""
     run_dir = _create_run_dir(cfg)
     _write_json(run_dir / "config.json", asdict(cfg))
     metrics_path = run_dir / "metrics.jsonl"
@@ -579,17 +610,24 @@ def match_train(
     rng = jax.random.PRNGKey(cfg.run.seed)
     rng, init_key, reset_key = jax.random.split(rng, 3)
     state = create_match_train_state(cfg, init_key)
-    if resume:
-        state = restore_checkpoint(resume, state)
+    if resume or continue_from:
+        state = restore_checkpoint(resume or continue_from, state)
     if 0 in snapshots:
         save_checkpoint(run_dir / "update0000", state, cfg)
 
     env = jax.jit(jax.vmap(match_reset))(jax.random.split(reset_key, cfg.ppo.batch_games))
+    first = 0
+    if continue_from:
+        env, rng, first = _load_progress(continue_from, state.step, env)
     train_iteration = make_match_train_iteration(cfg)
 
+    def save(name: str, updates: int) -> None:
+        save_checkpoint(run_dir / name, state, cfg)
+        _save_progress(run_dir / name, state.step, env, rng, updates)
+
     start = time.perf_counter()
-    learner_actions_seen = 0
-    for update in range(cfg.run.total_updates):
+    learner_actions_seen = first * cfg.ppo.batch_games * cfg.ppo.rollout_steps
+    for update in range(first, cfg.run.total_updates):
         iter_start = time.perf_counter()
         state, env, rng, metrics = train_iteration(state, env, rng)
         metrics = _host_metrics(metrics)
@@ -621,9 +659,9 @@ def match_train(
                 flush=True,
             )
         if update + 1 in snapshots:
-            save_checkpoint(run_dir / f"update{update + 1:04d}", state, cfg)
+            save(f"update{update + 1:04d}", update + 1)
         if cfg.run.checkpoint_every and (update + 1) % cfg.run.checkpoint_every == 0:
-            save_checkpoint(run_dir / "latest", state, cfg)
+            save("latest", update + 1)
 
-    save_checkpoint(run_dir / "latest", state, cfg)
+    save("latest", max(first, cfg.run.total_updates))
     return run_dir

@@ -1,5 +1,7 @@
 """Phases 2-4: match reward, match observation, asymmetric critic, both-seat training."""
 
+import json
+
 import jax
 import jax.numpy as jnp
 import numpy as np
@@ -21,6 +23,7 @@ from lost_cities_jax.match_ppo import (
     make_match_train_iteration,
     match_ppo_update,
     match_reward,
+    match_train,
 )
 from lost_cities_jax.ppo import JaxPPOConfig
 from lost_cities_jax.types import DRAW_DECK, LOC_P0_HAND, N_ACTIONS, N_CARDS
@@ -336,3 +339,20 @@ def test_learning_rate_decays_linearly_to_its_end():
     cfg.ppo.learning_rate, cfg.ppo.learning_rate_end = 3e-4, 3e-5
     scale = [float(learning_rate_scale(cfg, jnp.asarray(s))) for s in (0, 50, 100, 200)]
     np.testing.assert_allclose(scale, [1.0, 0.55, 0.1, 0.1], rtol=1e-5)
+
+
+def test_continued_training_equals_uninterrupted_training(tmp_path):
+    def train(name, updates, **kwargs):
+        cfg = JaxPPOConfig()
+        cfg.run.artifact_root, cfg.run.total_updates = str(tmp_path / name), updates
+        cfg.network.hidden_size = 16
+        cfg.ppo.batch_games, cfg.ppo.rollout_steps = 4, 32
+        cfg.ppo.epochs, cfg.ppo.minibatches = 1, 2
+        run = match_train(cfg, **kwargs)
+        rows = [json.loads(x) for x in (run / "metrics.jsonl").read_text().splitlines()]
+        return run, [{k: v for k, v in r.items() if "seconds" not in k} for r in rows]
+
+    _, whole = train("whole", 4)
+    half, first = train("half", 2)
+    _, rest = train("rest", 4, continue_from=half / "latest")
+    assert first + rest == whole
