@@ -20,6 +20,7 @@ from lost_cities_jax.match_ppo import (
     create_match_train_state,
     gae_lambda,
     learning_rate_scale,
+    load_starts,
     make_match_rollout_fn,
     make_match_train_iteration,
     match_ppo_update,
@@ -360,6 +361,60 @@ def test_cut_rounds_restart_and_bootstrap_from_the_critic():
     np.testing.assert_allclose(np.asarray(advantages)[expected], 0, atol=1e-6)
     rewards = np.asarray(tr.reward)[:19].sum(0)
     np.testing.assert_allclose(returns[0], rewards + np.asarray(tr.value)[19], atol=1e-5)
+
+
+def test_start_games_restart_from_the_file_and_leave_the_others_alone(tmp_path):
+    from scripts.bonus_starts import make
+
+    path = tmp_path / "starts.npz"
+    np.savez(path, **make("bonus", 8, 5))
+    starts = load_starts(path)
+    cfg = _cfg(rollout_steps=60, batch_games=8)
+    cfg.ppo.round_cut = 20
+    state = create_match_train_state(cfg, jax.random.PRNGKey(0))
+    env = jax.vmap(match_reset)(jax.random.split(jax.random.PRNGKey(1), 8))
+    plain = make_match_rollout_fn(cfg)(state, env, jax.random.PRNGKey(2))
+    cfg.ppo.round_cut, cfg.ppo.starts, cfg.ppo.start_games = 60, str(path), 2
+    env = jax.tree_util.tree_map(lambda x, s: x.at[6:].set(s[:2]), env, starts)
+    _, tr, _, metrics = make_match_rollout_fn(cfg)(state, env, jax.random.PRNGKey(2))
+    cfg.ppo.round_cut = 20
+    fresh = jax.vmap(match_reset)(jax.random.split(jax.random.PRNGKey(1), 8))
+    _, mixed, _, _ = make_match_rollout_fn(cfg)(state, fresh, jax.random.PRNGKey(2))
+    # Before anything restarts from the file, and in the ordinary games, nothing changes.
+    np.testing.assert_array_equal(mixed.action[:20], plain[1].action[:20])
+    np.testing.assert_array_equal(mixed.obs[:, :6], plain[1].obs[:, :6])
+
+    done = np.asarray(tr.done)[:, 6:8]
+    assert done.sum() > 2 and int(metrics["start_visits"]) == done[:-1].sum()
+    assert 0 <= int(metrics["start_finishes"]) <= int(metrics["start_visits"])
+    known = np.stack([match_observation(tree_row(starts, i), 1) for i in range(16)])
+    for game in range(2):
+        for ply in np.flatnonzero(done[:-1, game]) + 1:
+            # Column 8 + game holds seat 1, which moves first in every start position.
+            assert np.isclose(tr.obs[ply, 8 + 6 + game], known, atol=1e-6).all(1).any()
+            assert tr.actor_mask[ply, 8 + 6 + game]
+
+
+def tree_row(tree, i):
+    return jax.tree_util.tree_map(lambda x: x[i], tree)
+
+
+def test_a_start_position_pays_only_for_later_points(tmp_path):
+    from scripts.bonus_starts import best_ending, make
+
+    data = make("bonus", 4, 6)
+    np.savez(tmp_path / "s.npz", **data)
+    starts = load_starts(tmp_path / "s.npz")
+    cfg = JaxPPOConfig()
+    for i in range(8):
+        env = tree_row(starts, i)
+        _, score = best_ending(data["orders"][i].tolist(), data["moves"][i].tolist())
+        for action, gain in score.items():
+            after = _step(env, action)[0]
+            assert bool(after.done)
+            before, now = (float(x[0] - x[1]) for x in (match_score(env), match_score(after)))
+            reward = float(match_reward(before, now, True, True, cfg.reward))
+            np.testing.assert_allclose(reward, -gain / 50, atol=1e-6)
 
 
 def test_gae_lambda_rises_between_its_two_updates():

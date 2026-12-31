@@ -69,6 +69,10 @@ class PPOHyperConfig:
     # Training only: drop a match once a round lasts this many plies. The critic's value
     # stands in for the rest, so stalling is neither rewarded nor punished.
     round_cut: int | None = None
+    # Training only: the last ``start_games`` games begin each new match at a random position
+    # of the ``starts`` file from scripts/bonus_starts.py.
+    starts: str | None = None
+    start_games: int = 0
 
 
 @dataclass
