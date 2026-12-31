@@ -1,6 +1,6 @@
 # Lost Cities 연구 작업 지침
 
-- [연구 개요](README.md)와 [실험 계획](archive/2026-12-27-pre-docker/docs/plans/01-robustness.md)을 확인한다.
+- [연구 개요](README.md)와 [실험 계획](docs/plans/)을 확인한다.
   계획과 관측 결과를 구분하고, 새 결과는 docs/results 아래에 날짜별로 기록한다.
 - Python은 uv로 실행한다. 커밋 전에 `uv run ruff check .`와 관련 테스트를 실행한다.
   전체 검증은 `uv run pytest -q`로 수행한다.

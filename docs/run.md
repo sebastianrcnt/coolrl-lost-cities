@@ -1,11 +1,22 @@
 # 실험 실행 원칙
 
-앞으로 학습과 평가는 Docker 컨테이너에서 uv로 실행한다. GPU 학습은 호스트의 tmux에서 GPU별 공유 잠금을 잡고 진행한다. 두 GPU의 번호가 실행 환경에 따라 달라질 수 있으므로 UUID를 확인한다.
+학습과 평가는 Docker 컨테이너에서 실행한다. GPU 작업은 호스트의 tmux에서 GPU별 공유 잠금을 잡고 진행한다. NVIDIA GPU 두 장은 같은 서버에 있고 번호가 실행 환경에 따라 달라질 수 있으므로 UUID를 확인한다. 라데온은 다른 컴퓨터(WSL2)에 있으며 [라데온 실행법](../rocm/README.md)을 따른다.
 
-| GPU | UUID | 저장소 루트의 잠금 파일 |
+| GPU | UUID | 그 컴퓨터의 저장소 루트에 있는 잠금 파일 |
 |---|---|---|
 | RTX 3090 | `GPU-92807059-a94b-5ed5-ad34-ad2eed0b9b46` | `.compute.lock` |
 | RTX 3060 Ti | `GPU-6f065d8a-f148-1c17-de7b-6810d4a7277e` | `.compute.gpu0.lock` |
+| 라데온 RX 9070 XT | – | `.compute.lock` |
+
+색 토큰 모델의 PPO1000 한 번은 전용 커널로 RTX 3090에서 약 8분, 라데온에서 약 14분, RTX 3060 Ti에서 약 16분 걸린다.
+
+```bash
+# 라데온
+tmux new-session -d -s train 'bash rocm/run.sh scripts/train.py --config 설정.yaml >runs/tmp/train.log 2>&1'
+# 커널 빌드. -DUNIFORM을 붙이면 어텐션 대신 평균을 쓴다
+bash cuda/colors.sh 출력.so
+UNIFORM=1 bash rocm/run.sh scripts/train.py --config 설정.yaml
+```
 
 임시 실행은 `runs/tmp/`에 두고 실험 결과는 `docs/results/`에 날짜별로 기록한다. `runs/archive/`에는 새 결과를 쓰지 않는다.
 
