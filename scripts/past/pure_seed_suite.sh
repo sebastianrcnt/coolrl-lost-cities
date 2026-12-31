@@ -1,7 +1,7 @@
 #!/bin/bash
 # Fixed-bank CPU evaluation of one independently trained seed.
 set -euo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/../.."
 root=${1:?runs/tmp seed directory}
 seed=${2:?training seed}
 bank=${3:-runs/tmp/strategy-d}
@@ -9,7 +9,7 @@ bank=${3:-runs/tmp/strategy-d}
 export STRATEGY_ROOT="$root/strategy"
 out=$STRATEGY_ROOT
 mkdir -p "$out"
-uv run python scripts/pure_check.py "$root" --seed "$seed" > "$out/checkpoints.csv"
+uv run python scripts/past/pure_check.py "$root" --seed "$seed" > "$out/checkpoints.csv"
 awk -F, 'NR>1 && $5!="True" {exit 1} END{if (NR!=25) exit 1}' "$out/checkpoints.csv"
 cp "$bank"/positions.{npz,json} "$out/"
 bash scripts/strategy_data.sh infer --checkpoints "$root"

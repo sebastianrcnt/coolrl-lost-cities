@@ -2,7 +2,7 @@
 
 Plan, fixed before training: docs/plans/one-sided-extra-seeds.md. Grading functions, banks
 and thresholds come unchanged from scripts/one_sided_pairs.py. Run through
-scripts/one_sided_extra.sh. Seeds trained on the RTX 3060 Ti decide the verdict. Seeds from
+scripts/past/one_sided_extra.sh. Seeds trained on the RTX 3060 Ti decide the verdict. Seeds from
 the RTX 3090 are listed apart.
 """
 
@@ -61,7 +61,7 @@ def check_config(folder):
 
 
 def predict(root, v1, seeds, six):
-    from scripts.six_arena import model
+    from scripts.past.six_arena import model
 
     _, inputs = osp.load_banks(root, v1)
     bank = osp.digest(inputs)
@@ -95,7 +95,7 @@ def arena(root, seeds):
     import jax
 
     from scripts.pure_arena import DEALS, op, play, summarize
-    from scripts.six_arena import model
+    from scripts.past.six_arena import model
 
     jax.config.update("jax_default_matmul_precision", "highest")
     bank = op.paired_bank(2026122701, DEALS)

@@ -11,8 +11,8 @@ import numpy as np
 
 from lost_cities_jax import opponents as op
 from lost_cities_jax.native import load_native
-from scripts.gae_investment import arena, metrics
-from scripts.gae_pairs import MEASURES, OLD
+from scripts.past.gae_investment import arena, metrics
+from scripts.past.gae_pairs import MEASURES, OLD
 
 BASE = Path("docs/results/scratchpad/2026-12-29-gae-pairs/ppo1000.csv")
 FRESH = range(6, 21)

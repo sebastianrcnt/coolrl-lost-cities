@@ -6,7 +6,7 @@ from pathlib import Path
 
 import numpy as np
 
-from scripts.gae_review import group
+from scripts.past.gae_review import group
 from scripts.pure_review import gain, rank, score, write
 
 

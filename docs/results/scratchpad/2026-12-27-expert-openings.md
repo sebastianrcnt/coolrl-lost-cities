@@ -10,7 +10,7 @@
 | v4 | 처음부터 v4 전용 3000회 | 4.982 | 98.23% | 38.32% |
 | v4 | v4 50% 혼합 3000회 | 4.993 | 99.31% | 25.21% |
 
-v3는 `runs/archive/2026-12-27-pre-docker/response-v3/{eval,confirm}`의 3000·4000 NPZ에서 history의 opened와 lead를 합산했다. 정책당 16,384경기다. v4는 RTX 3090 Docker에서 배치 시드 20270110, 행동 키 20270111로 정책당 8,192경기를 평가했다. `scripts/audit_expert.py`와 `opponents.evaluate`의 경기별 점수 차가 일치했다.
+v3는 `runs/archive/2026-12-27-pre-docker/response-v3/{eval,confirm}`의 3000·4000 NPZ에서 history의 opened와 lead를 합산했다. 정책당 16,384경기다. v4는 RTX 3090 Docker에서 배치 시드 20270110, 행동 키 20270111로 정책당 8,192경기를 평가했다. `scripts/past/audit_expert.py`와 `opponents.evaluate`의 경기별 점수 차가 일치했다.
 
 표는 당시 조건이다. 예전 정책 입력에는 상대 비공개 손패에 관한 단서가 있었다. v4는 `9853bb5^`의 match_obs.py만 별도 컨테이너에 마운트해 당시 승률과 점수 차를 재현했다. 현재 수정된 관측으로 같은 v4 전용 정책을 평가해도 5개 개설률은 98.30%였다. 이때 승률은 37.11%였다. 두 버전의 결과는 `runs/tmp/v4-open-gSRbdz/`에 보관했다.
 

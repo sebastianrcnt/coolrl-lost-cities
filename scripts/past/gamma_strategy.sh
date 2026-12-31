@@ -1,7 +1,7 @@
 #!/bin/bash
 # Grade each completed policy on the CPU while the GPUs continue training.
 set -euo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/../.."
 root=${1:?runs/tmp directory}
 [[ $root == runs/tmp/* ]]
 export STRATEGY_ROOT="$root/strategy"

@@ -10,7 +10,7 @@ import numpy as np
 from scripts.sets_strategy import probabilities
 from scripts.strategy_fixtures import _deal, replay
 from scripts.strategy_interventions import _write
-from scripts.suit_arena import load
+from scripts.past.suit_arena import load
 
 
 def main(folder, paths, update=500):

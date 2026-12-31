@@ -1,6 +1,6 @@
 import numpy as np
 
-from scripts.strategy_quiz import task
+from scripts.past.strategy_quiz import task
 
 
 def test_quiz_all_wagers_bonus_and_mask():

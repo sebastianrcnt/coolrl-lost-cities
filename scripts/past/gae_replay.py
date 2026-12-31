@@ -8,7 +8,7 @@ import jax
 import numpy as np
 
 from lost_cities_jax.native import load_native
-from scripts.gae_investment import GAMES, LAMBDAS, SEEDS
+from scripts.past.gae_investment import GAMES, LAMBDAS, SEEDS
 from scripts.pure_arena import checkpoint, op, play
 
 

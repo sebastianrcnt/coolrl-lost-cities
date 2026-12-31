@@ -57,5 +57,5 @@ F는 V5전에서 시드 1과 2가 각각 3,072라운드 동안 원정을 총 9�
 PPO250·500·1000마다 시드당 고정 상대 12조합과 직접전 15조합을 평가해 총 414,720경기를 치렀다. 750은 재현성 검사용이다. matches.csv의 구간은 개별 대전 기준이고 summary.csv와 contrasts.csv의 half95는 시드 간 구간 반폭이다. 재집계는 레포 루트에서 다음 명령으로 실행한다.
 
 ```bash
-JAX_PLATFORMS=cpu uv run python -m scripts.six_report runs/tmp/six-20261231/runs/tmp/six runs/tmp/six-report
+JAX_PLATFORMS=cpu uv run python -m scripts.past.six_report runs/tmp/six-20261231/runs/tmp/six runs/tmp/six-report
 ```

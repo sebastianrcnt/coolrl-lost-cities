@@ -1,7 +1,7 @@
 #!/bin/bash
 # Run one instance per GPU inside tmux. cuda/run.sh owns the GPU lock.
 set -euo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/../.."
 gpu=${1:?3090 or 3060}
 root=${2:?runs/tmp directory}
 [[ "$root" == runs/tmp/* ]]

@@ -53,5 +53,5 @@ TRAIN_GPU=3060 RECORD_MOVES=sets bash scripts/pure_arena.sh "$s/$lam" v4
 mkdir -p "$s/60"
 STRATEGY_ROOT="$s/60" bash scripts/strategy_score.sh --sets-low "$s/60" 128 "$baseline/state.bin.update250" "$baseline/state.bin"
 # 모든 조건 완료 후
-JAX_PLATFORMS=cpu uv run python -m scripts.sets_low_report "$s" "$baseline" "$s/report"
+JAX_PLATFORMS=cpu uv run python -m scripts.past.sets_low_report "$s" "$baseline" "$s/report"
 ```

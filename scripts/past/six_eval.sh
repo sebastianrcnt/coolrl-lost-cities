@@ -1,7 +1,7 @@
 #!/bin/bash
 # Run from tmux alongside six_train.sh. GPU evaluations take the same shared lock.
 set -euo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/../.."
 root=${1:?runs/tmp directory}
 gpu=${2:?GPU}
 [[ $root == runs/tmp/* ]]

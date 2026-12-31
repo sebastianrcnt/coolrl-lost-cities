@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from scripts import one_sided_extra as extra
+from scripts.past import one_sided_extra as extra
 
 
 def row(model, seed, one_sided, pair, bank="v1", **more):

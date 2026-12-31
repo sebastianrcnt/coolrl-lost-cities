@@ -1,7 +1,7 @@
 import csv
 import json
 
-from scripts.seed_night import claim, collect, plan
+from scripts.past.seed_night import claim, collect, plan
 
 
 def test_unique_seed_blocks_and_controls(tmp_path):
@@ -33,7 +33,7 @@ def test_collect_incomplete_record(tmp_path):
 
 
 def test_paired_score_uses_common_seeds(tmp_path):
-    from scripts.seed_summary import summarize
+    from scripts.past.seed_summary import summarize
 
     for seed in (1, 2, 3):
         directory = tmp_path / str(seed)
@@ -71,7 +71,7 @@ def test_paired_score_uses_common_seeds(tmp_path):
 def test_training_seed_after_architecture_header(tmp_path):
     import pytest
 
-    from scripts.seed_arena import training_seed
+    from scripts.past.seed_arena import training_seed
 
     path = tmp_path / "config.log"
     path.write_text(
@@ -86,7 +86,7 @@ def test_training_seed_after_architecture_header(tmp_path):
 def test_partial_training_does_not_mark_group_done(tmp_path, monkeypatch):
     import pytest
 
-    from scripts import seed_night
+    from scripts.past import seed_night
 
     (tmp_path / "trained.jsonl").write_text("{}\n")
     monkeypatch.setattr(seed_night, "launch", lambda *args: 0)

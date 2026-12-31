@@ -14,7 +14,7 @@ from lost_cities_jax.card_head import CardActor
 from lost_cities_jax.deep_sets import VARIANTS, SetsActor
 from lost_cities_jax.native import load_native
 from scripts.pure_arena import DEALS, op, play, summarize
-from scripts.seed_arena import training_seed
+from scripts.past.seed_arena import training_seed
 
 NAMES = ("pure", "standard", "card", "mean", "concat", "others")
 UPDATES = (1000, 500, 250)

@@ -9,8 +9,8 @@ import numpy as np
 
 from lost_cities_jax.deep_sets import VARIANTS, logits
 from lost_cities_jax.native import load_native
-from scripts.sets_comparison import write
-from scripts.sets_draw_probe import reconstruct
+from scripts.past.sets_comparison import write
+from scripts.past.sets_draw_probe import reconstruct
 
 
 def rotate(obs, shift):

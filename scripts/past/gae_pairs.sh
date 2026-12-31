@@ -1,7 +1,7 @@
 #!/bin/bash
 # Start one worker in tmux per GPU, pointing both at the same new directory.
 set -euo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/../.."
 root=${1:?runs/tmp directory}
 gpu=${2:?3090 or 3060}
 [[ $root == runs/tmp/* && ( $gpu == 3090 || $gpu == 3060 ) ]]

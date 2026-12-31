@@ -1,6 +1,6 @@
 import pytest
 
-from scripts.gae_stability import FRESH, decide
+from scripts.past.gae_stability import FRESH, decide
 
 
 def test_stability_requires_strict_sd_and_inclusive_win_floor():

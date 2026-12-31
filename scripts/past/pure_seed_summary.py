@@ -7,7 +7,7 @@ import math
 import statistics
 from pathlib import Path
 
-from scripts.strategy_dashboard import collect, read
+from scripts.past.strategy_dashboard import collect, read
 
 ORIGINAL = Path("docs/results/scratchpad/2026-12-30-pure-strategy")
 T4 = 2.7764451051977987

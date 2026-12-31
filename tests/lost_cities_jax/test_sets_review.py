@@ -1,4 +1,4 @@
-from scripts.sets_review import end_options, flips
+from scripts.past.sets_review import end_options, flips
 
 
 def test_bonus_overrides_multiplier():

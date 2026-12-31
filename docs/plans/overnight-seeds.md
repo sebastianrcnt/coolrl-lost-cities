@@ -1,6 +1,6 @@
 # 12월 31일 오전 9시까지의 추가 시드
 
-[기존 시드 수](../results/scratchpad/2026-12-30-seed-coverage.md)를 기준으로 비교가 한 시드에 의존한 조건부터 보충한다. 남은 시간에 따라 완료 가능한 묶음이 달라진다. 실행 순서는 [대기열](../../scripts/seed_night.py)의 plan에 고정한다. 성적을 보고 순서를 바꾸지 않는다.
+[기존 시드 수](../results/scratchpad/2026-12-30-seed-coverage.md)를 기준으로 비교가 한 시드에 의존한 조건부터 보충한다. 남은 시간에 따라 완료 가능한 묶음이 달라진다. 실행 순서는 [대기열](../../scripts/past/seed_night.py)의 plan에 고정한다. 성적을 보고 순서를 바꾸지 않는다.
 
 - Pure MLP D에서 λ 0.80과 0.60 각각 γ 0.900~1.010의 11개 값과 λ 0.80에서 시작하는 자동 학습 세 방식을 PPO500에 비교한다. 추가 시드 1~4가 목표다. γ 1.000 고정 λ를 각 묶음의 대조군으로 쓴다.
 - 시드 1과 2에는 F의 낮은 λ, 표준 MLP의 엔트로피와 세부 λ, Card Head, F 보조 과제도 넣는다. 남는 시간에 개설 페널티와 상한, 색별 공유 구조, Transformer 정규화와 크기, 추가 시드를 순서대로 배정한다. 개설 상한은 학습에만 적용한다. 개설 비용을 바꾼 별도 규칙은 제외한다.
@@ -12,12 +12,12 @@
 두 tmux 세션에서 각각 다음과 같이 실행한다. 두 번째 세션은 GPU 인자를 3060으로 바꾼다. 로컬 실행은 소스 복사본과 기존 GPU별 잠금 파일의 하드 링크를 사용한다. Docker 환경은 docs/run.md에 따른다.
 
 ```sh
-uv run --frozen python scripts/seed_night.py runs/tmp/queue 3090 --until 2026-12-31T09:00
-uv run --frozen python scripts/seed_night.py runs/tmp/queue report
+uv run --frozen python scripts/past/seed_night.py runs/tmp/queue 3090 --until 2026-12-31T09:00
+uv run --frozen python scripts/past/seed_night.py runs/tmp/queue report
 ```
 
 전체 저장소에서 아래 명령으로 시드별 대조군 차이와 평균을 집계한다. 적자 원정 비중의 분모가 0인 시드는 해당 지표에서만 제외하고 유효 시드 수를 함께 적는다.
 
 ```sh
-uv run python scripts/seed_summary.py runs/tmp/night-20261231/runs/tmp/queue
+uv run python scripts/past/seed_summary.py runs/tmp/night-20261231/runs/tmp/queue
 ```

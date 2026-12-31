@@ -1,7 +1,7 @@
 #!/bin/bash
 # One tmux worker per GPU. Never replace a completed or partial trial.
 set -euo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/../.."
 root=${1:?runs/tmp directory}
 gpu=${2:?GPU}
 [[ $root == runs/tmp/* ]]

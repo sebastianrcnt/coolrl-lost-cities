@@ -17,9 +17,9 @@ target[t] = V[t] + A[t]
 ```bash
 root=runs/tmp/gamma-d500
 for gpu in 3090 3060; do
-  tmux new-session -d -s gamma$gpu "bash scripts/gamma_train.sh $gpu $root && TRAIN_GPU=$gpu ARENA=gamma bash scripts/pure_arena.sh $root/$gpu 0"
+  tmux new-session -d -s gamma$gpu "bash scripts/past/gamma_train.sh $gpu $root && TRAIN_GPU=$gpu ARENA=gamma bash scripts/pure_arena.sh $root/$gpu 0"
 done
-tmux new-session -d -s gamma-cpu "bash scripts/gamma_strategy.sh $root"
+tmux new-session -d -s gamma-cpu "bash scripts/past/gamma_strategy.sh $root"
 ```
 
 `$root/<GPU>/arena/gamma.csv`의 delta 열은 같은 GPU와 λ에서 γ=1.0일 때의 결과를 뺀 값이다. `$root/strategy/test/comparison.md`의 모델 이름은 GPU, λ의 100배, γ의 1,000배 순이다. `bash cuda/check_pure.sh`로 CUDA GAE와 스칼라 기준식을 비교할 수 있다.
@@ -29,9 +29,9 @@ tmux new-session -d -s gamma-cpu "bash scripts/gamma_strategy.sh $root"
 ```bash
 root=runs/tmp/gamma-above500
 for gpu in 3090 3060; do
-  tmux new-session -d -s above$gpu "GAMMA_BASE=runs/tmp/gamma-d500 bash scripts/gamma_train.sh $gpu $root above && TRAIN_GPU=3090 ARENA=gamma bash scripts/pure_arena.sh $root/$gpu 0"
+  tmux new-session -d -s above$gpu "GAMMA_BASE=runs/tmp/gamma-d500 bash scripts/past/gamma_train.sh $gpu $root above && TRAIN_GPU=3090 ARENA=gamma bash scripts/pure_arena.sh $root/$gpu 0"
 done
-tmux new-session -d -s above-cpu "bash scripts/gamma_strategy.sh $root"
+tmux new-session -d -s above-cpu "bash scripts/past/gamma_strategy.sh $root"
 ```
 
 `moves_per_round`는 한 경기에서 양측이 확정한 모든 행동 수를 3으로 나눈 값의 평균이다. `delta_moves`는 같은 배분과 좌석에서 γ 1.000 대비 라운드당 추가 행동 수다.
@@ -44,15 +44,15 @@ tmux new-session -d -s above-cpu "bash scripts/gamma_strategy.sh $root"
 
 `state.bin.lambda.csv`는 10회 간격으로 본 업데이트에서 수를 둔 플레이어의 λ 평균·최솟값·최댓값, 두 분기의 점수 차, 갱신 후 계수를 기록한다. `config.log`의 gae_lambda는 초기값이다. 추론에는 기존 Pure 체크포인트만 필요하다. 메타 옵티마이저 상태는 저장하지 않으므로 자동 조정 학습은 재개를 지원하지 않는다.
 
-다음은 두 GPU에서 시드 0으로 PPO500까지 학습하고 같은 조건의 기존 고정 λ 모델과 비교하는 절차다. 실행마다 빈 결과 폴더를 지정한다. 고정 모델 경로에는 [Pure 훈련](../scripts/pure_train.sh)의 PPO250과 PPO500 중간 파일이 필요하다.
+다음은 두 GPU에서 시드 0으로 PPO500까지 학습하고 같은 조건의 기존 고정 λ 모델과 비교하는 절차다. 실행마다 빈 결과 폴더를 지정한다. 고정 모델 경로에는 [Pure 훈련](../scripts/past/pure_train.sh)의 PPO250과 PPO500 중간 파일이 필요하다.
 
 ```bash
 root=runs/tmp/meta500
 mkdir -p "$root"
 ln -sr runs/tmp/pured/d60 "$root/d60"
 ln -sr runs/tmp/pured/d80 "$root/d80"
-tmux new-session -d -s meta3090 "bash scripts/meta_train.sh 3090 $root"
-tmux new-session -d -s meta3060 "bash scripts/meta_train.sh 3060 $root"
+tmux new-session -d -s meta3090 "bash scripts/past/meta_train.sh 3090 $root"
+tmux new-session -d -s meta3060 "bash scripts/past/meta_train.sh 3060 $root"
 # 두 GPU의 반복 검증이 끝난 뒤 실행한다.
 test -f "$root/3090.done" && test -f "$root/3060.done" && \
   tmux new-session -d -s meta-eval "TRAIN_GPU=3090 ARENA=meta bash scripts/pure_arena.sh $root 0"
@@ -81,10 +81,10 @@ Docker 이미지 ID, 실행 스크립트와 CUDA 소스가 같으면 `runs/tmp/c
 `PURE_MLP=1`은 양쪽에 각각 자기 관점의 동일한 426개 채널만 제공한다. 카드 위치 420개, 남은 덱, 진행률, 이전 라운드 점수 차, 라운드 원핫을 사용한다. 기존 초기화와 정렬을 유지하기 위해 501/681 입력의 나머지를 0으로 채운다. 상대의 비공개 손패와 덱 정보를 크리틱에서도 제거한다. 저장 형식은 `LCPPO00P`다. 재개할 때도 같은 옵션과 λ를 지정한다.
 
 ```bash
-tmux new-session -d -s pure3090 'bash scripts/pure_train.sh 3090'
-tmux new-session -d -s pure3060 'bash scripts/pure_train.sh 3060'
+tmux new-session -d -s pure3090 'bash scripts/past/pure_train.sh 3090'
+tmux new-session -d -s pure3060 'bash scripts/past/pure_train.sh 3060'
 # 두 실행이 끝난 뒤 양쪽 첫 층의 Adam 모멘트, 전체 상태와 반복 결과를 비교한다.
-uv run python scripts/pure_check.py runs/tmp/pured
+uv run python scripts/past/pure_check.py runs/tmp/pured
 tmux new-session -d -s purecheck 'bash cuda/check_pure.sh >runs/tmp/purecheck.log 2>&1'
 ```
 
@@ -105,10 +105,10 @@ tmux new-session -d -s bidi-check 'bash cuda/check_bidi.sh runs/tmp/실행폴더
 
 `LCPPO00D` 형식은 두 경로에서 호환된다. BF16 반올림 차이가 있으므로 같은 학습을 재현할 때는 경로를 유지한다. [검증 스크립트](check_bidi.sh)는 합성 관측 128개로 양쪽 CUDA 경로의 로짓과 전체 액터 가중치 기울기를 [JAX 구현](../src/lost_cities_jax/bidi.py)과 비교한다. 경로를 생략하면 초기 가중치를 검사한다.
 
-[대전 평가](../scripts/eval_cuda.py)에서 D와 최소 입력 MLP B(`LCPPO00B`)를 사용할 수 있다. 평가기는 현재 라운드 점수가 섞이지 않도록 454번 특징을 대국 상태의 이전 라운드 누적 점수 차로 교체한다. 예를 들어 JAX 평가 컨테이너에서 다음과 같이 실행한다. 결과 경로는 새 폴더여야 한다.
+[대전 평가](../scripts/past/eval_cuda.py)에서 D와 최소 입력 MLP B(`LCPPO00B`)를 사용할 수 있다. 평가기는 현재 라운드 점수가 섞이지 않도록 454번 특징을 대국 상태의 이전 라운드 누적 점수 차로 교체한다. 예를 들어 JAX 평가 컨테이너에서 다음과 같이 실행한다. 결과 경로는 새 폴더여야 한다.
 
 ```bash
-uv run python scripts/eval_cuda.py runs/tmp/D/state.bin runs/tmp/B/state.bin expert4 --out runs/tmp/bidi-eval
+uv run python scripts/past/eval_cuda.py runs/tmp/D/state.bin runs/tmp/B/state.bin expert4 --out runs/tmp/bidi-eval
 ```
 
 ### 깊이, 폭, FFN과 반복 실험
@@ -392,7 +392,7 @@ tmux new-session -d -s check-dx 'TRAIN_GPU=3090 DEEP_SETS=6 SETS_KERNEL=referenc
 - `main.cu`는 신경망 초기화, 커널 호출, 에폭별 셔플 시드 생성, 로깅과 저장을 맡는다. 업데이트당 4에폭 × 32미니배치다. 설정은 소스에 고정돼 있다.
 - 초기화 분포, 난수 생성기, 중간 반올림이 JAX와 다르다. 두 구현의 학습 궤적이 같다고 가정하지 않는다. 게임과 정책 샘플링은 게임별 xorshift32 상태를 공유한다.
 
-`checkpoint.cuh`의 v2 파일은 40바이트 헤더(`LCPPO002`, 학습 구조와 시드 등), 모델 데이터, 게임별 난수 상태가 포함된 `Game` 512개, 셔플용 MT19937 상태 순서다. 모델 데이터는 int32 Adam 스텝과 FP32 파라미터, 1차 모멘트, 2차 모멘트 각 1,706,593개다. 각 배열은 Actor, Critic, 선택적 Card Head 순서이며 카드형은 610개, 어텐션 카드형은 4,706개, 슬롯 독립형은 4,880개, 위치 입력 공유형은 1,666개가 추가된다. 층마다 [입력, 출력] 행 우선 가중치와 편향을 저장한다. `scripts/eval_cuda.py`는 이 모델을 모두 읽는다. Orbax 형식과는 호환되지 않는다.
+`checkpoint.cuh`의 v2 파일은 40바이트 헤더(`LCPPO002`, 학습 구조와 시드 등), 모델 데이터, 게임별 난수 상태가 포함된 `Game` 512개, 셔플용 MT19937 상태 순서다. 모델 데이터는 int32 Adam 스텝과 FP32 파라미터, 1차 모멘트, 2차 모멘트 각 1,706,593개다. 각 배열은 Actor, Critic, 선택적 Card Head 순서이며 카드형은 610개, 어텐션 카드형은 4,706개, 슬롯 독립형은 4,880개, 위치 입력 공유형은 1,666개가 추가된다. 층마다 [입력, 출력] 행 우선 가중치와 편향을 저장한다. `scripts/past/eval_cuda.py`는 이 모델을 모두 읽는다. Orbax 형식과는 호환되지 않는다.
 
 ### 계층적 Deep Sets 액터
 
@@ -446,11 +446,11 @@ tmux new-session -d -s sets-d 'TRAIN_GPU=3090 DEEP_SETS=4 GAE_LAMBDAS=0.60 SAVE_
 DEEP_SETS=4 bash cuda/check_sets.sh "$root/state.bin"
 # 모델별로 위의 sets.bin, sets250.bin 링크를 만들고 V4, V5 및 self를 실행한다.
 # a~d는 각 모델의 링크와 arena 디렉터리가 있는 경로다. 집계는 저장소 루트에서 한다.
-JAX_PLATFORMS=cpu uv run python -m scripts.sets_comparison "$out" "$a" "$b" "$c" "$d"
-JAX_PLATFORMS=cpu uv run python -m scripts.sets_draw_probe "$a/arena/v5-sets.npz" "$out/probe.csv" "$a/sets.bin" "$b/sets.bin" "$c/sets.bin" "$d/sets.bin"
+JAX_PLATFORMS=cpu uv run python -m scripts.past.sets_comparison "$out" "$a" "$b" "$c" "$d"
+JAX_PLATFORMS=cpu uv run python -m scripts.past.sets_draw_probe "$a/arena/v5-sets.npz" "$out/probe.csv" "$a/sets.bin" "$b/sets.bin" "$c/sets.bin" "$d/sets.bin"
 ```
 
-[짝지은 비교](../scripts/sets_comparison.py)는 동일한 배치 시드와 선택 키로 생성한 결과를 입력으로 받는다. V5는 저장된 덱, 좌석, 시작 동전까지 일치하는지 확인한다. [인출 진단](../scripts/sets_draw_probe.py)은 고정된 기보에서 같은 색의 합법적인 숫자 카드 두 장 사이에 버림패 맨 위 숫자가 있는 경우만 본다. 각각을 등록한다고 가정해 해당 더미와 덱만 남겼을 때의 조건부 더미 인출 확률을 비교한다.
+[짝지은 비교](../scripts/past/sets_comparison.py)는 동일한 배치 시드와 선택 키로 생성한 결과를 입력으로 받는다. V5는 저장된 덱, 좌석, 시작 동전까지 일치하는지 확인한다. [인출 진단](../scripts/past/sets_draw_probe.py)은 고정된 기보에서 같은 색의 합법적인 숫자 카드 두 장 사이에 버림패 맨 위 숫자가 있는 경우만 본다. 각각을 등록한다고 가정해 해당 더미와 덱만 남겼을 때의 조건부 더미 인출 확률을 비교한다.
 
 #### 색상 공유 MLP와 연결
 
@@ -459,13 +459,13 @@ E와 F는 A와 C의 색별 64차원 출력을 고정된 순서로 이어 붙인�
 초기 전역 가중치는 평균 모델의 해당 행을 5로 나누어 다섯 벌 복사한다. 다른 초기 파라미터와 난수 흐름은 유지한다. 실수 산술에서 초기 로짓은 같고 학습 후 각 슬라이스가 독립적으로 갱신된다. 재현할 때 학습과 검증에 각각 `DEEP_SETS=5` 또는 `6`을 지정하고 위와 같이 평가한다.
 
 ```bash
-JAX_PLATFORMS=cpu uv run python -m scripts.sets_comparison --concat "$out" "$a" "$c" "$e" "$f"
+JAX_PLATFORMS=cpu uv run python -m scripts.past.sets_comparison --concat "$out" "$a" "$c" "$e" "$f"
 for probe in color draw; do
   JAX_PLATFORMS=cpu uv run python -m "scripts.sets_${probe}_probe" "$a/arena/v5-sets.npz" "$out/$probe.csv" "$a/sets.bin" "$c/sets.bin" "$e/sets.bin" "$f/sets.bin"
 done
 ```
 
-[색 변경 진단](../scripts/sets_color_probe.py)은 각 경기에서 한 수를 골라 색 순서를 네 번 순환시킨다. 손패의 새 정렬 순서와 더미 번호를 원래 행동에 맞춰 비교한다. [E·F 결과](../docs/results/scratchpad/2026-12-30-shared-concat/README.md)
+[색 변경 진단](../scripts/past/sets_color_probe.py)은 각 경기에서 한 수를 골라 색 순서를 네 번 순환시킨다. 손패의 새 정렬 순서와 더미 번호를 원래 행동에 맞춰 비교한다. [E·F 결과](../docs/results/scratchpad/2026-12-30-shared-concat/README.md)
 
 #### 대상 색을 제외한 평균과 최댓값
 
@@ -475,9 +475,9 @@ G(`DEEP_SETS=7`)는 손패 카드와 버림 더미마다 해당 색 표현 64개
 tmux new-session -d -s sets-g 'TRAIN_GPU=3060 DEEP_SETS=7 SETS_KERNEL=reference GAE_LAMBDAS=0.60 SAVE_EVERY=250 REPEAT=1 bash cuda/run.sh 500 0'
 # 각 폴더에 sets.bin과 sets250.bin을 연결하고 위와 같이 self, v4, v5를 평가한다.
 TRAIN_GPU=3060 DEEP_SETS=7 bash cuda/check_sets.sh "$g/state.bin"
-JAX_PLATFORMS=cpu uv run python -m scripts.sets_comparison --remaining "$out" "$c" "$f" "$g"
-JAX_PLATFORMS=cpu uv run python -m scripts.sets_color_probe --remaining "$a/arena/v5-sets.npz" "$out/color.csv" "$c/sets.bin" "$f/sets.bin" "$g/sets.bin"
-JAX_PLATFORMS=cpu uv run python -m scripts.sets_draw_probe "$a/arena/v5-sets.npz" "$out/draw.csv" "$c/sets.bin" "$f/sets.bin" "$g/sets.bin"
+JAX_PLATFORMS=cpu uv run python -m scripts.past.sets_comparison --remaining "$out" "$c" "$f" "$g"
+JAX_PLATFORMS=cpu uv run python -m scripts.past.sets_color_probe --remaining "$a/arena/v5-sets.npz" "$out/color.csv" "$c/sets.bin" "$f/sets.bin" "$g/sets.bin"
+JAX_PLATFORMS=cpu uv run python -m scripts.past.sets_draw_probe "$a/arena/v5-sets.npz" "$out/draw.csv" "$c/sets.bin" "$f/sets.bin" "$g/sets.bin"
 ```
 
 [실측과 F 재개 기록](../docs/results/scratchpad/2026-12-30-sets-remaining/README.md)

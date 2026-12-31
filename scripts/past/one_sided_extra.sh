@@ -2,7 +2,7 @@
 # Seeds 6-10 of docs/plans/one-sided-extra-seeds.md. RTX 3060 Ti only.
 # Prepare in the repository, then run train and score inside the source copy, in tmux.
 set -euo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/../.."
 command=${1:?prepare, train, arena, repeat, score or final}
 root=${2:?runs/tmp directory}
 [[ $root == runs/tmp/* ]]
@@ -50,7 +50,7 @@ python_box() { # extra docker flags, then --, then the module arguments
     -v "$PWD/$root:/work/$root" -w /work -e HOME=/tmp -e PYTHONPATH=/work/src:/work \
     -e TZ=Asia/Seoul "$(cat "$envdir/image")" \
     nice -n 19 uv run --offline --no-project --python /out/venv/bin/python \
-    python -u -m scripts.one_sided_extra "$@"
+    python -u -m scripts.past.one_sided_extra "$@"
 }
 
 arena() { # one seed against V4 under the same GPU lock
@@ -75,7 +75,7 @@ case "$command" in
     cp runs/tmp/lc-v1/test/{inputs.npz,cases.npz,manifest.json} "$root/runs/tmp/lc-v1/test/"
     cp -r runs/tmp/one-sided/{confirm,stay} "$root/runs/tmp/extra/"
     git rev-parse HEAD >"$root/source"
-    sha256sum cuda/* scripts/one_sided_*.{py,sh} >>"$root/source" 2>/dev/null || true
+    sha256sum cuda/* scripts/one_sided_* scripts/past/one_sided_* >>"$root/source" 2>/dev/null || true
     ;;
   train)
     mkdir -p "$root"

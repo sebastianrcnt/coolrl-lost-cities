@@ -10,7 +10,7 @@ import numpy as np
 from lost_cities_jax.deep_sets import auxiliary_targets, logits
 from scripts.strategy_fixtures import _deal, replay
 from scripts.strategy_interventions import _write
-from scripts.suit_arena import load
+from scripts.past.suit_arena import load
 
 
 def main(folder, paths):

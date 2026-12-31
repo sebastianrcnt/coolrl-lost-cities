@@ -12,7 +12,7 @@ from statistics import mean, stdev
 import numpy as np
 from scipy.stats import t
 
-from scripts.six_arena import NAMES, UPDATES
+from scripts.past.six_arena import NAMES, UPDATES
 
 SEEDS = range(1, 6)
 FIXED = ("v4", "v5")

@@ -1,6 +1,6 @@
 #!/bin/bash
 set -euo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/../.."
 root=${1:?runs/tmp directory}
 [[ $root == runs/tmp/* && -d $root ]]
 envdir=${JAX_ENV_DIR:-runs/tmp/scratch-ppo1000-HFdJMP}
@@ -8,14 +8,14 @@ case ${2:?hands, pairs or stability} in
   hands)
     platform=cpu
     opts=(--cpus 6)
-    task=(scripts/gae_hands.py "$root" "${3:-runs/tmp/gae-five-CEtdte}")
+    task=(scripts/past/gae_hands.py "$root" "${3:-runs/tmp/gae-five-CEtdte}")
     ;;
   pairs|stability)
     platform=cuda
     exec 9>.compute.gpu0.lock
     flock 9
     opts=(--gpus device=GPU-6f065d8a-f148-1c17-de7b-6810d4a7277e)
-    task=("scripts/gae_$2.py" "$root")
+    task=("scripts/past/gae_$2.py" "$root")
     ;;
   *) exit 2 ;;
 esac

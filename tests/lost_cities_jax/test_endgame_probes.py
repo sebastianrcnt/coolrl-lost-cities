@@ -10,7 +10,7 @@ from lost_cities_jax.match import match_score
 
 
 def test_stock_fork_and_scores(monkeypatch):
-    monkeypatch.syspath_prepend(str(Path(__file__).parents[2] / "scripts"))
+    monkeypatch.syspath_prepend(str(Path(__file__).parents[2] / "scripts/past"))
     from probe_fork import pair
     from probe_open_witness import decks, hands, take
 
@@ -33,7 +33,7 @@ def test_stock_fork_and_scores(monkeypatch):
 
 
 def test_generated_quartets(monkeypatch):
-    monkeypatch.syspath_prepend(str(Path(__file__).parents[2] / "scripts"))
+    monkeypatch.syspath_prepend(str(Path(__file__).parents[2] / "scripts/past"))
     from probe_open_witness import hands
     from probe_stock_switch import construct, replay
 
@@ -49,7 +49,7 @@ def test_generated_quartets(monkeypatch):
 
 
 def test_investment_sequences(monkeypatch):
-    monkeypatch.syspath_prepend(str(Path(__file__).parents[2] / "scripts"))
+    monkeypatch.syspath_prepend(str(Path(__file__).parents[2] / "scripts/past"))
     from probe_wager_stock import bank, control
 
     env, target = bank(4, 578202)
@@ -57,7 +57,7 @@ def test_investment_sequences(monkeypatch):
 
 
 def test_opening_rank_sum_ceiling(monkeypatch):
-    monkeypatch.syspath_prepend(str(Path(__file__).parents[2] / "scripts"))
+    monkeypatch.syspath_prepend(str(Path(__file__).parents[2] / "scripts/past"))
     from eval_open_solvency import ceilings
 
     foe = jnp.zeros((5, 12), bool)
@@ -69,7 +69,7 @@ def test_opening_rank_sum_ceiling(monkeypatch):
 
 
 def test_racing_draw_source_and_remaining_cards(monkeypatch):
-    monkeypatch.syspath_prepend(str(Path(__file__).parents[2] / "scripts"))
+    monkeypatch.syspath_prepend(str(Path(__file__).parents[2] / "scripts/past"))
     from eval_open_solvency import race_limits
 
     cards = jnp.array([0, 2, 9, 10])
@@ -83,7 +83,7 @@ def test_racing_draw_source_and_remaining_cards(monkeypatch):
 
 
 def test_opening_delay_bound(monkeypatch):
-    monkeypatch.syspath_prepend(str(Path(__file__).parents[2] / "scripts"))
+    monkeypatch.syspath_prepend(str(Path(__file__).parents[2] / "scripts/past"))
     from eval_open_solvency import delay_needed
 
     foe = jnp.zeros((5, 12), bool)
@@ -98,7 +98,7 @@ def test_opening_delay_bound(monkeypatch):
 
 def test_every_opening_inventory(monkeypatch):
     """Compare with a direct descending sweep for all nine-rank subsets."""
-    monkeypatch.syspath_prepend(str(Path(__file__).parents[2] / "scripts"))
+    monkeypatch.syspath_prepend(str(Path(__file__).parents[2] / "scripts/past"))
     from eval_open_solvency import delay_needed, race_limits
 
     hands = jnp.arange(12)

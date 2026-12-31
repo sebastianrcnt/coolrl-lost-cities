@@ -2,7 +2,7 @@
 
 import numpy as np
 
-from scripts.strategy_pairs import CELLS, contrast, measure, positions, terminal_summary
+from scripts.past.strategy_pairs import CELLS, contrast, measure, positions, terminal_summary
 
 
 def test_paired_deals_and_terminal_oracle():

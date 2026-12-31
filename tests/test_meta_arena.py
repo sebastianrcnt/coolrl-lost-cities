@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from scripts.meta_arena import validate_rule
+from scripts.past.meta_arena import validate_rule
 
 
 def history():

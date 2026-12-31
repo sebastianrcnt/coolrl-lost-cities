@@ -162,5 +162,5 @@ bash scripts/one_sided_pairs.sh build
 bash scripts/one_sided_pairs.sh build-stay
 bash scripts/one_sided_pairs.sh infer
 uv run python -m scripts.one_sided_pairs score --output "$out"
-uv run --with matplotlib python scripts/plot_one_sided_pairs.py "$out"
+uv run --with matplotlib python scripts/past/plot_one_sided_pairs.py "$out"
 ```

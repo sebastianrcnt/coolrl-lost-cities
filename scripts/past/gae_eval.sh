@@ -1,7 +1,7 @@
 #!/bin/bash
 # Wait for all training and byte comparisons before scoring the frozen grid.
 set -euo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/../.."
 root=${1:?runs/tmp directory}
 [[ $root == runs/tmp/* && -d $root ]]
 envdir=${JAX_ENV_DIR:-runs/tmp/scratch-ppo1000-HFdJMP}
@@ -25,4 +25,4 @@ docker run --rm --network none --user "$(id -u):$(id -g)" \
   -w /work -e HOME=/tmp -e PYTHONPATH=/work/src -e TZ=Asia/Seoul \
   -e JAX_PLATFORMS=cuda -e XLA_PYTHON_CLIENT_PREALLOCATE=false \
   "$image" uv run --offline --no-project --python /out/venv/bin/python \
-  python -u scripts/gae_investment.py "$root"
+  python -u scripts/past/gae_investment.py "$root"

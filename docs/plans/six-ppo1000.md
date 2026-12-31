@@ -24,10 +24,10 @@
 root=runs/tmp/six
 mkdir -p "$root"
 for gpu in 3090 3060; do
-  tmux new-session -d -s six$gpu "bash scripts/six_train.sh $root $gpu >$root/train$gpu.log 2>&1"
-  tmux new-session -d -s sixeval$gpu "bash scripts/six_eval.sh $root $gpu >$root/eval$gpu.log 2>&1"
+  tmux new-session -d -s six$gpu "bash scripts/past/six_train.sh $root $gpu >$root/train$gpu.log 2>&1"
+  tmux new-session -d -s sixeval$gpu "bash scripts/past/six_eval.sh $root $gpu >$root/eval$gpu.log 2>&1"
 done
-tmux new-session -d -s sixevalcpu "bash scripts/six_eval.sh $root cpu >$root/cpu.log 2>&1"
+tmux new-session -d -s sixevalcpu "bash scripts/past/six_eval.sh $root cpu >$root/cpu.log 2>&1"
 ```
 
 공통 테스트 뱅크는 `BENCH_BANK`로 지정하며 기본 위치는 `runs/tmp/lc-v1/test`다. [테스트 국면 생성 방법](../strategy-bench.md)을 따른다. 실제 실험은 `runs/tmp/six-20261231` 아래 소스 사본과 호스트의 동일 GPU 잠금 파일을 공유했다.
@@ -37,5 +37,5 @@ tmux new-session -d -s sixevalcpu "bash scripts/six_eval.sh $root cpu >$root/cpu
 10시 56분에 사용자가 3060 Ti를 비우도록 요청했다. 그 시점의 시드 2 F와 Pure 완료본과 표준 MLP 중단본을 주 비교에서 제외하고 별도 보관했다. 시드 2와 4를 3090으로 재배정해 최종 비교의 모든 학습과 대전을 3090에서 진행한다. 학습 순서는 1, 3, 5, 2, 4다. 재현할 때는 위 GPU 반복문을 한 번만 실행하며 `gpu=3090-only`를 사용한다. 이때 CPU 작업은 동일하다.
 
 ```bash
-uv run python -m scripts.six_report "$root" runs/tmp/six-report
+uv run python -m scripts.past.six_report "$root" runs/tmp/six-report
 ```

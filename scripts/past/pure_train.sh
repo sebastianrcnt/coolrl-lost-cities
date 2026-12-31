@@ -1,7 +1,7 @@
 #!/bin/bash
 # Run once for each GPU from separate tmux sessions. cuda/run.sh locks the device.
 set -euo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/../.."
 gpu=${1:?3090 or 3060}
 case $gpu in
   3090) values=(60 97 80);;

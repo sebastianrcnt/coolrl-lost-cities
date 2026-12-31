@@ -28,5 +28,5 @@
 ```bash
 tmux new-session -d -s replay-card 'TRAIN_GPU=3090 RECORD_MOVES=gae bash scripts/pure_arena.sh runs/tmp/gae-five-CEtdte card'
 # 위 작업 종료 후 표준 대전의 덱과 좌석이 같았는지 대조한다.
-uv run python -m scripts.card_v5_review runs/tmp/v5-10000-UswEah runs/tmp/gae-five-CEtdte/arena runs/tmp/card-review --examples card-10000-0-97
+uv run python -m scripts.past.card_v5_review runs/tmp/v5-10000-UswEah runs/tmp/gae-five-CEtdte/arena runs/tmp/card-review --examples card-10000-0-97
 ```

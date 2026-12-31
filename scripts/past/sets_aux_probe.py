@@ -12,7 +12,7 @@ from lost_cities_jax.deep_sets import VARIANTS, auxiliary_targets, logits
 from scripts.sets_strategy import probabilities
 from scripts.strategy_fixtures import bank, score
 from scripts.strategy_interventions import _write
-from scripts.suit_arena import load
+from scripts.past.suit_arena import load
 
 
 @jax.jit

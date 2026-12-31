@@ -8,7 +8,7 @@ import pytest
 
 @pytest.fixture(autouse=True)
 def script_path(monkeypatch):
-    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[2] / "scripts"))
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[2] / "scripts/past"))
 
 
 def test_routing_uses_only_fit_data(tmp_path):

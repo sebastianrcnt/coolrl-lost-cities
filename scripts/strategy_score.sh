@@ -5,18 +5,18 @@ envdir=${JAX_ENV_DIR:-runs/tmp/scratch-ppo1000-HFdJMP}
 root=${STRATEGY_ROOT:-runs/tmp/strategy-d}
 [[ $root == runs/tmp/* && -d $root ]]
 case ${1:-} in
-  --sets-low) script=scripts/sets_low_lambda.py; shift ;;
-  --sets-gap) script=scripts/sets_bonus_gap.py; shift ;;
-  --sets-threshold) script=scripts/sets_length_threshold.py; shift ;;
-  --sets-length) script=scripts/sets_length_probe.py; shift ;;
-  --sets-aux) script=scripts/sets_aux_probe.py; shift ;;
+  --sets-low) script=scripts/past/sets_low_lambda.py; shift ;;
+  --sets-gap) script=scripts/past/sets_bonus_gap.py; shift ;;
+  --sets-threshold) script=scripts/past/sets_length_threshold.py; shift ;;
+  --sets-length) script=scripts/past/sets_length_probe.py; shift ;;
+  --sets-aux) script=scripts/past/sets_aux_probe.py; shift ;;
   --sets) script=scripts/sets_strategy.py; shift ;;
   --tempo) script=scripts/strategy_advanced.py; shift ;;
   --fixtures) script=scripts/strategy_fixtures.py; shift ;;
-  --pairs) script=scripts/strategy_pairs.py; shift ;;
-  --quiz) script=scripts/strategy_quiz.py; shift ;;
-  --pace) script=scripts/strategy_pace.py; shift ;;
-  *) script=scripts/strategy_report.py ;;
+  --pairs) script=scripts/past/strategy_pairs.py; shift ;;
+  --quiz) script=scripts/past/strategy_quiz.py; shift ;;
+  --pace) script=scripts/past/strategy_pace.py; shift ;;
+  *) script=scripts/past/strategy_report.py ;;
 esac
 docker run --rm --network none --user "$(id -u):$(id -g)" --cpus 3 \
   -v "$HOME/.local/share/uv/python:/opt/python:ro" -v "$(which uv):/usr/local/bin/uv:ro" \

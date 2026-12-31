@@ -2,7 +2,7 @@
 # requires-python = ">=3.11"
 # dependencies = ["markdown-it-py>=3,<5"]
 # ///
-"""Read-only research notes. Run: uv run scripts/serve_docs.py --bind 192.168.0.235/24"""
+"""Read-only research notes. Run: uv run scripts/past/serve_docs.py --bind 192.168.0.235/24"""
 
 import argparse
 import json
@@ -14,7 +14,7 @@ from urllib.parse import urljoin, urlsplit
 
 from markdown_it import MarkdownIt
 
-REPO = Path(__file__).resolve().parents[1]
+REPO = Path(__file__).resolve().parents[2]
 ROOT = REPO / "archive/2026-12-27-pre-docker"
 ATTACKERS = "/docs/results/2026-12-17-attackers.md"
 PAGES = {

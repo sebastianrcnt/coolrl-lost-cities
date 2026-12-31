@@ -1,11 +1,11 @@
 #!/bin/bash
 # Run from a tmux session after both pure_train.sh jobs have finished.
 set -euo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/../.."
 root=runs/tmp/strategy-d
 mkdir -p "$root"
 for gpu in 3090 3060; do test -f "runs/tmp/pured/$gpu.done"; done
-uv run python scripts/pure_check.py runs/tmp/pured > "$root/checkpoints.csv"
+uv run python scripts/past/pure_check.py runs/tmp/pured > "$root/checkpoints.csv"
 STRATEGY_ROOT="$root" bash scripts/strategy_data.sh collect
 STRATEGY_ROOT="$root" bash scripts/strategy_data.sh infer
 bash scripts/strategy_score.sh --ending-exercise runs/tmp/pured

@@ -9,7 +9,7 @@ from statistics import mean, stdev
 import jax
 import numpy as np
 
-from scripts.gae_investment import arena, metrics
+from scripts.past.gae_investment import arena, metrics
 from lost_cities_jax import opponents as op
 from lost_cities_jax.native import load_native
 

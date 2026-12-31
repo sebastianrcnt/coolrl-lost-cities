@@ -1,7 +1,7 @@
 #!/bin/bash
 # Run from tmux. Reuse verified results on restart.
 set -euo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/../.."
 root=${1:?runs/tmp directory}
 [[ $root == runs/tmp/* ]]
 mkdir -p "$root"

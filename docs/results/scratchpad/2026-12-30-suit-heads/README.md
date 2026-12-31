@@ -41,7 +41,7 @@ V4는 4,096개 배치, V5는 512개 배치에서 좌석을 교환했다. 상대�
 
 [학습 명령](../../../../cuda/README.md#색상별-원정-헤드와-인출-헤드)의 두 설정과 기존 `CARD_HEAD=1`로 학습한다. 첫 구현에서 새 헤드의 임시 버퍼에 이전 출력이 누적돼 두 실행 모두 10회 이전에 손실이 유한하지 않아 중단됐다. 매번 덮어쓰도록 수정하고 새로 학습했다. 검증에서는 버퍼를 재사용한 연속 호출도 확인한다.
 
-대전은 저장소 안에 `runs/tmp/` 하위 디렉터리를 만들고 그 안에 기존·원정·두 헤드 PPO500 파일을 각각 `card.bin`, `expedition.bin`, `both.bin`으로 연결한다. Docker용 JAX 환경 경로와 대전 디렉터리를 지정하고 아래 명령을 실행한다. [평가 코드](../../../../scripts/suit_arena.py)는 없는 헤드를 0으로 채워 세 조건의 JIT 계산 구조를 맞춘다.
+대전은 저장소 안에 `runs/tmp/` 하위 디렉터리를 만들고 그 안에 기존·원정·두 헤드 PPO500 파일을 각각 `card.bin`, `expedition.bin`, `both.bin`으로 연결한다. Docker용 JAX 환경 경로와 대전 디렉터리를 지정하고 아래 명령을 실행한다. [평가 코드](../../../../scripts/past/suit_arena.py)는 없는 헤드를 0으로 채워 세 조건의 JIT 계산 구조를 맞춘다.
 
 ```bash
 TRAIN_GPU=3060 RECORD_MOVES=suits bash scripts/pure_arena.sh "$root" v4

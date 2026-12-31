@@ -38,7 +38,7 @@ def load(path, extras, update=500):
 
 def selfplay(root, update=500):
     """Count timeouts before and after the slowdown in completed training matches."""
-    from scripts.opening_arena import record
+    from scripts.past.opening_arena import record
 
     jax.config.update("jax_default_matmul_precision", "highest")
     bank = op.paired_bank(2026122701, 512)

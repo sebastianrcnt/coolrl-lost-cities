@@ -9,7 +9,7 @@ import jax
 
 from lost_cities_jax.deep_sets import VARIANTS
 from scripts.pure_arena import op, play, summarize
-from scripts.suit_arena import load
+from scripts.past.suit_arena import load
 
 
 def main(folder, paths, deals):
