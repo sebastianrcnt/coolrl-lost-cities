@@ -191,6 +191,26 @@ def aggregate(rows):
     return summaries
 
 
+def contrasts(rows):
+    """Compare policies on the same fixed opponent, pairing by training seed."""
+    fixed = {
+        (r["name"], r["opponent"], r["updates"], r["seed"]): r
+        for r in rows
+        if r["opponent"] in FIXED
+    }
+    for u in UPDATES:
+        for o in FIXED:
+            for baseline, name in combinations(NAMES, 2):
+                item = dict(name=name, baseline=baseline, opponent=o, updates=u)
+                for metric in ("win", "margin", "opens"):
+                    differences = [
+                        fixed[name, o, u, s][metric] - fixed[baseline, o, u, s][metric]
+                        for s in SEEDS
+                    ]
+                    item[metric], item[metric + "_half95"] = interval(differences)
+                yield item
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("root", type=Path)
@@ -204,6 +224,7 @@ def main():
     rows = list(matches(root, hashes))
     save(out, "matches", rows)
     save(out, "summary", aggregate(rows))
+    save(out, "contrasts", list(contrasts(rows)))
     save(out, "strategy", list(strategy(root, hashes)))
     print(
         sum(r["identical"] for r in checks),

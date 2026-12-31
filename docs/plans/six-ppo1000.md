@@ -37,5 +37,5 @@ tmux new-session -d -s sixevalcpu "bash scripts/six_eval.sh $root cpu >$root/cpu
 10시 56분에 사용자가 3060 Ti를 비우도록 요청했다. 그 시점의 시드 2 F와 Pure 완료본과 표준 MLP 중단본을 주 비교에서 제외하고 별도 보관했다. 시드 2와 4를 3090으로 재배정해 최종 비교의 모든 학습과 대전을 3090에서 진행한다. 학습 순서는 1, 3, 5, 2, 4다. 재현할 때는 위 GPU 반복문을 한 번만 실행하며 `gpu=3090-only`를 사용한다. 이때 CPU 작업은 동일하다.
 
 ```bash
-uv run python scripts/six_report.py "$root" runs/tmp/six-report
+uv run python -m scripts.six_report "$root" runs/tmp/six-report
 ```

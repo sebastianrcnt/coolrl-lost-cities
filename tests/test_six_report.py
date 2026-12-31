@@ -1,6 +1,6 @@
 from itertools import combinations
 import pytest
-from scripts.six_report import aggregate, NAMES, SEEDS, UPDATES, FIXED
+from scripts.six_report import aggregate, contrasts, NAMES, SEEDS, UPDATES, FIXED
 
 
 def test_six_direct_counts_draws_and_pairs():
@@ -38,5 +38,11 @@ def test_six_direct_counts_draws_and_pairs():
     assert direct[0]["win"] == 0.6 and direct[-1]["win"] == 0.3
     assert summary[0]["negative_share"] is None
     assert summary[0]["seeds_with_opens"] == 0
+    for r in rows:
+        if r["opponent"] in FIXED:
+            r["margin"] = r["seed"] * 10 + NAMES.index(r["name"])
+    paired = list(contrasts(rows))
+    assert len(paired) == 90
+    assert paired[0]["margin"] == 1 and paired[0]["margin_half95"] == 0
     with pytest.raises(ValueError):
         aggregate(rows[:-1])
