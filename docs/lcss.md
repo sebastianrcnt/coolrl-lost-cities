@@ -1,6 +1,6 @@
 # Lost Cities Strategy Suite v2 (LCSS v2)
 
-국면을 보고 보기 네 개 중 가장 좋은 수를 고르는 객관식 시험이다. 사람과 모델이 같은 형식으로 푼다. 정의와 기준은 [계획](plans/lcss-v2.md), 첫 결과는 [기록](results/scratchpad/2027-01-01-lcss-v2/README.md)에 있다. [v1](strategy-bench.md)은 옛 버전이며 점수를 서로 비교하지 않는다.
+국면을 보고 보기 네 개 중 가장 좋은 수를 고르는 객관식 시험이다. 사람과 모델이 같은 형식으로 푼다. 정의와 기준은 [계획](plans/lcss-v2.md), 문제 수와 검사는 [기록](results/scratchpad/2027-01-01-lcss-v2/README.md), 평가용 첫 채점은 [모델 14개의 결과](results/scratchpad/2027-01-01-attention-or-mean/README.md)에 있다. [v1](strategy-bench.md)은 옛 버전이며 점수를 서로 비교하지 않는다.
 
 ```bash
 export JAX_PLATFORMS=cpu
