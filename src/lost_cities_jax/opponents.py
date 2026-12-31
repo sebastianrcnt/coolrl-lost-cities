@@ -142,7 +142,12 @@ def actor_weights(params, network=None):
     if "colors" in layers:
         if network is None:
             raise ValueError("Transformer checkpoints need their network config")
-        shape = colors.Shape(network.color_width, network.color_depth)
+        shape = colors.Shape(
+            network.color_width,
+            network.color_depth,
+            uniform=network.color_uniform,
+            ffn=network.color_ffn,
+        )
         return colors.ColorActor(layers["colors"], shape)
     if "bidi" in layers:
         if network is None:

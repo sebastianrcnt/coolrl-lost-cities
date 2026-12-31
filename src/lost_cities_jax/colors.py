@@ -33,6 +33,9 @@ RANK = 8
 MOVE = 2 + RANK
 DRAW = 24 * MOVE
 OUTPUTS = 256
+POOL = 256
+CRITIC_CHUNK = 65536  # Positions per product
+CRITIC_INPUTS = INPUTS + 36  # Token rows of the critic add 3 hidden values per card
 
 
 @jax.tree_util.register_static
@@ -40,6 +43,8 @@ class Shape(NamedTuple):
     width: int = 128
     depth: int = 2
     head: int = 32  # Width of one attention head
+    uniform: bool = False  # Ablation: every token averages all tokens equally
+    ffn: int = 2  # Hidden width of the per-token MLP, in token widths
 
 
 class ColorActor(NamedTuple):
@@ -61,8 +66,8 @@ def init_weights(key, shape=Shape()):
         weights[f"block{i}"] = {
             "qkv": matrix(d, 3 * d),
             "out": matrix(d, d, residual),
-            "up": matrix(d, 2 * d, 2**0.5),
-            "down": matrix(2 * d, d, residual),
+            "up": matrix(d, shape.ffn * d, 2**0.5),
+            "down": matrix(shape.ffn * d, d, residual),
         }
     # Start close to uniform play. Draw vectors keep full scale so that couplings can learn.
     scale = jnp.full(OUTPUTS, 0.1).at[DRAW + 1 :].set(1.0)
@@ -94,11 +99,14 @@ def _norm(v):
     return (v32 * jax.lax.rsqrt(jnp.mean(v32**2, -1, keepdims=True) + 1e-5)).astype(v.dtype)
 
 
-def attend(qkv, head):
+def attend(qkv, head, uniform=False):
     """Attention among the tokens of each position. Six tokens are few enough to write
     every product elementwise, which avoids thousands of tiny matrix products."""
     n, d = len(qkv), qkv.shape[1] // 3
     x = qkv.reshape(n // TOKENS, TOKENS, 3, d // head, head).astype(jnp.float32)
+    if uniform:
+        mean = x[:, :, 2].mean(1, keepdims=True)
+        return jnp.broadcast_to(mean, x[:, :, 2].shape).reshape(n, d).astype(qkv.dtype)
     q, k, v = x[:, :, None, 0], x[:, None, :, 1], x[:, None, :, 2]
     p = jax.nn.softmax((q * k).sum(-1) * head**-0.5, axis=2)
     return (p[..., None] * v).sum(2).reshape(n, d).astype(qkv.dtype)
@@ -119,12 +127,16 @@ def combine(obs, out):
     return (move[..., 0] + own + draw[..., 0] + pair).reshape(b, 96)
 
 
+def generic_block(block, h, shape):
+    qkv = _norm(h) @ block["qkv"]
+    h = h + attend(qkv, shape.head, shape.uniform) @ block["out"]
+    return h + jax.nn.relu(_norm(h) @ block["up"]) @ block["down"]
+
+
 def generic_logits(w, obs, shape):
     h = tokens(obs) @ w["embed"]
     for i in range(shape.depth):
-        block = w[f"block{i}"]
-        h = h + attend(_norm(h) @ block["qkv"], shape.head) @ block["out"]
-        h = h + jax.nn.relu(_norm(h) @ block["up"]) @ block["down"]
+        h = generic_block(w[f"block{i}"], h, shape)
     return combine(obs, _norm(h) @ w["head"])
 
 
@@ -260,7 +272,8 @@ finish.defvjp(_finish_forward, _finish_backward)
 
 def fused(shape, dtype):
     """Whether the kernels support this actor here."""
-    return dtype == jnp.bfloat16 and shape[::2] == (128, 32) and hip_kernels()
+    size = (shape.width, shape.head, shape.uniform, shape.ffn)
+    return dtype == jnp.bfloat16 and size == (128, 32, False, 2) and hip_kernels()
 
 
 def logits(weights, obs, shape=Shape(), dtype=jnp.float32, hip=None):
@@ -276,6 +289,54 @@ def logits(weights, obs, shape=Shape(), dtype=jnp.float32, hip=None):
     for i in range(shape.depth):
         h = transform(w[f"block{i}"], h)
     return finish(w["head"], h, obs)
+
+
+def init_critic(key, shape=Shape(), readout="mean"):
+    first, last, blocks = jax.random.split(key, 3)
+    embed_scale = (CRITIC_INPUTS / 16) ** 0.5 * CRITIC_INPUTS**-0.5
+    weights = init_weights(blocks, shape)
+    weights["embed"] = embed_scale * jax.random.normal(first, (CRITIC_INPUTS, shape.width))
+    # Start with values near zero. Large first errors left the actor with random advantages.
+    weights["head"] = 0.1 * shape.width**-0.5 * jax.random.normal(last, (shape.width, 1))
+    if readout == "pool":
+        first, last = jax.random.split(last)
+        weights["mix"] = (2 / (3 * shape.width)) ** 0.5 * jax.random.normal(
+            first, (3 * shape.width, POOL)
+        )
+        weights["head"] = 0.1 * POOL**-0.5 * jax.random.normal(last, (POOL, 1))
+    return weights
+
+
+def critic_tokens(obs):
+    """Actor token rows plus where the hidden cards of each color really are."""
+    b = len(obs)
+    hidden = jnp.pad(obs[:, VIEW:].reshape(b, N_COLORS, 36), ((0, 0), (0, 1), (0, 0)))
+    return jnp.concatenate([tokens(obs[:, :VIEW]), hidden.reshape(TOKENS * b, 36)], axis=1)
+
+
+def critic_value(weights, obs, shape=Shape(), dtype=jnp.float32, hip=None, readout="mean"):
+    """FP32 values [b] for [b, 681] critic views: the mean of one score per token, or with
+    ``pool`` an MLP over the global token and the mean and maximum of the colors."""
+    if len(obs) > CRITIC_CHUNK:
+        # On the Radeon, values were wrong from 2**19 token rows (87,381 positions) on.
+        parts = [obs[i : i + CRITIC_CHUNK] for i in range(0, len(obs), CRITIC_CHUNK)]
+        return jnp.concatenate(
+            [critic_value(weights, x, shape, dtype, hip, readout) for x in parts]
+        )
+    w = jax.tree_util.tree_map(lambda x: x.astype(dtype), weights)
+    use_hip = fused(shape, dtype) if hip is None else hip
+    h = critic_tokens(obs.astype(dtype)) @ w["embed"]
+    for i in range(shape.depth):
+        block = w[f"block{i}"]
+        h = transform(block, h) if use_hip else generic_block(block, h, shape)
+    x = _norm(h.astype(jnp.float32))
+    if readout == "pool":
+        x = x.reshape(-1, TOKENS, shape.width)
+        color = x[:, :N_COLORS]
+        x = jnp.concatenate([x[:, N_COLORS], color.mean(1), color.max(1)], axis=1)
+        x = jax.nn.relu(x @ w["mix"].astype(jnp.float32))
+        return (x @ w["head"].astype(jnp.float32))[:, 0]
+    return (x @ w["head"].astype(jnp.float32)).reshape(-1, TOKENS).mean(1)
 
 
 def make_policy(weights, shape=Shape(), dtype=jnp.float32):

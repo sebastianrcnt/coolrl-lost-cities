@@ -8,10 +8,11 @@ run:
 network:
   bf16: true  # BF16 Dense compute, FP32 master weights and Adam
   hidden_size: 512
-  num_layers: 3  # Critic only
+  num_layers: 3  # MLP critic only
   actor: color  # Five color tokens and one global token, no move history
   color_width: 128
   color_depth: 2
+  critic: color  # The same network over the critic's view
 
 ppo:
   batch_games: 512

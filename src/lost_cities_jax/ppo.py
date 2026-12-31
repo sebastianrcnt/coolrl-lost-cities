@@ -39,6 +39,10 @@ class NetworkConfig:
     bidi_norm: int = 1  # 0 post, 1 pre, 2 pre with a final RMSNorm
     color_width: int = 128
     color_depth: int = 2
+    color_uniform: bool = False  # ablation: tokens average each other equally
+    color_ffn: int = 2  # hidden width of the per-token MLP, in token widths
+    critic: str = "mlp"  # "color": color-token transformer of the default size
+    critic_readout: str = "mean"  # color critic: "mean" or "pool"
     pile_order: bool = False  # show how deep each discarded card lies
     thermometers: bool = False  # MLP actor: append "at least k" columns
     critic_thermometers: bool = False  # the same columns for the critic
@@ -50,6 +54,9 @@ class PPOHyperConfig:
     rollout_steps: int = 256
     gamma: float = 1.0
     gae_lambda: float = 0.97
+    gae_lambda_end: float | None = None  # reached linearly between the two updates below
+    gae_lambda_from: int = 0
+    gae_lambda_to: int = 0
     clip_epsilon: float = 0.2
     entropy_coef: float = 0.01
     value_coef: float = 0.5

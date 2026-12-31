@@ -18,6 +18,7 @@ from lost_cities_jax.match_obs import (
 from lost_cities_jax.match_ppo import (
     MIN_MATCH_PLIES,
     create_match_train_state,
+    gae_lambda,
     learning_rate_scale,
     make_match_rollout_fn,
     make_match_train_iteration,
@@ -339,6 +340,30 @@ def test_learning_rate_decays_linearly_to_its_end():
     cfg.ppo.learning_rate, cfg.ppo.learning_rate_end = 3e-4, 3e-5
     scale = [float(learning_rate_scale(cfg, jnp.asarray(s))) for s in (0, 50, 100, 200)]
     np.testing.assert_allclose(scale, [1.0, 0.55, 0.1, 0.1], rtol=1e-5)
+
+
+def test_gae_lambda_rises_between_its_two_updates():
+    cfg = JaxPPOConfig()
+    ppo = cfg.ppo
+    ppo.epochs, ppo.minibatches, ppo.gae_lambda = 2, 5, 0.6
+    assert gae_lambda(cfg, jnp.asarray(150)) == 0.6
+    ppo.gae_lambda_end, ppo.gae_lambda_from, ppo.gae_lambda_to = 0.8, 10, 20
+    values = [float(gae_lambda(cfg, jnp.asarray(s))) for s in (0, 100, 150, 200, 900)]
+    np.testing.assert_allclose(values, [0.6, 0.6, 0.7, 0.8, 0.8], rtol=1e-5)
+
+
+def test_color_critic_trains():
+    cfg = _cfg(rollout_steps=32, batch_games=8)
+    cfg.network.actor = cfg.network.critic = "color"
+    cfg.ppo.epochs, cfg.ppo.minibatches = 1, 2
+    state = create_match_train_state(cfg, jax.random.PRNGKey(0))
+    assert set(state.params["params"]) == {"colors", "critic_colors"}
+    env = jax.vmap(match_reset)(jax.random.split(jax.random.PRNGKey(1), 8))
+    new, _, _, metrics = make_match_train_iteration(cfg)(state, env, jax.random.PRNGKey(2))
+    before, after = (x.params["params"]["critic_colors"] for x in (state, new))
+    pairs = zip(*map(jax.tree_util.tree_leaves, (before, after)), strict=True)
+    assert all(not np.array_equal(a, b) for a, b in pairs)
+    assert np.isfinite(float(metrics["value_loss"]))
 
 
 def test_continued_training_equals_uninterrupted_training(tmp_path):

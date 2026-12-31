@@ -94,6 +94,12 @@ class MatchTransition(NamedTuple):
     play_action: jax.Array
 
 
+def color_shape(net) -> colors.Shape:
+    return colors.Shape(
+        net.color_width, net.color_depth, uniform=net.color_uniform, ffn=net.color_ffn
+    )
+
+
 class MatchActorCritic(nn.Module):
     """Separate trunks, so the critic's privileged input cannot reach the logits."""
 
@@ -106,6 +112,10 @@ class MatchActorCritic(nn.Module):
     bidi_norm: int = 1
     color_width: int = 128
     color_depth: int = 2
+    color_uniform: bool = False
+    color_ffn: int = 2
+    critic: str = "mlp"
+    critic_readout: str = "mean"  # color critic: "mean" or "pool"
     pile_order: bool = False  # changes the inputs, not the network
     thermometers: bool = False  # MLP actor: append "at least k" columns
     critic_thermometers: bool = False  # the same columns for the critic
@@ -121,7 +131,7 @@ class MatchActorCritic(nn.Module):
             weights = self.param("bidi", bidi.init_weights, shape)
             logits = bidi.train_logits(weights, obs, shape, dtype or jnp.float32)
         elif self.actor == "color":
-            shape = colors.Shape(self.color_width, self.color_depth)
+            shape = color_shape(self)
             weights = self.param("colors", colors.init_weights, shape)
             logits = colors.logits(weights, obs, shape, dtype or jnp.float32)
         else:
@@ -130,6 +140,13 @@ class MatchActorCritic(nn.Module):
                 x = nn.relu(nn.Dense(self.hidden_size, dtype=dtype)(x))
             logits = nn.Dense(N_ACTIONS, dtype=dtype)(x).astype(jnp.float32)
 
+        if self.critic == "color":
+            readout = self.critic_readout
+            weights = self.param("critic_colors", colors.init_critic, colors.Shape(), readout)
+            value = colors.critic_value(
+                weights, critic_obs, dtype=dtype or jnp.float32, readout=readout
+            )
+            return logits, value
         v = with_thermometers(critic_obs) if self.critic_thermometers else critic_obs
         for _ in range(self.num_layers):
             v = nn.relu(nn.Dense(self.hidden_size, dtype=dtype)(v))
@@ -157,6 +174,10 @@ def create_match_train_state(cfg: JaxPPOConfig, rng: jax.Array) -> TrainState:
         net.card_head != "none" or net.color_width % 32 or not 1 <= net.color_depth <= 8
     ):
         raise ValueError("Color transformers need width 32n, 1-8 blocks and no card head")
+    if net.critic not in ("mlp", "color") or net.critic_readout not in ("mean", "pool"):
+        raise ValueError(f"Unknown critic: {net.critic}, {net.critic_readout}")
+    if net.critic == "color" and (net.card_head != "none" or net.critic_thermometers):
+        raise ValueError("The color critic supports neither a card head nor thermometers")
     if net.thermometers and (net.actor != "mlp" or net.card_head != "none"):
         raise ValueError("Thermometer inputs need the plain MLP actor")
     if net.actor == "bidi" and net.pile_order:
@@ -178,6 +199,15 @@ def learning_rate_scale(cfg: JaxPPOConfig, step: jax.Array) -> jax.Array:
     """Factor for Adam's update, kept out of the optimizer so checkpoints stay compatible."""
     done = step / (cfg.run.total_updates * cfg.ppo.epochs * cfg.ppo.minibatches)
     return 1 + (cfg.ppo.learning_rate_end / cfg.ppo.learning_rate - 1) * jnp.minimum(done, 1.0)
+
+
+def gae_lambda(cfg: JaxPPOConfig, step: jax.Array) -> float | jax.Array:
+    ppo = cfg.ppo
+    if ppo.gae_lambda_end is None:
+        return ppo.gae_lambda
+    update = step // (ppo.epochs * ppo.minibatches)
+    done = (update - ppo.gae_lambda_from) / max(1, ppo.gae_lambda_to - ppo.gae_lambda_from)
+    return ppo.gae_lambda + (ppo.gae_lambda_end - ppo.gae_lambda) * jnp.clip(done, 0.0, 1.0)
 
 
 def match_reward(before, after, active, terminal, cfg):
@@ -319,7 +349,7 @@ def make_match_rollout_fn(cfg: JaxPPOConfig):
             shape = bidi.Shape(depth=cfg.network.bidi_depth, norm=cfg.network.bidi_norm)
             policy = bidi.make_policy(params["params"]["bidi"], shape, view_dtype)
         elif cfg.network.actor == "color":
-            shape = colors.Shape(cfg.network.color_width, cfg.network.color_depth)
+            shape = color_shape(cfg.network)
             policy = colors.make_policy(params["params"]["colors"], shape, view_dtype)
         else:
 
@@ -571,7 +601,7 @@ def make_match_train_iteration(cfg: JaxPPOConfig):
             transitions.value,
             transitions.done,
             cfg.ppo.gamma,
-            cfg.ppo.gae_lambda,
+            gae_lambda(cfg, state.step),
             last_value,
         )
         state, update_metrics = match_ppo_update(
