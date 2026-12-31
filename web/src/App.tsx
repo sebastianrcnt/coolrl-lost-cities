@@ -27,6 +27,7 @@ import { opponentGroups, selectedOpponent } from "./model/catalog";
 import { expertV4Action } from "./model/expertV4";
 import { expertV3Action } from "./model/expertV3";
 import { expertAction } from "./model/expert";
+import { CopyCase } from "./components/CopyCase";
 import { HintPanel, ReviewAnalysis } from "./components/Analysis";
 import { useCardMotion } from "./ui/useCardMotion";
 import { flushMoves, lan, lanPolicy, lateSearch, newId, opponents, recordMove, selectable, selected, updates } from "./model/lan";
@@ -478,6 +479,7 @@ function App() {
 
       <div className="menu-wrap">
         {lan && <span className="record-status" role="status">{recordStatus}</span>}
+        <CopyCase frames={review?.frames ?? frames} index={review?.index ?? frames.length - 1} />
         <button className="menu-button" onClick={() => setMenuOpen((open) => !open)}>메뉴</button>
         {menuOpen && (
           <div className="menu-popover">
