@@ -5,7 +5,7 @@ type Opponent = {
   url?: string;
 };
 
-const bundled = (name: string) => `${import.meta.env.BASE_URL}models/${name}.onnx`;
+export const bundled = (name: string) => `${import.meta.env.BASE_URL}models/${name}.onnx`;
 const catalog: Opponent[] = [
   ...[1, 2, 3, 4].map(version => ({
     id: version === 1 ? "expert" : `expert${version}`,

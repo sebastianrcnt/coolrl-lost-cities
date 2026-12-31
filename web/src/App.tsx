@@ -40,6 +40,8 @@ const opponent = lan && (selectable || lateSearch) ? { ...selected, url: undefin
   : selectedOpponent(new URLSearchParams(window.location.search).get("bot"));
 const bot = opponent.id;
 const expert = !opponent.url;
+/** LAN builds need the analysis server. Other builds analyze in the browser. */
+const analyzable = selectable || !lan;
 const modelName = opponent.name.toUpperCase();
 const MODE_KEY = bot === "ppo" ? "lost-cities.mode" : `lost-cities.${bot}.mode`;
 const SAVE_KEY = bot === "ppo" ? SAVED_GAME_KEY : `lost-cities.${bot}.game.v2`;
@@ -168,7 +170,7 @@ function App() {
   const [undoEnabled, setUndoEnabled] = useState(loadUndoEnabled);
   const [hintOpen, setHintOpen] = useState(true);
   const [analysis, setAnalysis] = useState(
-    () => selectable && window.localStorage.getItem(ANALYSIS_KEY) === "on");
+    () => analyzable && window.localStorage.getItem(ANALYSIS_KEY) === "on");
   const generation = useRef(0);
   const { cardRef, deckRef, overlayRef, resetMotion } = useCardMotion();
 
@@ -191,7 +193,7 @@ function App() {
     window.localStorage.setItem(UNDO_KEY, undoEnabled ? "on" : "off");
   }, [undoEnabled]);
   useEffect(() => {
-    if (selectable) window.localStorage.setItem(ANALYSIS_KEY, analysis ? "on" : "off");
+    if (analyzable) window.localStorage.setItem(ANALYSIS_KEY, analysis ? "on" : "off");
   }, [analysis]);
   useEffect(() => {
     const cursor = frames.length - 1;
@@ -547,7 +549,7 @@ function App() {
               />
               <span>되돌리기 · 복기에서 이어두기</span>
             </label>
-            {selectable && <label className="menu-toggle">
+            {analyzable && <label className="menu-toggle">
               <input
                 type="checkbox"
                 checked={analysis}
