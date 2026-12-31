@@ -20,7 +20,9 @@ def test_pairs_have_the_planned_answers(kind):
     rows = views(data)
     answers = check(kind, data, rows)
     flips = answers[::2] != answers[1::2]
-    assert flips.all() if kind == "bonus" else not flips.any()
+    third = np.arange(60) % 3 == 0
+    expected = {"bonus": True, "control": False, "balanced": third}[kind]
+    assert (flips == expected).all()
     slots = np.array([list(h).index(k) for h, k in zip(rows["hand"], data["key"][:, 0])])
     assert (answers == 12 * slots).mean() == 0.5  # always taking the target solves half
     # One discarded number is the whole difference within a pair.
@@ -28,7 +30,7 @@ def test_pairs_have_the_planned_answers(kind):
     assert (np.count_nonzero(delta, axis=1) == 1).all() and (delta.sum(1) == -6).all()
 
 
-@pytest.mark.parametrize("kind", COUNT)
+@pytest.mark.parametrize("kind", ["bonus", "control"])
 def test_combinations_are_balanced_over_the_other_wagers(kind):
     data = make(kind, 400, 8)
     rows = views(data)
@@ -89,7 +91,8 @@ def test_natural_exposure_counts_exactly_the_bonus_flips(kind):
     env, _ = replay_last_round(data["orders"], data["moves"].astype(np.int32))
     eighth, last, flips = map(np.asarray, jax.vmap(bonus_decisions)(env.round))
     assert last.all()
-    if kind == "bonus":  # only the "on" half has seven cards down
-        assert not flips[::2].any() and flips[1::2].all() and eighth[1::2].all()
-    else:
-        assert not flips.any()
+    # Only the "on" half has seven cards down.
+    third = np.arange(30) % 3 == 0
+    expected = {"bonus": True, "control": False, "balanced": third}[kind]
+    assert not flips[::2].any() and (flips[1::2] == expected).all()
+    assert eighth[1::2].all() == (kind != "control")

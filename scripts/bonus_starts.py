@@ -4,6 +4,8 @@
 worth more than the seventh and less than the eighth, so the best move changes.
 ``control``: the target is the fifth card or the sixth. The better card is the same in both, the
 target in half of the pairs. In the other half the ranks and wagers are drawn as for bonus.
+``balanced``: as bonus in a third of the pairs. In the others the same card is best as the seventh
+and as the eighth, the target or the other one, so counting cards is not enough.
 Positions that repeat a benchmark question, even in other colors, are replaced.
 
     python -m scripts.bonus_starts OUTPUT --kind bonus --seed 91111 --pairs 16384 --banks DIR
@@ -20,40 +22,53 @@ import numpy as np
 from lost_cities_jax.match_ppo import replay_last_round
 from scripts.strategy_fixtures import _fifo
 
-COUNT = {"bonus": 7, "control": 5}  # own cards before the target in the "on" position
+COUNT = {
+    "bonus": 7,
+    "control": 5,
+    "balanced": 7,
+}  # own cards before the target in the "on" position
 PLIES = 43
 BONUS = 20
 
 
-def combinations(better):
+# Points by which the other card beats the target as the lower-numbered card (exclusive bounds).
+FLIP, TARGET, OTHER = (0, BONUS), (-BONUS, 0), (BONUS, 2 * BONUS)
+CYCLE = {"bonus": (FLIP,), "control": (TARGET, FLIP), "balanced": (FLIP, TARGET, OTHER)}
+
+
+def combinations(low, high):
     """Target rank and wagers, other rank and wagers, grouped by the other color's wagers."""
     groups = [[] for _ in range(4)]
     for w, v in itertools.product(range(4), repeat=2):
-        # Seven cards must fit below the target, in both kinds so that they share targets.
+        # Seven cards must fit below the target, in all kinds so that they share targets.
         for r, y in itertools.product(range(9 - w, 11), range(3, 11)):
-            lead = r * (1 + w) - y * (1 + v)
-            if 0 < (lead if better else -lead) < BONUS:
+            if low < y * (1 + v) - r * (1 + w) < high:
                 groups[v].append((r, w, y, v))
-    return groups
+    return [group for group in groups if group]
 
 
-GROUPS = {better: combinations(better) for better in (False, True)}
+GROUPS = {case: combinations(*case) for case in (FLIP, TARGET, OTHER)}
 
 
-def recipe(kind, better, rng):
+def case_of(kind, pair):
+    return CYCLE[kind][pair % len(CYCLE[kind])]
+
+
+def recipe(kind, case, rng):
     """Wagers w and numbers below target rank r, then wagers v and rank y of the other color."""
-    # In bonus pairs the other card always beats the plain target. Its wagers are uniform.
-    group = GROUPS[kind == "control" and better][int(rng.integers(4))]
+    # The other color's wagers are uniform.
+    groups = GROUPS[case]
+    group = groups[int(rng.integers(len(groups)))]
     r, w, y, v = group[int(rng.integers(len(group)))]
     below = np.sort(rng.choice(np.arange(2, r), COUNT[kind] - w, replace=False))
     low = [int(rng.integers(2, y))] if v == 0 or rng.random() < 0.5 else []
     return w, below.tolist(), r, v, low, y
 
 
-def deal(kind, better, rng):
+def deal(kind, case, rng):
     """A deck, the 43 plies with the edited card discarded or played, and the two key cards."""
     a, b = (12 * int(x) for x in rng.choice(5, 2, replace=False))
-    w, below, r, v, low, y = recipe(kind, better, rng)
+    w, below, r, v, low, y = recipe(kind, case, rng)
     ranks = np.arange(12)
     first = [a + i for i in range(w)] + [a + 1 + n for n in below]
     plays = first + [b + i for i in range(v)] + [b + 1 + n for n in low]
@@ -86,7 +101,7 @@ def make(kind, pairs, seed):
     rng = np.random.default_rng(seed)
     orders, moves, keys = [], [], []
     for i in range(pairs):
-        deck, off, on, key = deal(kind, i % 2 == 0, rng)
+        deck, off, on, key = deal(kind, case_of(kind, i), rng)
         orders += [deck, deck]
         moves += [off, on]
         keys += [key, key]
@@ -185,7 +200,9 @@ def check(kind, data, rows):
         if legal != set(score) or len(best) != 1 or best[0] % 12:
             raise ValueError("Legal or best endings differ from the plan")
         answers[i] = best[0]
-        want = i % 2 if kind == "bonus" else 1 - i // 2 % 2  # 1: the target card
+        case = case_of(kind, i // 2)
+        flips = case == FLIP and kind != "control"
+        want = i % 2 if flips else int(case == TARGET)  # 1: the target card
         if hand[best[0] // 12] != key[1 - want]:
             raise ValueError("Wrong best card")
     off, on = slice(0, None, 2), slice(1, None, 2)

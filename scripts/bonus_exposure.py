@@ -1,11 +1,11 @@
-"""Check, train and score the experiment of docs/plans/bonus-exposure.md.
+"""Check and score docs/plans/bonus-exposure.md and docs/plans/bonus-balanced.md.
 
-    capacity   supervised training on the bonus positions (stage 0, GPU)
-    pairs      paired questions for run folders (CPU is enough)
-    matches    V4, V5 and same-seed matches (GPU)
-    natural    bonus decisions in self-play of the arm without start positions (GPU)
+    capacity   supervised training on start positions (stage 0, GPU)
+    pairs      paired questions (CPU is enough)
+    matches    every arm against V4, V5 and the same seed of the first arm (GPU)
+    natural    bonus decisions in self-play of the first arm (GPU)
 
-Run folders are ROOT/{none,control,bonus}-SEED/*/. Everything prints or writes JSON lines.
+Run folders are ROOT/ARM-SEED/*/. Everything prints or writes JSON lines.
 """
 
 import argparse
@@ -31,7 +31,6 @@ from scripts import one_sided_pairs as osp
 ROOT = Path("runs/tmp/exposure")
 ARMS = ("none", "control", "bonus")
 SEEDS = (11, 12, 13, 14, 15)
-UPDATES = (250, 500, 750, 1000)
 DEALS, DEAL_SEED, SAMPLE_SEED = 4096, 2026122701, 2026122702
 SEARCH_DEALS = 512  # V5 searches, so it plays fewer deals, as in earlier reports
 
@@ -56,6 +55,14 @@ def solved(prob, answer):
     return dict(off=hit[::2].mean(), on=hit[1::2].mean(), pair=(hit[::2] & hit[1::2]).mean())
 
 
+def by_case(kind, prob, answer):
+    """``solved`` for each kind of pair, which make() deals in turn."""
+    cases = bonus_starts.CYCLE[kind]
+    case = np.arange(len(answer)) // 2 % len(cases)
+    names = {bonus_starts.FLIP: "flip", bonus_starts.TARGET: "target", bonus_starts.OTHER: "other"}
+    return {names[c]: solved(prob[case == i], answer[case == i]) for i, c in enumerate(cases)}
+
+
 # Stage 0 -------------------------------------------------------------------------
 
 
@@ -67,7 +74,7 @@ def capacity(args):
     (out / "config.json").write_text(json.dumps(asdict(cfg), indent=2))
     parts = [generated(args.root, name) for name in args.positions]
     train = {k: np.concatenate([part[k] for part in parts]) for k in parts[0]}
-    held = generated(args.root, "bonus-heldout")
+    held = generated(args.root, f"{args.positions[0]}-heldout")
     key, init = jax.random.split(jax.random.PRNGKey(args.seed))
     state = create_match_train_state(cfg, init)
     data = {k: jnp.asarray(train[k]) for k in ("obs", "mask", "answer")}
@@ -96,7 +103,8 @@ def capacity(args):
         state, losses = steps(state, jax.random.fold_in(key, block))
         # Only fresh generated positions are watched. The benchmark is read once, afterwards.
         p = np.asarray(predict(state.params, held["obs"], held["mask"]))
-        row = {k: float(v) for k, v in solved(p, held["answer"]).items()}
+        cases = by_case(args.positions[0], p, held["answer"])
+        row = {case: float(x["pair"]) for case, x in cases.items()}
         print(
             json.dumps(dict(step=500 * (block + 1), loss=float(losses.mean()), **row)), flush=True
         )
@@ -112,7 +120,8 @@ def pairs(args):
     keys, inputs = osp.load_banks(osp.REPO / "runs/tmp/one-sided", osp.REPO / "runs/tmp/lc-v1/test")
     held = keys.pop("stay")
     size = (len(inputs["mask"]) - len(held["mask"])) // 4
-    extra = {k: generated(args.root, f"{k}-heldout") for k in ("bonus", "control")}
+    kinds = [k for k in bonus_starts.CYCLE if (args.root / f"starts/{k}-heldout.npz").exists()]
+    extra = {k: generated(args.root, f"{k}-heldout") for k in kinds}
     sizes = [len(inputs["mask"]), *(len(x["mask"]) for x in extra.values())]
     inputs = {k: np.concatenate([inputs[k], *(x[k] for x in extra.values())]) for k in inputs}
     with args.output.open("w") as stream:
@@ -140,8 +149,10 @@ def pairs(args):
             for kind, x in extra.items():
                 p = prob[start : start + len(x["mask"])]
                 start += len(p)
-                row = {k: float(v) for k, v in solved(p, x["answer"]).items()}
-                stream.write(json.dumps(dict(**tag, bank="like-training", type=kind, **row)) + "\n")
+                for case, row in by_case(kind, p, x["answer"]).items():
+                    row = {k: float(v) for k, v in row.items()}
+                    row = dict(**tag, bank="like-training", type=f"{kind}-{case}", **row)
+                    stream.write(json.dumps(row) + "\n")
             stream.flush()
             print(name, update, flush=True)
 
@@ -159,10 +170,10 @@ def matches(args):
         rows = map(json.loads, args.output.read_text().splitlines())
         done = {(r["arm"], r["seed"], r["opponent"]) for r in rows}
     for seed in args.seeds:
-        nets = {arm: load_run(run_folder(args.root, arm, seed) / "update1000")[0] for arm in ARMS}
-        games = [(arm, bot, None) for arm in ARMS for bot in ("v4", "v5")]
-        games += [("control", "none", "none"), ("bonus", "none", "none")]
-        games += [("bonus", "control", "control")]
+        at = f"update{args.updates[-1]:04d}"
+        nets = {arm: load_run(run_folder(args.root, arm, seed) / at)[0] for arm in args.arms}
+        games = [(arm, bot, None) for arm in args.arms for bot in ("v4", "v5")]
+        games += [(arm, args.arms[0], args.arms[0]) for arm in args.arms[1:]]
         for arm, name, rival in games:
             if (arm, seed, name) in done:
                 continue
@@ -241,7 +252,9 @@ def natural(args):
     env = jax.vmap(op.match_reset_from)(*op.match_bank(DEAL_SEED, DEALS))
     with args.output.open("w") as stream:
         for seed in args.seeds:
-            net = load_run(run_folder(args.root, "none", seed) / "update1000")[0]
+            net = load_run(
+                run_folder(args.root, args.arms[0], seed) / f"update{args.updates[-1]:04d}"
+            )[0]
             done, counts, rounds = self_play(net, env, jax.random.PRNGKey(SAMPLE_SEED))
             if not done:
                 raise RuntimeError("Incomplete self-play")
@@ -259,6 +272,8 @@ def main():
     parser.add_argument("--output", type=Path)
     parser.add_argument("--seed", type=int, default=1)
     parser.add_argument("--seeds", type=int, nargs="+", default=SEEDS)
+    parser.add_argument("--arms", nargs="+", default=ARMS)
+    parser.add_argument("--updates", type=int, nargs="+", default=[1000])
     parser.add_argument("--steps", type=int, default=10_000)
     parser.add_argument("--batch", type=int, default=1024)
     parser.add_argument("--positions", nargs="+", default=["bonus"], help="Stage 0 files")
@@ -272,8 +287,8 @@ def main():
             args.models = [
                 (f"{arm}-{seed}", run_folder(args.root, arm, seed), update)
                 for seed in args.seeds
-                for arm in ARMS
-                for update in UPDATES
+                for arm in args.arms
+                for update in args.updates
             ]
     globals()[args.task](args)
 
