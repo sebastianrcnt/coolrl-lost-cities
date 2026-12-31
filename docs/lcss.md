@@ -1,0 +1,24 @@
+# Lost Cities Strategy Suite v2 (LCSS v2)
+
+국면을 보고 보기 네 개 중 가장 좋은 수를 고르는 객관식 시험이다. 사람과 모델이 같은 형식으로 푼다. 정의와 기준은 [계획](plans/lcss-v2.md), 첫 결과는 [기록](results/scratchpad/2027-01-01-lcss-v2/README.md)에 있다. [v1](strategy-bench.md)은 옛 버전이며 점수를 서로 비교하지 않는다.
+
+```bash
+export JAX_PLATFORMS=cpu
+uv run python -m scripts.lcss verify dev        # 해시, 수순, 정답 검산
+uv run python -m scripts.lcss check             # 꼼수와 탐색 플레이어, 개발용
+uv run python -m scripts.lcss score v4 이름=체크포인트   # 모델 채점, 개발용
+uv run python -m scripts.lcss build dev         # 문제 다시 만들기, 수십 분
+```
+
+문제는 `configs/lcss-v2/{dev,test,human}.json`에 정답과 함께 들어 있다. `runs/tmp/pure3000/state.bin`은 다시 만들 때만 필요하다. score는 개발용만 채점한다. 평가용은 비교할 모델과 지표를 정한 뒤에 쓴다.
+
+## 웹 시험
+
+```bash
+uv run python -m scripts.lcss exam
+cd web && npx vite build -c vite.exam.config.ts
+cd ../runs/tmp/lcss-web && mv exam.html index.html
+tmux new-session -d -s lcss 'python3 -m http.server 5220 --bind 0.0.0.0'
+```
+
+공개 게임의 빌드와 메뉴에는 들어가지 않는다. 답은 브라우저에만 저장된다. 정답은 제출 전에 화면에 나오지 않지만 내려받은 스크립트 안에는 들어 있다.

@@ -1413,8 +1413,12 @@ def score(models):
                 float(1 - inside[at].mean()),
                 float(1 - (prob * wide).sum(1)[at].mean()),
             )
-            for a in AREAS
-            if (at := np.array([i["area"] == a for i in items])).any()
+            for a in sorted({f"{i['area']} {i['grade']}" for i in items})
+            if (
+                at := np.array(
+                    [f"{i['area']} {i['grade']}" == a and i["type"] not in EXCLUDED for i in items]
+                )
+            ).any()
         }
         results[name] = tally(items, picks)
     table(results, AREAS)
