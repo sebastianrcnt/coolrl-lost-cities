@@ -1,7 +1,8 @@
 #!/bin/bash
 # Build cuda/colors.cu for JAX: colors.sh JAX_INCLUDE_DIR OUTPUT.so [-DUNIFORM]
-# -DUNIFORM is for color_uniform, the ablation without attention scores.
-# JAX_INCLUDE_DIR is jax.ffi.include_dir(). Training uses the library named by COLORS_CUDA.
+# -DUNIFORM is for color_uniform, the ablation without attention scores in the actor.
+# JAX_INCLUDE_DIR is jax.ffi.include_dir(). Training uses the libraries named by
+# COLORS_CUDA. The ablation keeps attention in the critic: COLORS_CUDA=uniform.so:colors.so.
 set -euo pipefail
 cd "$(dirname "$0")"
 work=$(mktemp -d)

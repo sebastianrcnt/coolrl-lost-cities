@@ -13,8 +13,10 @@
 ```bash
 # 라데온
 tmux new-session -d -s train 'bash rocm/run.sh scripts/train.py --config 설정.yaml >runs/tmp/train.log 2>&1'
-# 커널 빌드. -DUNIFORM을 붙이면 어텐션 대신 평균을 쓴다
-bash cuda/colors.sh 출력.so
+# CUDA 커널 빌드. 앞 인자는 jax.ffi.include_dir()이고 COLORS_CUDA에 결과 경로를 준다
+bash cuda/colors.sh JAX_INCLUDE_DIR /절대경로/colors.so
+# color_uniform: 액터만 평균을 쓴다. CUDA는 두 커널을 COLORS_CUDA=uniform.so:colors.so로 함께 준다
+bash cuda/colors.sh JAX_INCLUDE_DIR /절대경로/uniform.so -DUNIFORM
 UNIFORM=1 bash rocm/run.sh scripts/train.py --config 설정.yaml
 ```
 

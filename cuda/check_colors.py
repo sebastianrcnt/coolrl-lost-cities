@@ -33,7 +33,7 @@ def positions(key):
 
 
 def library():
-    return colors.cuda_library() or colors.hip_kernels()
+    return colors.cuda_library(False) or colors.cuda_library(True) or colors.hip_kernels()
 
 
 def error(a, b):

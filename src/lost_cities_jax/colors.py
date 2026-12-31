@@ -167,18 +167,24 @@ def hip_kernels():
 
 
 @cache
-def cuda_library():
-    """Register the kernels of cuda/colors.cu if COLORS_CUDA names their library."""
-    path = os.environ.get("COLORS_CUDA")
-    if not path or jax.default_backend() != "gpu":
+def cuda_library(uniform=False):
+    """Register the kernels of cuda/colors.cu for networks with or without attention scores.
+
+    COLORS_CUDA names one library, or two separated by a colon: only the actor drops the
+    scores under color_uniform, so training that ablation needs both kinds."""
+    paths = os.environ.get("COLORS_CUDA")
+    if not paths or jax.default_backend() != "gpu":
         return None
-    library = ctypes.CDLL(path)
-    for name in ("color_forward", "color_backward"):
-        target = jax.ffi.pycapsule(getattr(library, name))
-        jax.ffi.register_ffi_target(name, target, platform="CUDA")
-    for name in ("color_bytes", "color_work_bytes"):
-        getattr(library, name).restype = ctypes.c_int64
-    return library
+    for library in map(ctypes.CDLL, paths.split(":")):
+        if bool(library.color_uniform()) != uniform:
+            continue
+        for name in ("color_forward", "color_backward"):
+            target = jax.ffi.pycapsule(getattr(library, name))
+            jax.ffi.register_ffi_target(f"{name}_{int(uniform)}", target, platform="CUDA")
+        for name in ("color_bytes", "color_work_bytes"):
+            getattr(library, name).restype = ctypes.c_int64
+        return library
+    return None
 
 
 def _flat(w):
@@ -189,32 +195,32 @@ def _flat(w):
     return jnp.concatenate([x.astype(jnp.float32).reshape(-1) for x in parts])
 
 
-@partial(jax.custom_vjp, nondiff_argnums=(2,))
-def cuda_net(w, obs, critic):
+@partial(jax.custom_vjp, nondiff_argnums=(2, 3))
+def cuda_net(w, obs, critic, uniform=False):
     """Logits [b, 96] or values [b, 1] of the whole network."""
-    return _cuda_forward(w, obs, critic, keep=False)[0]
+    return _cuda_forward(w, obs, critic, uniform, keep=False)[0]
 
 
-def _cuda_forward(w, obs, critic, keep=True):
+def _cuda_forward(w, obs, critic, uniform, keep=True):
     depth, n = len(w) - 2, len(obs)
-    size = cuda_library().color_bytes(n, critic, keep, depth)
+    size = cuda_library(uniform).color_bytes(n, critic, keep, depth)
     out = (
         jax.ShapeDtypeStruct((n, 1 if critic else 96), jnp.float32),
         jax.ShapeDtypeStruct((size // 2,), jnp.bfloat16),
     )
-    result, saved = jax.ffi.ffi_call("color_forward", out)(
+    result, saved = jax.ffi.ffi_call(f"color_forward_{int(uniform)}", out)(
         obs, _flat(w), critic=critic, keep=keep, depth=np.int32(depth)
     )
     return result, (w, obs, saved)
 
 
-def _cuda_backward(critic, saved, g):
+def _cuda_backward(critic, uniform, saved, g):
     w, obs, state = saved
     depth = len(w) - 2
     flat = jax.eval_shape(_flat, w)
-    size = cuda_library().color_work_bytes(len(obs), critic, depth)
+    size = cuda_library(uniform).color_work_bytes(len(obs), critic, depth)
     out = (flat, jax.ShapeDtypeStruct((size // 2,), jnp.bfloat16))
-    grads, _ = jax.ffi.ffi_call("color_backward", out)(
+    grads, _ = jax.ffi.ffi_call(f"color_backward_{int(uniform)}", out)(
         obs, _flat(w), state, g, critic=critic, depth=np.int32(depth)
     )
     at, parts = 0, {}
@@ -358,8 +364,8 @@ def logits(weights, obs, shape=Shape(), dtype=jnp.float32, hip=None):
 
     ``hip`` selects the fused Radeon kernels, by default when available.
     """
-    if hip is None and _serves(cuda_library(), shape, dtype):
-        return cuda_net(weights, obs.astype(dtype), False)
+    if hip is None and _serves(cuda_library(shape.uniform), shape, dtype):
+        return cuda_net(weights, obs.astype(dtype), False, shape.uniform)
     w = jax.tree_util.tree_map(lambda x: x.astype(dtype), weights)
     obs = obs.astype(dtype)
     if not (fused(shape, dtype) if hip is None else hip):
@@ -402,8 +408,8 @@ def critic_value(weights, obs, shape=Shape(), dtype=jnp.float32, hip=None, reado
         return jnp.concatenate(
             [critic_value(weights, x, shape, dtype, hip, readout) for x in parts]
         )
-    if hip is None and readout == "mean" and _serves(cuda_library(), shape, dtype):
-        return cuda_net(weights, obs.astype(dtype), True)[:, 0]
+    if hip is None and readout == "mean" and _serves(cuda_library(shape.uniform), shape, dtype):
+        return cuda_net(weights, obs.astype(dtype), True, shape.uniform)[:, 0]
     w = jax.tree_util.tree_map(lambda x: x.astype(dtype), weights)
     use_hip = fused(shape, dtype) if hip is None else hip
     h = critic_tokens(obs.astype(dtype)) @ w["embed"]
