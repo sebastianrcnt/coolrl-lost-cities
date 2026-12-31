@@ -2,6 +2,17 @@ import { COLOR_GLYPHS, COLOR_HEX, EXPEDITION_NAMES_KO } from "../game/cards";
 import { scoreBreakdown } from "../game/scoring";
 import type { GameState } from "../game/types";
 
+export function LiveScore({ seat, detail, round, total }: {
+  seat: "human" | "rival"; detail: string; round: number; total?: number;
+}) {
+  const player = seat === "human" ? "나" : "상대";
+  return <section className={`score-plaque score-plaque--${seat}`} aria-label={`${player} 점수`}>
+    <div><strong>{player}</strong><small title={detail}>{detail}</small></div>
+    <span>이번 판<b>{round}</b></span>
+    {total !== undefined && <span>누적<b>{total}</b></span>}
+  </section>;
+}
+
 function signed(value: number): string {
   return value > 0 ? `+${value}` : String(value);
 }

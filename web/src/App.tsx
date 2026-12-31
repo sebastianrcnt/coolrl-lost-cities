@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { emptySelection as EMPTY_SELECTION, previousDecision, replay, timeline, type RecordEntry } from "./game/timeline";
 import { Board } from "./components/Board";
 import { Card, CardBack } from "./components/Card";
-import { ResultCard, RoundOverlay } from "./components/Scoreboard";
+import { LiveScore, ResultCard, RoundOverlay } from "./components/Scoreboard";
 import { cardColor, cardName } from "./game/cards";
 import {
   boardScore,
@@ -465,9 +465,8 @@ function App() {
   return (
     <main className="app-shell">
       <div inert={!review && (match.roundComplete || (match.done && resultOpen))}>
-      <section className="score-plaque score-plaque--rival" aria-label={`상대 점수 ${scores[1]}`}>
-        <div><strong>상대 점수</strong><small>{modelMessage}</small></div><b>{scores[1]}</b>
-      </section>
+      <LiveScore seat="rival" detail={modelMessage} round={roundScores[1]}
+        total={match.totalRounds > 1 ? scores[1] : undefined} />
 
       <div className="opponent-hand" aria-label="상대 손패">
         {opponentHand.map((card) => (
@@ -571,9 +570,7 @@ function App() {
               {round + 1}
             </span>
           ))}
-          <em title={`이전 라운드 합계 ${match.carry[0]} : ${match.carry[1]}`}>
-            나 {scores[0]} · 상대 {scores[1]}
-          </em>
+          <em>누적 · 나 {scores[0]} · 상대 {scores[1]}</em>
         </div>
       )}
 
@@ -624,9 +621,8 @@ function App() {
         ))}
       </section>
 
-      <section className="score-plaque score-plaque--human" aria-label={`내 점수 ${scores[0]}`}>
-        <div><strong>나 <i /></strong><small>{state.toMove === 0 && !match.done ? "내 차례" : "현재 점수"}</small></div><b>{scores[0]}</b>
-      </section>
+      <LiveScore seat="human" detail={state.toMove === 0 && !match.done ? "내 차례" : "현재 점수"}
+        round={roundScores[0]} total={match.totalRounds > 1 ? scores[0] : undefined} />
 
       {analysis && (review
         ? <ReviewAnalysis frames={review.frames} index={review.index} onSeek={seek} />

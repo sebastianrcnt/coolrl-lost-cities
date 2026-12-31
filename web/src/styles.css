@@ -102,16 +102,9 @@ button:focus-visible { outline: 2px solid var(--gold); outline-offset: 4px; }
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.score-plaque > b { color: #e9e6dd; font: 700 30px/1 Georgia, serif; }
-.score-plaque--human > b { color: var(--gold); }
-.score-plaque i {
-  display: inline-block;
-  width: 6px;
-  height: 6px;
-  margin-left: 4px;
-  transform: rotate(45deg) translateY(-2px);
-  background: var(--gold);
-}
+.score-plaque > span { flex: 0 0 auto; min-width: 52px; text-align: right; color: #bcbcb4; font: 500 11px/1.1 Arial, sans-serif; }
+.score-plaque b { display: block; margin-top: 3px; color: #e9e6dd; font: 700 23px/1 Arial, sans-serif; font-variant-numeric: tabular-nums; }
+.score-plaque--human b { color: var(--gold); }
 
 .opponent-hand {
   position: absolute;
@@ -698,7 +691,8 @@ button.card:disabled { cursor: default; }
   }
   .score-plaque small { display: none; }
   .score-plaque strong { font-size: 12px; letter-spacing: 0.14em; }
-  .score-plaque > b { font-size: 26px; }
+  .score-plaque > span { min-width: 41px; }
+  .score-plaque b { font-size: 18px; }
 }
 
 @media (max-height: 820px) {
@@ -843,8 +837,9 @@ button.card:disabled { cursor: default; }
 @media (max-width: 1023px) {
   html, body, #root, .app-shell { min-width: 0; }
   .app-shell { height: 100dvh; min-height: 660px; --mini: clamp(58px, 17vw, 88px); }
-  .score-plaque { left: 6px; width: 104px; height: 36px; padding: 4px 7px; }
-  .score-plaque > b { font-size: 18px; }
+  .score-plaque { left: 6px; width: 104px; height: 36px; padding: 3px 4px; }
+  .score-plaque > span { font-size: 10px; min-width: 33px; }
+  .score-plaque b { font-size: 13px; margin-top: 2px; }
   .score-plaque strong { letter-spacing: 0; font-size: 11px; }
   .score-plaque--rival { top: 6px; }
   .score-plaque--human { bottom: 8px; }
@@ -890,8 +885,8 @@ button.card:disabled { cursor: default; }
   .control-stack button, .review-bar button { padding: 0 6px; height: 32px; font-size: 11px; }
   .review-bar { width: 99%; gap: 3px; flex-wrap: wrap; }
   .review-bar input { order: -1; flex-basis: 95%; margin: 0; }
-  .app-shell:has(.review-bar) .score-plaque--human { bottom: 160px; width: 70px; }
-  .app-shell:has(.review-bar) .prompt-row { left: 80px; }
+  .app-shell:has(.review-bar) .score-plaque--human { bottom: 160px; }
+  .app-shell:has(.review-bar) .prompt-row { left: 114px; }
   .result-card { width: 96%; padding: 14px 6px; }
   .result-card button { padding: 0 12px; }
   .result-table td, .result-table th { padding: 6px 2px; }
