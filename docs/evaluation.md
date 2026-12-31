@@ -78,3 +78,20 @@
 2. 확률 선택, Top1, 탐색을 구분한다. 탐색은 후보 수, 후보당 가상 배분 수, 시작 시점을 적는다. [탐색 예산별 문제 풀이](results/scratchpad/2026-12-30-f-strategy-search/README.md)와 [실전 대전](results/scratchpad/2026-12-30-f-rollout-budget/README.md)은 따로 보고한다.
 3. 상대, 배분 수, 경기 수, 벤치마크 버전과 개발용·평가용 구분을 적는다. 미측정 항목은 0으로 채우지 않는다.
 4. 구간을 계산한 단위와 방법을 명시한다. 카드 배분에 따른 오차, 문제 표본에 따른 오차, 학습 시드 간 변동을 구분한다. 단일 시드의 경기 수를 늘려도 시드 간 변동은 알 수 없다.
+
+## 실제 기보에서 평가 문제 만들기
+
+레포 루트의 Claude Code에서 [lc-review 스킬](../.claude/skills/lc-review/SKILL.md)이 [lost-cities-evaluator](../.claude/agents/lost-cities-evaluator.md)를 호출한다.
+
+| 입력 | 동작 |
+|---|---|
+| `/lc-review` | 가장 최근에 저장된 대국에서 내가 마지막으로 둔 수를 세 줄로 검토 |
+| `/lc-review list` | 최근 대국 ID 목록 |
+| `/lc-review pin 5c22ebb6` | ID 앞부분이 일치하는 대국을 고정 |
+| `/lc-review unpin` | 고정 해제 |
+| `/lc-review 5c22ebb6 3` | 해당 대국에서 양쪽 합쳐 세 번째 수를 검토 |
+| `/lc-review build` | 모인 사례와 기존 스위트를 비교하고 새 평가 후보와 검증 코드 작성 |
+
+기보가 서버에 저장된 뒤 요청할 때마다 갱신한다. 뒤로 가기 이후에는 가장 최근에 기록한 수와 연결되는 수순을 따른다. 브라우저에서 되돌리기만 한 상태는 알 수 없다. 기보에 상대 패와 미래 덱이 들어 있다. 스킬을 호출하면 사용하는 Claude 세션에서 이 정보도 읽을 수 있다.
+
+분석 파일은 runs/advisor/cases 아래에 대국과 수별로 저장한다. review.md는 전체 기보와 선택한 장면, note.md는 자문이다. runs/advisor/candidates의 초안은 검토 후 정식 문제로 채택한다. 웹 기보 없이 국면 파일을 지정해도 된다. 추출만 할 때는 `uv run python scripts/lc_review.py --game 5c22ebb6 --ply 3`처럼 실행한다.
