@@ -1,0 +1,22 @@
+# 실험 계획 목차
+
+계획은 학습이나 채점 전에 쓰고, 이후 바뀐 점은 각 문서의 변경 기록에만 더한다. 결과는 오른쪽 문서에 있다.
+
+| 계획 | 질문 | 결과 |
+|---|---|---|
+| [attention-or-mean](attention-or-mean.md) | 어텐션이 평균보다 나은가, 같은 장비에서 PPO3000까지 | 진행 중 |
+| [bonus-balanced](bonus-balanced.md) | 장수로 풀 수 없는 국면을 겪으면 점수를 비교하는가 | 진행 중 |
+| [bonus-exposure](bonus-exposure.md) | 8장 보너스를 못 배우는 것이 경험 부족 때문인가 | [결과](../results/scratchpad/2026-12-31-bonus-exposure/README.md) |
+| [lcss-v2](lcss-v2.md) | 사람과 모델이 함께 푸는 객관식 시험 | [결과](../results/scratchpad/2027-01-01-lcss-v2/README.md) |
+| [hidden-pairs](hidden-pairs.md) | 보이지 않는 카드의 추론이 답을 바꾸는가 | [결과](../results/scratchpad/2026-12-31-hidden-pairs/README.md) |
+| [one-sided-pairs](one-sided-pairs.md) | 한쪽만 채점하면 고정 습관이 통과하는가 | [결과](../results/scratchpad/2026-12-31-one-sided-pairs/README.md) |
+| [one-sided-extra-seeds](one-sided-extra-seeds.md) | 위 결과가 새 시드에서도 반복되는가 | [결과](../results/scratchpad/2026-12-31-one-sided-extra-seeds/README.md) |
+| [six-ppo1000](six-ppo1000.md) | 6개 구조를 5시드로 비교 | [결과](../results/scratchpad/2026-12-31-six-ppo1000/README.md) |
+| [overnight-seeds](overnight-seeds.md) | 단일 시드 스윕의 추가 시드 | [결과](../results/scratchpad/2026-12-31-seeds/README.md) |
+| [gamma-above](gamma-above.md) | γ가 1보다 크면 어떤가 | [결과](../results/scratchpad/2026-12-31-gamma-above/README.md) |
+| [gamma](gamma.md) | 할인율 γ 비교 | [결과](../results/scratchpad/2026-12-30-gamma/README.md) |
+| [meta-lambda](meta-lambda.md) | λ를 학습할 수 있는가 | [결과](../results/scratchpad/2026-12-30-meta-lambda/README.md) |
+| [pure-strategy](pure-strategy.md) | 최소 관측만으로 어디까지 배우는가 | [결과](../results/scratchpad/2026-12-30-pure-strategy/README.md) |
+| [gae-060-stability](gae-060-stability.md) | 중간 λ의 시드별 성능 | [결과](../results/scratchpad/2026-12-29-gae-060/README.md) |
+| [gae-seed-dispersion](gae-seed-dispersion.md) | λ와 개설 행동의 시드 간 편차 | [결과](../results/scratchpad/2026-12-29-gae-pairs/README.md) |
+| [gae-investment](gae-investment.md) | λ와 투자 시점 | [결과](../results/scratchpad/2026-12-29-gae-five/README.md) |

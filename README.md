@@ -35,7 +35,7 @@
 | [cuda](cuda/README.md), [rocm](rocm/README.md) | NVIDIA와 라데온용 커널과 실행 환경 |
 | [web](web) | 브라우저 대국, 국면 보기, LCSS v2 웹 시험 |
 | [formal](formal/README.md) | Lean 증명 |
-| [docs/plans](docs/plans), [docs/results](docs/results/README.md) | 실험 계획과 주제별 결과 목차 |
+| [docs/plans](docs/plans/README.md), [docs/results](docs/results/README.md) | 실험 계획과 주제별 결과 목차 |
 
 학습은 [실행 가이드](docs/run.md)를 따른다. 로그와 체크포인트는 Git에 넣지 않는다.
 
