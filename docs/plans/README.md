@@ -7,6 +7,7 @@
 | [attention-or-mean](attention-or-mean.md) | 어텐션이 평균보다 나은가, 같은 장비에서 PPO3000까지 | [결과](../results/scratchpad/2027-01-01-attention-or-mean/README.md) |
 | [bonus-balanced](bonus-balanced.md) | 장수로 풀 수 없는 국면을 겪으면 점수를 비교하는가 | [결과](../results/scratchpad/2027-01-01-bonus-balanced/README.md) |
 | [bonus-forget](bonus-forget.md) | 노출을 멈추면 배운 것을 잊는가 | [결과](../results/scratchpad/2027-01-01-bonus-balanced/README.md) |
+| [bonus-mean-and-dose](bonus-mean-and-dose.md) | 평균 모델도 배우는가, 적게 섞어도 남는가 | 진행 중 |
 | [bonus-exposure](bonus-exposure.md) | 8장 보너스를 못 배우는 것이 경험 부족 때문인가 | [결과](../results/scratchpad/2026-12-31-bonus-exposure/README.md) |
 | [lcss-v2](lcss-v2.md) | 사람과 모델이 함께 푸는 객관식 시험 | [결과](../results/scratchpad/2027-01-01-lcss-v2/README.md) |
 | [hidden-pairs](hidden-pairs.md) | 보이지 않는 카드의 추론이 답을 바꾸는가 | [결과](../results/scratchpad/2026-12-31-hidden-pairs/README.md) |
