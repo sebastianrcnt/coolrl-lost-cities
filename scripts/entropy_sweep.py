@@ -1,7 +1,7 @@
 """Score finished runs on the CPU, sampling their moves (temperature 1) and playing the best (0).
 
 Plan: docs/plans/mmd.md. Every row is appended to --output and finished rows are skipped.
-Opponents are v4, v5 and ``NAME=RUN:UPDATE``, which plays at the same temperature.
+Opponents are v4, v5, v5rule (V5's rule without its search) and ``NAME=RUN:UPDATE``, which plays at the same temperature.
 """
 
 import argparse
@@ -15,12 +15,17 @@ from eval_actors import load
 from pure_arena import play
 
 from lost_cities_jax import opponents as op
+from lost_cities_jax.expert_v5 import _scores
 
 plain = op.policy_logits
 
 
 def scaled(net, obs, mask, **kwargs):
     actor, temperature = net
+    if actor is None:  # V5's rule always plays its best move
+        rule = jnp.where(mask, jax.vmap(_scores)(kwargs["state"].round), -jnp.inf)
+        best = jax.nn.one_hot(rule.argmax(-1), mask.shape[-1], dtype=bool)
+        return jnp.where(best, 0.0, -1e9)
     logits = plain(actor, obs, mask, **kwargs)
     # Large finite factor: the best move wins and illegal moves stay at the bottom.
     return logits * jnp.where(temperature == 0, 1e4, 1 / jnp.maximum(temperature, 1e-4))
@@ -50,20 +55,22 @@ def main():
         run, _, update = where.rpartition(":")
         return name, load(Path(run), int(update))
 
-    rivals = [(a, None) if a in ("v4", "v5") else actor(a) for a in args.against]
+    named = ("v4", "v5", "v5rule")
+    rivals = [(a, None) if a in named else actor(a) for a in args.against]
     for text in args.runs:
         name, net = actor(text)
         for against, other in rivals:
             for t in args.temperatures:
                 if (name, against, t, 2 * args.deals) in done:
                     continue
+                bot = against in ("v4", "v5")
                 valid, totals, lead = game(
                     (net, t),
                     env,
                     seats,
                     key,
-                    against if other is None else "direct",
-                    other=None if other is None else (other, t),
+                    against if bot else "direct",
+                    other=None if bot else (other, t),
                 )
                 if not valid:
                     raise RuntimeError("Illegal move or unfinished match")
