@@ -4,7 +4,7 @@
 
 | 계획 | 질문 | 결과 |
 |---|---|---|
-| [sequential-halving](sequential-halving.md) | 자가대국 PPO가 Pepels 방식 탐색과 겨룰 만한가 | 진행 중 |
+| [sequential-halving](sequential-halving.md) | 자가대국 PPO가 Pepels 방식 탐색과 겨룰 만한가 | [결과](../results/2027-01-02-sequential-halving/README.md) |
 | [attention-or-mean](attention-or-mean.md) | 어텐션이 평균보다 나은가, 같은 장비에서 PPO3000까지 | [결과](../results/scratchpad/2027-01-01-attention-or-mean/README.md) |
 | [bonus-balanced](bonus-balanced.md) | 장수로 풀 수 없는 국면을 겪으면 점수를 비교하는가 | [결과](../results/scratchpad/2027-01-01-bonus-balanced/README.md) |
 | [bonus-forget](bonus-forget.md) | 노출을 멈추면 배운 것을 잊는가 | [결과](../results/scratchpad/2027-01-01-bonus-balanced/README.md) |

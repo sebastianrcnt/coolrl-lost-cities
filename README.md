@@ -5,6 +5,7 @@
 ## 지금까지 확인한 것
 
 - **실전은 강하다.** 색 토큰 트랜스포머는 PPO1000에서 규칙 봇 V4를 약 81%, V5를 약 54% 이긴다(5시드). [노출 실험의 기준 모델](docs/results/scratchpad/2026-12-31-bonus-exposure/README.md)
+- **탐색 없이도 탐색 봇을 이긴다.** 한 수에 1만 번 모의하는 Sequential Halving을 색 토큰 트랜스포머 PPO1000이 약 69% 이긴다(5시드). Pure MLP는 28%로 진다. [탐색과의 대전](docs/results/2027-01-02-sequential-halving/README.md)
 - **그런데 조건이 바뀌어도 답을 바꾸지 않는 문제가 많다.** 8장 보너스 문항을 한쪽만 채점하면 98~100%지만, 같은 국면에서 장수만 바꾼 쌍으로 채점하면 0~6%다. [모델 8개의 비교](docs/results/2026-12-31-color-ablation-and-bench.md), [한쪽 채점의 문제](docs/results/scratchpad/2026-12-31-one-sided-pairs/README.md)
 - **무엇을 겪게 하느냐에 따라 배우는 것이 다르다.** 장수만 세도 풀리는 보너스 국면을 섞으면 장수 규칙을, 점수를 비교해야 풀리는 국면을 섞으면 비교를 배운다. 이미 잘 두는 정책에 섞으면 실전 승률도 유지되지만, 처음부터 섞으면 대부분 약해진다. [점수 비교 국면](docs/results/scratchpad/2027-01-01-bonus-balanced/README.md)
 - **노출을 멈추면 잊는다.** 비교를 배운 다섯 시드 모두 노출 없는 자가대국 500회 만에 습관으로 돌아갔다. 노출을 계속하면 네 시드가 유지했고, 섞는 게임을 512개 중 16개에서 4개로 줄여도 같았다. 두 조건의 승률 차이는 보이지 않았다. 승률만 보면 이 차이를 알 수 없다. [같은 문서](docs/results/scratchpad/2027-01-01-bonus-balanced/README.md)
