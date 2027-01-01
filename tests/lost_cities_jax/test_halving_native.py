@@ -13,6 +13,7 @@ import pytest
 
 from lost_cities_jax import halving, halving_native
 from lost_cities_jax.engine import board_score, legal_action_mask, reset, step
+from lost_cities_jax.expert_v5 import _scores
 from lost_cities_jax.types import N_DRAW_SOURCES, N_PLACE_TYPES
 
 ROOT = Path(__file__).parents[2]
@@ -98,7 +99,43 @@ def test_every_position_matches_the_engine(kernel, rule):
     print(f"{rule}: {seen} positions")
 
 
-def test_playout_means_match(kernel):
+@pytest.mark.parametrize("rule", ["uniform", "expert"])
+def test_expert_move_matches_v5(kernel, rule):
+    n = GAMES
+    boards = jax.vmap(reset)(jax.random.split(jax.random.PRNGKey(8), n))
+
+    @jax.jit
+    def look(boards, key):
+        keys = jax.random.split(key, n)
+        pick = jax.vmap(lambda b, k: halving.playout_action(b, k, rule))(boards, keys)
+        return jax.vmap(_scores)(boards), jax.vmap(step)(boards, pick)[0]
+
+    seen = ties = 0
+    for ply in range(150):
+        live = ~np.asarray(boards.done)
+        if not live.any():
+            break
+        scores, after = look(boards, jax.random.fold_in(jax.random.PRNGKey(9), ply))
+        scores = np.asarray(scores)
+        packed = halving_native.pack(boards)
+        move, value = np.zeros((n, 3), "i4"), np.zeros(n, "f4")
+        kernel.library.halving_expert(_pointer(packed), n, _pointer(move), _pointer(value))
+        greedy = scores.argmax(1)
+        expected = halving_native.moves(packed, np.arange(n), greedy)
+        np.testing.assert_allclose(value[live], scores.max(1)[live], rtol=0, atol=2e-4)
+        every = halving_native.moves(packed, np.repeat(np.arange(n), 96), np.tile(np.arange(96), n))
+        chosen = (every.reshape(n, 96, 3) == move[:, None]).all(2)
+        # Rounding may only reorder moves whose scores are equal up to float error.
+        worth = np.where(chosen, scores, -np.inf).max(1)
+        np.testing.assert_allclose(worth[live], scores.max(1)[live], rtol=0, atol=2e-4)
+        ties += (move != expected).any(1)[live].sum()
+        seen += live.sum()
+        boards = after
+    print(f"{rule}: {seen} positions, {ties} near ties")
+
+
+@pytest.mark.parametrize("rule", ["strict", "expert"])
+def test_playout_means_match(kernel, rule):
     boards = jax.vmap(reset)(jax.random.split(jax.random.PRNGKey(6), 6))
     for ply in range(24):
         keys = jax.random.split(jax.random.PRNGKey(ply), 6)
@@ -110,15 +147,21 @@ def test_playout_means_match(kernel):
     ids, actions = ids[keep], actions[keep]
     n = 4000
     each = np.full(len(ids), n)
-    native = kernel.sums(halving_native.pack(boards), ids, actions, each, jax.random.PRNGKey(1)) / n
-    repeat = kernel.sums(halving_native.pack(boards), ids, actions, each, jax.random.PRNGKey(1)) / n
+    native = (
+        kernel.sums(halving_native.pack(boards), ids, actions, each, jax.random.PRNGKey(1), rule)
+        / n
+    )
+    repeat = (
+        kernel.sums(halving_native.pack(boards), ids, actions, each, jax.random.PRNGKey(1), rule)
+        / n
+    )
     np.testing.assert_array_equal(native, repeat)
 
     @jax.jit
     def margins(i, action, key):
         board = jax.tree.map(lambda x: x[i], boards)
         keys = jax.random.split(key, n)
-        return jax.vmap(lambda k: halving.playout(board, action, k, "strict"))(keys)
+        return jax.vmap(lambda k: halving.playout(board, action, k, rule))(keys)
 
     z = []
     for k, (i, action) in enumerate(zip(ids, actions, strict=True)):

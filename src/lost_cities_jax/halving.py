@@ -12,6 +12,7 @@ from lost_cities_jax.engine import (
     current_hand_sorted,
     legal_action_mask,
 )
+from lost_cities_jax.expert_v5 import _scores
 from lost_cities_jax.ismcts import redeal
 from lost_cities_jax.types import (
     CARDS_PER_COLOR,
@@ -19,6 +20,7 @@ from lost_cities_jax.types import (
     HAND_SIZE,
     LOC_P0_BOARD,
     LOC_P0_HAND,
+    MAX_STEPS,
     N_ACTIONS,
     N_CARDS,
     N_COLORS,
@@ -27,7 +29,7 @@ from lost_cities_jax.types import (
     PLAY,
 )
 
-RULES = ("loose", "strict", "uniform")
+RULES = ("loose", "strict", "uniform", "expert")
 CHUNK = 131_072
 _RANKS = np.maximum(np.arange(CARDS_PER_COLOR) - 1, 0) * (np.arange(CARDS_PER_COLOR) >= 3)
 
@@ -92,7 +94,12 @@ def draw_source(board, place):
 
 
 def playout_action(board, key, rule):
-    """A random move without the obvious mistakes. ``uniform`` keeps every legal move."""
+    """A random move without the obvious mistakes.
+
+    ``uniform`` keeps every legal move and ``expert`` is the greedy rule of Expert V5.
+    """
+    if rule == "expert":
+        return jnp.argmax(_scores(board))
     if rule == "uniform":
         noise = jax.random.gumbel(key, (N_ACTIONS,))
         return jnp.argmax(jnp.where(legal_action_mask(board), noise, -jnp.inf))
@@ -111,7 +118,8 @@ def playout(board, action, key, rule):
         move = playout_action(state, jax.random.fold_in(moves, state.step_count), rule)
         return _apply_legal_step(state, move)
 
-    points = board_score(jax.lax.while_loop(lambda s: ~s.done, body, first))
+    last = first.step_count + 62 if rule == "expert" else MAX_STEPS
+    points = board_score(jax.lax.while_loop(lambda s: ~s.done & (s.step_count < last), body, first))
     return points[seat] - points[1 - seat]
 
 
@@ -169,8 +177,8 @@ def choose(boards, active, key, rule, budget, chunk=CHUNK, kernel=None):
 
     ``kernel`` is a ``halving_native.Kernel`` that replaces the JAX playouts.
     """
-    if kernel is not None and rule != "strict":
-        raise ValueError("The native kernel only implements the strict rule")
+    if kernel is not None and rule not in ("strict", "expert"):
+        raise ValueError("The native kernel only implements strict and expert playouts")
     legal = np.asarray(candidates(boards)) & np.asarray(active)[:, None]
     size = legal.sum(1)
     order = np.argsort(~legal, axis=1, kind="stable")  # survivors first
@@ -187,7 +195,7 @@ def choose(boards, active, key, rule, budget, chunk=CHUNK, kernel=None):
             raise ValueError("The budget must cover every candidate once per stage")
         stage_key = jax.random.fold_in(key, stage)
         if kernel is not None:
-            totals[ids, actions] += kernel.sums(packed, ids, actions, each, stage_key)
+            totals[ids, actions] += kernel.sums(packed, ids, actions, each, stage_key, rule)
         else:
             totals += _jax_sums(boards, ids, actions, each, stage_key, rule, chunk)
         visits[ids, actions] += each

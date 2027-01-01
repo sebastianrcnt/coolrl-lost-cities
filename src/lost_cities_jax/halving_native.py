@@ -64,6 +64,11 @@ def moves(packed, ids, actions):
     return np.stack([card, rest // N_DRAW_SOURCES, rest % N_DRAW_SOURCES], 1)
 
 
+# Strict playouts finish the round. Expert V5 values an unfinished one after 62 plies.
+NATIVE_RULES = ("strict", "expert")
+HORIZON = {"strict": 400, "expert": 62}
+
+
 class Kernel:
     def __init__(self, path: Path):
         self.library = ctypes.CDLL(str(Path(path).resolve()))
@@ -72,7 +77,7 @@ class Kernel:
 
     pack = staticmethod(pack)
 
-    def sums(self, packed, ids, actions, each, key):
+    def sums(self, packed, ids, actions, each, key, rule="strict"):
         """Margin sum of every entry after ``each`` playouts."""
         entries = np.zeros(len(ids), ENTRY)
         entries["board"] = ids
@@ -88,6 +93,8 @@ class Kernel:
             len(entries),
             ctypes.c_int64(int(each.sum())),
             ctypes.c_uint64(int(words[0]) << 32 | int(words[1])),
+            NATIVE_RULES.index(rule),
+            HORIZON[rule],
             out.ctypes.data_as(ctypes.c_void_p),
         )
         return out

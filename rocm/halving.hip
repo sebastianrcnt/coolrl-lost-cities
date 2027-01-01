@@ -29,12 +29,13 @@ static void check(hipError_t e, const char *what) {
 // until REFILL lanes of the wave are free keeps the costly deal coherent. Sums are integers
 // and random numbers depend only on the job, so scheduling cannot change the result.
 __global__ void playouts(const Board *boards, const u64 *stocks, const Entry *entries, int count,
-                         int64_t jobs, u64 key, int64_t *sums, int *plies) {
+                         int64_t jobs, u64 key, int rule, int horizon, int64_t *sums,
+                         int *plies) {
   int64_t job = int64_t(blockIdx.x) * blockDim.x + threadIdx.x;
   const int64_t stride = int64_t(gridDim.x) * blockDim.x;
   Playout p;
   Random rng(0, 0);
-  int entry = 0, total = 0;
+  int entry = 0, total = 0, age = 0;
   bool busy = false;
   while (true) {
     bool want = !busy && job < jobs;
@@ -46,14 +47,16 @@ __global__ void playouts(const Board *boards, const u64 *stocks, const Entry *en
       rng = Random(key, u32(job));
       p.start(boards[e.board], stocks[e.board], {e.card, e.discard, e.source}, rng);
       busy = true;
+      age = 0;
       job += stride;
     }
     if (busy) {
       if (!p.done()) {
-        p.ply(rng);
+        p.ply(rng, rule);
         total++;
+        age++;
       }
-      if (p.done()) {
+      if (p.done() || age >= horizon) {
         atomicAdd((unsigned long long *)&sums[entry], (unsigned long long)p.margin());
         busy = false;
       }
@@ -63,7 +66,8 @@ __global__ void playouts(const Board *boards, const u64 *stocks, const Entry *en
 }
 
 extern "C" long halving_run(const Board *boards, int n, const Entry *entries, int count,
-                            int64_t jobs, u64 key, int64_t *sums) {
+                            int64_t jobs, u64 key, int rule, int horizon,
+                            int64_t *sums) {
   std::vector<u64> stocks(n);
   for (int i = 0; i < n; i++) stocks[i] = boards[i].stock();
   static char *memory = nullptr;
@@ -85,7 +89,7 @@ extern "C" long halving_run(const Board *boards, int n, const Entry *entries, in
   CHECK(hipMemset(gt, 0, d + sizeof(int)));
   const char *env = getenv("HALVING_BLOCKS");
   int blocks = env ? atoi(env) : 512;
-  playouts<<<blocks, 256>>>(gb, gs, ge, count, jobs, key, gt, gp);
+  playouts<<<blocks, 256>>>(gb, gs, ge, count, jobs, key, rule, horizon, gt, gp);
   CHECK(hipGetLastError());
   CHECK(hipMemcpy(sums, gt, d, hipMemcpyDeviceToHost));
   int plies;
@@ -94,7 +98,8 @@ extern "C" long halving_run(const Board *boards, int n, const Entry *entries, in
 }
 #else
 extern "C" long halving_run(const Board *boards, int n, const Entry *entries, int count,
-                            int64_t jobs, u64 key, int64_t *sums) {
+                            int64_t jobs, u64 key, int rule, int horizon,
+                            int64_t *sums) {
   std::vector<u64> stocks(n);
   for (int i = 0; i < n; i++) stocks[i] = boards[i].stock();
   long plies = 0;
@@ -106,12 +111,21 @@ extern "C" long halving_run(const Board *boards, int n, const Entry *entries, in
     Random rng(key, u32(job));
     Playout p;
     p.start(boards[e.board], stocks[e.board], {e.card, e.discard, e.source}, rng);
-    for (; !p.done(); plies++) p.ply(rng);
+    int age = 0;
+    for (; !p.done() && age < horizon; age++) p.ply(rng, rule);
+    plies += age;
     sums[k] += p.margin();
   }
   return plies;
 }
 #endif
+
+extern "C" void halving_expert(const Board *boards, int n, int *cards, float *score) {
+  for (int i = 0; i < n; i++) {
+    Move m = expert_move(boards[i], boards[i].stock(), score + i);
+    cards[3 * i] = m.card, cards[3 * i + 1] = m.discard, cards[3 * i + 2] = m.source;
+  }
+}
 
 // For the tests: the rule's options as card masks, every pile choice, points and one move.
 extern "C" void halving_inspect(const Board *boards, int n, const int *cards, u64 *play,
