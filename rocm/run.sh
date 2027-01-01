@@ -9,11 +9,20 @@ exec 9>.compute.lock
 flock -n 9 || { echo "GPU is busy" >&2; exit 1; }
 mkdir -p runs/tmp
 
+if [[ -c /dev/dxg ]]; then
+  devices=(--device /dev/dxg -v /usr/lib/wsl/lib/libdxcore.so:/usr/lib/libdxcore.so:ro)
+else
+  render=$(realpath -e "${RENDER_DEVICE:-/dev/dri/renderD128}")
+  [[ $render =~ ^/dev/dri/renderD[0-9]+$ && -c $render && -c /dev/kfd ]] ||
+    { echo "Check /dev/kfd and RENDER_DEVICE" >&2; exit 1; }
+  devices=(--device /dev/kfd --device "$render" --group-add "$(stat -c %g /dev/kfd)")
+fi
+
 # Command buffers crash the first PPO update. Without autotuning, XLA would pick slow
 # Triton BF16 products, so both are fixed to keep runs fast and reproducible.
 flags="--xla_gpu_enable_command_buffer= --xla_gpu_autotune_level=0 --xla_gpu_enable_triton_gemm=false"
 docker run --rm --network none --user "$(id -u):$(id -g)" --shm-size 8G \
-  --device /dev/dxg -v /usr/lib/wsl/lib/libdxcore.so:/usr/lib/libdxcore.so:ro \
+  "${devices[@]}" \
   -e XLA_FLAGS="${XLA_FLAGS-$flags}" -e HOME=/tmp -e PYTHONPATH=/work/src -e UNIFORM \
   -v "$PWD:/work:ro" -v "$PWD/runs:/work/runs" -w /work \
   "${IMAGE:-lost-cities-rocm:7.2.4}" bash -c '
