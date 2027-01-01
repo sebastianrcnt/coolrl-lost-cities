@@ -541,3 +541,21 @@ def test_entropy_reward_is_zero_sum_and_pays_the_mover():
     np.testing.assert_allclose(bonus[:, :4], -bonus[:, 4:])
     np.testing.assert_allclose(bonus[tr.actor_mask], 0.1 * tr.entropy[tr.actor_mask])
     assert (bonus[tr.actor_mask] > 0).any()
+
+
+def test_entropy_coefficient_moves_linearly_to_its_end():
+    cfg = _cfg(rollout_steps=5, batch_games=4)
+    cfg.ppo.minibatches = cfg.ppo.epochs = 1
+    cfg.run.total_updates = 4
+    state = create_match_train_state(cfg, jax.random.PRNGKey(0))
+    env = jax.vmap(match_reset)(jax.random.split(jax.random.PRNGKey(1), 4))
+    _, tr, _, _ = make_match_rollout_fn(cfg)(state, env, jax.random.PRNGKey(2))
+    adv = jnp.linspace(-1, 1, tr.value.size).reshape(tr.value.shape)
+
+    def loss(step, start, end):
+        cfg.ppo.entropy_coef, cfg.ppo.entropy_coef_end = start, end
+        args = (state.replace(step=step), tr, adv, tr.value, jax.random.PRNGKey(3), cfg)
+        return match_ppo_update(*args)[1]["loss"]
+
+    for step, same in ((0, 0.2), (1, 0.15), (4, 0.0), (9, 0.0)):
+        np.testing.assert_allclose(loss(step, 0.2, 0.0), loss(step, same, None), rtol=1e-6)

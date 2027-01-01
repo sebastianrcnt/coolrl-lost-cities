@@ -610,6 +610,10 @@ def match_ppo_update(
     adv_std = jnp.sqrt(masked_mean((flat_advantages - adv_mean) ** 2, actor_mask) + 1.0e-8)
     flat_advantages = (flat_advantages - adv_mean) / adv_std
     entropy_coef = cfg.ppo.entropy_coef
+    if cfg.ppo.entropy_coef_end is not None:
+        done = state.step / (cfg.run.total_updates * cfg.ppo.epochs * cfg.ppo.minibatches)
+        change = cfg.ppo.entropy_coef_end - entropy_coef
+        entropy_coef = entropy_coef + change * jnp.minimum(done, 1.0)
     if cfg.ppo.entropy_reward:
         # Advantages are divided by their deviation, so the same price needs the same division.
         entropy_coef = entropy_coef + cfg.ppo.entropy_reward / adv_std
