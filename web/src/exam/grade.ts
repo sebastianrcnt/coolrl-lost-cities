@@ -3,15 +3,13 @@ export interface Option {
   play: boolean;
   draw: number;
   text: string;
-  value: number;
-  why: string;
 }
 
 export interface Question {
   id: string;
   set: number;
   area: string;
-  grade: "A" | "B";
+  grade: "P" | "R";
   deck: number[];
   first: number;
   actions: number[];

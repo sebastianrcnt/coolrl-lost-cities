@@ -18,7 +18,12 @@ from lost_cities_jax.match import (
     match_score,
     match_step,
 )
-from lost_cities_jax.match_obs import match_critic_observation, match_observation, with_pile_order
+from lost_cities_jax.match_obs import (
+    MATCH_OBS_DIM,
+    match_critic_observation,
+    pure_observation,
+    with_pile_order,
+)
 from lost_cities_jax.match_ppo import MatchActorCritic
 from lost_cities_jax.ppo import JaxPPOConfig, mask_logits
 from lost_cities_jax.types import MAX_STEPS, N_CARDS
@@ -65,8 +70,11 @@ def head_to_head(
             env, key = carry
             key, action_key = jax.random.split(key)
             to_move = env.round.to_move.astype(jnp.int32)
-            obs = jax.vmap(match_observation)(env, to_move)
-            critic = jax.vmap(match_critic_observation)(env, to_move)
+            if cfg.network.pure_mlp:
+                obs = critic = jax.vmap(pure_observation)(env, to_move)
+            else:
+                critic = jax.vmap(match_critic_observation)(env, to_move)
+                obs = critic[:, :MATCH_OBS_DIM]
             if cfg.network.pile_order:
                 obs, critic = (jax.vmap(with_pile_order)(x, env.round) for x in (obs, critic))
             if cfg.network.actor == "bidi":

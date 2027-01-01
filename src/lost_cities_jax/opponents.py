@@ -34,7 +34,12 @@ from lost_cities_jax.match import (
     match_step_with_round,
 )
 from lost_cities_jax.match_eval import MATCH_SCAN_STEPS, match_bank
-from lost_cities_jax.match_obs import match_observation, with_pile_order, with_thermometers
+from lost_cities_jax.match_obs import (
+    MATCH_OBS_DIM,
+    match_observation,
+    with_pile_order,
+    with_thermometers,
+)
 from lost_cities_jax.ppo import mask_logits
 from lost_cities_jax.types import (
     CARDS_PER_COLOR,
@@ -155,7 +160,14 @@ def actor_weights(params, network=None):
         return bidi.BidiActor(
             layers["bidi"], bidi.Shape(depth=network.bidi_depth, norm=network.bidi_norm)
         )
-    base = tuple((layers[f"Dense_{i}"]["kernel"], layers[f"Dense_{i}"]["bias"]) for i in range(4))
+    depth = network.num_layers if network is not None else 3
+    base = tuple(
+        (layers[f"Dense_{i}"]["kernel"], layers[f"Dense_{i}"]["bias"]) for i in range(depth + 1)
+    )
+    if network is not None and network.pure_mlp:
+        # The arena uses the CUDA layout. Drop the JAX-only alignment zeros.
+        kernel, bias = base[0]
+        return bidi.MinimalActor(((kernel[:MATCH_OBS_DIM], bias), *base[1:]))
     return CardActor(base, layers["card_head"]) if "card_head" in layers else base
 
 

@@ -24,8 +24,8 @@ from lost_cities_jax.types import (
 )
 
 
-def observation(state: State, player: jax.Array) -> jax.Array:
-    """Return a masked player-view observation as ``float32[OBS_DIM]``."""
+def card_channels(state: State, player: jax.Array) -> jax.Array:
+    """Seat-relative public card locations, including the player's own hand."""
 
     player = jnp.asarray(player, dtype=jnp.int32)
     opponent = 1 - player
@@ -64,6 +64,15 @@ def observation(state: State, player: jax.Array) -> jax.Array:
         axis=1,
     ).astype(jnp.float32)
 
+    return channels
+
+
+def observation(state: State, player: jax.Array) -> jax.Array:
+    """Return a masked player-view observation as ``float32[OBS_DIM]``."""
+    player = jnp.asarray(player, dtype=jnp.int32)
+    opponent = 1 - player
+    channels = card_channels(state, player)
+    is_opp_hand = state.card_loc == LOC_P0_HAND + opponent
     scores = board_score(state)
     score_diff = ((scores[player] - scores[opponent]) / MAX_ABS_SCORE).reshape((1,))
     scalars = jnp.concatenate(

@@ -33,6 +33,7 @@ import LostCities.Tradeoff
 import LostCities.OpenCap
 import LostCities.CapValue
 import LostCities.Rush
+import LostCities.LateOpen
 
 /-! Public entry point and axiom audit of the game-theoretic results. -/
 #print axioms LostCities.exists_nash
@@ -396,3 +397,11 @@ import LostCities.Rush
 #print axioms LostCities.OpenCap.four_negative_iff
 #print axioms LostCities.OpenCap.exists_safe
 #print axioms LostCities.OpenCap.four_attack_iff
+#print axioms LostCities.Exchange.coupled
+#print axioms LostCities.Exchange.exchange
+#print axioms LostCities.Exchange.twin
+#print axioms LostCities.Exchange.twin_mean
+#print axioms LostCities.Exchange.twin_two
+#print axioms LostCities.Exchange.twin_three
+#print axioms LostCities.Exchange.late_open
+#print axioms LostCities.Exchange.late_open_info
