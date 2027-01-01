@@ -4,7 +4,7 @@
     python -m scripts.lcss verify SPLIT     plain-Python replay, legality and hashes
     python -m scripts.lcss exam             questions.json of the web exam
     python -m scripts.lcss check            cheats and a search player on dev
-    python -m scripts.lcss score NAME=CHECKPOINT ...   models on dev (v4 needs no file)
+    python -m scripts.lcss score NAME=CHECKPOINT ...   models on dev (v4 and v5 need no file)
 
 Definitions, thresholds and seeds were fixed in docs/plans/lcss-v2.md.
 """
@@ -30,13 +30,14 @@ NAMES = ("빨강", "파랑", "초록", "노랑", "보라")
 
 # Seed, sets wanted per type and most candidate pairs tried per type.
 SPLITS = {"dev": (90101, 16, 1500), "test": (90202, 0, 9000), "human": (90303, 0, 3000),
-          "early-dev": (90404, 0, 1500), "early-test": (90505, 0, 9000),
-          "early-human": (90606, 0, 3000)}  # fmt: skip
+          "early-dev": (90404, 0, 6000), "early-test": (90505, 0, 30000),
+          "early-human": (90606, 0, 12000)}  # fmt: skip
 GAMES = {"dev": 1024, "test": 2048, "human": 512,
-         "early-dev": 1024, "early-test": 2048, "early-human": 512}  # fmt: skip
+         "early-dev": 4096, "early-test": 8192, "early-human": 4096}  # fmt: skip
 SCREEN = 64
 PILOT = 128  # Deals for a cheap first look. It can only reject.
 DEALS = 1024
+EARLY_DEALS = (1024, 8192)  # The pilot and final deals of early questions, which vary more
 LEAD = 1.0  # Points over the second option in each reference
 SIGMA = 3.0  # The same lead in standard errors
 SCREEN_LEAD = 2.5  # The screen is noisy. Spend the long playouts on clear pairs.
@@ -779,7 +780,7 @@ def measure(policy, positions, options, deals, seed):
     return out
 
 
-def confirm(ready, references, seed, dropped):
+def confirm(ready, references, seed, dropped, stages=(PILOT, DEALS)):
     """Pairs whose two views pass with every reference on new deals, cheapest test first."""
 
     def views(pairs):
@@ -788,14 +789,14 @@ def confirm(ready, references, seed, dropped):
     results = [[[], []] for _ in ready]
     alive = list(range(len(ready)))
     for policy in references.values():
-        for deals in (PILOT, DEALS):
+        for deals in stages:
             if not alive:
                 break
             got = measure(policy, *views([ready[i] for i in alive]), deals, seed + deals)
             keep = []
             for j, i in enumerate(alive):
                 two = got[2 * j : 2 * j + 2]
-                if deals == PILOT:
+                if deals == stages[0]:
                     # New deals decide. This only saves time on pairs that would fail.
                     if two[0][1] == two[1][1] or min(v[2] for v in two) < LEAD:
                         dropped["rejected_by_pilot"] += 1
@@ -880,7 +881,10 @@ def generate(name, bases, rng, seed, wanted, tries, references, stays, known, lo
                 ready.append((p, q, facts, menu, x, y))
         if not ready:
             continue
-        got = None if grade == "A" else confirm(ready, references, seed + 7 * tried, dropped)
+        got = None if grade == "A" else confirm(
+            ready, references, seed + 7 * tried, dropped,
+            EARLY_DEALS if name in EARLY else (PILOT, DEALS),
+        )  # fmt: skip
         for i, (p, q, facts, menu, x, y) in enumerate(ready):
             if got is None:
                 a, b = 0, 1
@@ -1431,6 +1435,31 @@ def v4_choice(states, menus):
     return np.where(menus[np.arange(len(free)), free], free, forced), free
 
 
+def v5_choice(states, menus):
+    """V5's comparison on 256 deals with only the four options as candidates, and its free move."""
+    import jax
+    import jax.numpy as jnp
+
+    from lost_cities_jax import expert_v5 as v5
+    from lost_cities_jax.engine import current_hand_sorted
+
+    def limited(state, menu):
+        rule = v5._scores(state)[menu]
+        hand = current_hand_sorted(state).astype(jnp.int32)
+        seed = state.step_count * 64007 + (hand * jnp.arange(1, 9) ** 3).sum() + 123
+        keys = jax.random.split(jax.random.PRNGKey(seed), 256)
+        boards = jax.vmap(v5._sample_board, (None, 0))(state, keys)
+        mean = jax.vmap(lambda a: jax.vmap(v5._simulate, (0, None))(boards, a))(menu).mean(1)
+        total = mean + 0.21 * jnp.maximum(rule - rule.max(), -45.0)
+        # V5 never considers moves that its rule excludes, unless every option is one.
+        return menu[jnp.argmax(jnp.where((rule < -500) & (rule.max() > -500), -jnp.inf, total))]
+
+    s = jax.tree.map(jnp.asarray, states)
+    both = jax.jit(lambda x: (limited(*x), v5.expert_v5_action(x[0])))
+    forced, free = jax.lax.map(both, (s, jnp.asarray(menus.argmax(-1))), batch_size=32)
+    return np.asarray(forced), np.asarray(free)
+
+
 def equivalents(pos, option):
     """Action ids of the option. Wagers of one color in hand are the same card."""
     hand, card = pos.cards(H), option["card"]
@@ -1449,8 +1478,10 @@ def score(models, split="dev", output=None):
     results, outside = {}, {}
     for model in models:
         name, _, checkpoint = model.partition("=")
-        if name == "v4":
-            forced, free = v4_choice(states, menus.any(1))
+        if name in ("v4", "v5"):
+            forced, free = (
+                v4_choice(states, menus.any(1)) if name == "v4" else v5_choice(states, menus)
+            )
             prob = np.eye(96)[free]
             picks = menus[np.arange(len(items)), :, forced].argmax(1)
         else:
