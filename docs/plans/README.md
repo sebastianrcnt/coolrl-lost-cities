@@ -10,7 +10,8 @@
 | [bonus-mean-and-dose](bonus-mean-and-dose.md) | 평균 모델도 배우는가, 적게 섞어도 남는가 | [결과](../results/scratchpad/2027-01-01-bonus-balanced/README.md) |
 | [bonus-exposure](bonus-exposure.md) | 8장 보너스를 못 배우는 것이 경험 부족 때문인가 | [결과](../results/scratchpad/2026-12-31-bonus-exposure/README.md) |
 | [lcss-v2](lcss-v2.md) | 사람과 모델이 함께 푸는 객관식 시험 | [결과](../results/scratchpad/2027-01-01-lcss-v2/README.md) |
-| [lcss-early](lcss-early.md) | 초반(덱 30장 이상) 문제를 만들 수 있는가 | 진행 중 |
+| [lcss-early](lcss-early.md) | 초반(덱 30장 이상) 문제를 만들 수 있는가 | 중단, v3로 |
+| [lcss-v3](lcss-v3.md) | 증명과 명백한 원칙으로만 정답을 정하는 시험 | 진행 중 |
 | [hidden-pairs](hidden-pairs.md) | 보이지 않는 카드의 추론이 답을 바꾸는가 | [결과](../results/scratchpad/2026-12-31-hidden-pairs/README.md) |
 | [one-sided-pairs](one-sided-pairs.md) | 한쪽만 채점하면 고정 습관이 통과하는가 | [결과](../results/scratchpad/2026-12-31-one-sided-pairs/README.md) |
 | [one-sided-extra-seeds](one-sided-extra-seeds.md) | 위 결과가 새 시드에서도 반복되는가 | [결과](../results/scratchpad/2026-12-31-one-sided-extra-seeds/README.md) |
