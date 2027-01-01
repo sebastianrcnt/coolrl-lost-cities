@@ -31,9 +31,10 @@ unit 수집기 "%h/.local/share/ecam/ecam.py --name $remote --host $address --po
     systemctl --user daemon-reload && systemctl --user enable ecam && systemctl --user restart ecam'
 
 mkdir -p ~/.config/systemd/user
-unit 대시보드 "$here/ecam.py --name $(hostname) --port $port --peer $remote=http://$address:$port" \
+unit 대시보드 "$here/ecam.py --name $(hostname) --host 0.0.0.0 --port $port --peer $remote=http://$address:$port" \
   > ~/.config/systemd/user/ecam.service
 systemctl --user daemon-reload
 systemctl --user enable ecam
 systemctl --user restart ecam
 echo "http://localhost:$port"
+echo "http://$(ip -4 route get 1.1.1.1 | sed -n 's/.* src \([0-9.]*\).*/\1/p'):$port (같은 공유기에 연결된 폰)"
