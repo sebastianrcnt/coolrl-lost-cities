@@ -2,7 +2,7 @@ import math
 
 import pytest
 
-from scripts.pure_seed_summary import stats
+from scripts.past.pure_seed_summary import stats
 
 
 def test_training_seed_intervals():

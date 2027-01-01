@@ -45,6 +45,7 @@ from lost_cities_jax.match import (
     MatchState,
     match_legal_action_mask,
     match_reset,
+    match_reset_from,
     match_score,
     match_step_with_round,
 )
@@ -313,6 +314,37 @@ def _unpack(words: jax.Array, like):
     return jax.tree_util.tree_unflatten(treedef, out)
 
 
+@jax.jit
+def replay_last_round(orders: jax.Array, moves: jax.Array) -> tuple[MatchState, jax.Array]:
+    """Third rounds after ``moves`` on decks ``orders``, following two rounds of discards."""
+
+    def run(deck, actions):
+        first = jnp.arange(orders.shape[1], dtype=deck.dtype)
+        env = match_reset_from(jnp.stack([first, first, deck]), jnp.zeros(3))
+
+        def apply(env, action):
+            legal = match_legal_action_mask(env)[action]
+            return match_step_with_round(env, action)[0], legal
+
+        discards = jnp.full(2 * MIN_MATCH_PLIES // 3, 6, actions.dtype)
+        env, legal = jax.lax.scan(apply, env, jnp.concatenate([discards, actions]))
+        return env, legal.all()
+
+    return jax.vmap(run)(orders, moves)
+
+
+def load_starts(path: str | Path) -> MatchState:
+    with np.load(path) as data:
+        orders, moves = data["orders"], data["moves"].astype(np.int32)
+    parts = [
+        replay_last_round(orders[i : i + 4096], moves[i : i + 4096])
+        for i in range(0, len(orders), 4096)
+    ]
+    if not all(bool(legal.all()) for _, legal in parts):
+        raise ValueError(f"Illegal moves in {path}")
+    return jax.tree_util.tree_map(lambda *x: jnp.concatenate(x), *(env for env, _ in parts))
+
+
 def make_match_rollout_fn(cfg: JaxPPOConfig):
     batch = cfg.ppo.batch_games
     steps = cfg.ppo.rollout_steps
@@ -322,6 +354,11 @@ def make_match_rollout_fn(cfg: JaxPPOConfig):
     round_cut = cfg.ppo.round_cut
     if round_cut is not None and round_cut < 1:
         raise ValueError("round_cut must be positive")
+    starts, start_games = None, cfg.ppo.start_games
+    if bool(cfg.ppo.starts) != bool(start_games) or not 0 <= start_games <= batch:
+        raise ValueError("starts needs start_games between 1 and batch_games")
+    if start_games:
+        starts = load_starts(cfg.ppo.starts)
     seats = jnp.arange(N_SEATS, dtype=jnp.int32)
     games = jnp.arange(batch)
     # Dense layers cast to BF16 anyway, so storing the views that way changes no
@@ -344,6 +381,10 @@ def make_match_rollout_fn(cfg: JaxPPOConfig):
     def rollout_fn(state: TrainState, env: MatchState, rng: jax.Array):
         rng, pool_key = jax.random.split(rng)
         pool = _match_pool(pool_key, steps, batch, round_cut)
+        if starts is not None:
+            picks = jax.random.randint(
+                jax.random.fold_in(pool_key, 1), (steps, start_games), 0, len(starts.done)
+            )
         params = state.params
         if bf16:
             # Dense repeats this cast on every call; the weights are fixed here.
@@ -403,7 +444,17 @@ def make_match_rollout_fn(cfg: JaxPPOConfig):
             if round_cut is not None:
                 cut = active & ~done & (next_env.round.step_count >= round_cut)
             ended = done | cut
-            fresh = jax.tree_util.tree_map(lambda x: x[used, games], pool)
+            if starts is None:
+                fresh = jax.tree_util.tree_map(lambda x: x[used, games], pool)
+            else:
+                # These games can end every ply, more often than the pool allows for.
+                new, old = jnp.arange(start_games), batch - start_games
+                pick = picks[used[old:], new]
+                fresh = jax.tree_util.tree_map(
+                    lambda x, s: jnp.concatenate([x[used[:old], games[:old]], s[pick]]),
+                    pool,
+                    starts,
+                )
             next_env = jax.tree_util.tree_map(
                 lambda old, new: jnp.where(_broadcast_done(ended, old), new, old), next_env, fresh
             )
@@ -460,6 +511,11 @@ def make_match_rollout_fn(cfg: JaxPPOConfig):
 
         metrics = match_episode_metrics(transitions, episodes)
         metrics["cut_matches"] = jnp.sum(cut)
+        if starts is not None:
+            # Plies right after a restart, and how many of them drew the last stock card.
+            first = done[:-1, batch - start_games :]
+            metrics["start_visits"] = jnp.sum(first)
+            metrics["start_finishes"] = jnp.sum(first & (done & ~cut)[1:, batch - start_games :])
         metrics.update(behavior_metrics(samples, transitions.action, transitions.actor_mask))
         return next_env, transitions, value[-1], metrics
 

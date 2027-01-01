@@ -52,10 +52,10 @@
 ## 실행
 
 ```bash
-bash scripts/one_sided_extra.sh prepare runs/tmp/one-sided-extra
+bash scripts/past/one_sided_extra.sh prepare runs/tmp/one-sided-extra
 cd runs/tmp/one-sided-extra
-tmux new-session -d -s extra3060 'bash scripts/one_sided_extra.sh train runs/tmp/extra >train.log 2>&1'
-tmux new-session -d -s extracpu 'bash scripts/one_sided_extra.sh score runs/tmp/extra >score.log 2>&1'
+tmux new-session -d -s extra3060 'bash scripts/past/one_sided_extra.sh train runs/tmp/extra >train.log 2>&1'
+tmux new-session -d -s extracpu 'bash scripts/past/one_sided_extra.sh score runs/tmp/extra >score.log 2>&1'
 ```
 
 prepare는 소스 사본을 만들고 저장소의 3060 Ti 잠금 파일을 하드링크로 공유한다.

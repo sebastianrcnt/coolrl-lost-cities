@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from scripts import gamma_arena as arena
+from scripts.past import gamma_arena as arena
 
 
 def test_discount_grid_has_same_gpu_controls():

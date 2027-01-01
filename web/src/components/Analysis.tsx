@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { MatchState } from "../game/match";
 import type { SavedFrame } from "../game/persistence";
 import {
-  evaluate, moveLabel, policyMoves, searchMoves, type Evaluation, type Move,
+  adviser, evaluate, moveLabel, policyMoves, searchMoves, type Evaluation, type Move,
 } from "../model/analysis";
 
 /** Probability gap to the analyst's first choice that counts as a disagreement. */
@@ -43,10 +43,10 @@ function useSearch(match: MatchState) {
 
 function SearchList({ moves }: { moves: Move[] | "loading" | "failed" | null }) {
   if (moves === null) return null;
-  if (moves === "loading") return <p>F 계산 중…</p>;
-  if (moves === "failed") return <p>F 추천을 가져오지 못했습니다</p>;
+  if (moves === "loading") return <p>{adviser} 계산 중…</p>;
+  if (moves === "failed") return <p>{adviser} 추천을 가져오지 못했습니다</p>;
   const searched = moves[0].margin !== null;
-  return <MoveList title={searched ? "F · 종반 탐색 (예상 최종 점수 차)" : "F PPO3000"} moves={moves} />;
+  return <MoveList title={searched ? "F · 종반 탐색 (예상 최종 점수 차)" : adviser} moves={moves} />;
 }
 
 const singleNote = "분석 모델은 3라운드 매치로 학습해 단판에서는 참고만 하세요.";
@@ -139,7 +139,7 @@ function Position({ match, evaluation, played }: {
     <p>내가 둔 수: {label} <b>{Math.round((mine?.p ?? 0) * 100)}%</b></p>
     <MoveList title="Pure MLP PPO3000" moves={moves} />
     {search.moves === null
-      ? <button onClick={search.run}>F 추천 보기</button>
+      ? <button onClick={search.run}>{adviser} 추천 보기</button>
       : <SearchList moves={search.moves} />}
   </>;
 }

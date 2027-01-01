@@ -88,7 +88,7 @@ def test_placement_draw_interaction():
 
 
 def test_paired_contrasts():
-    from scripts.sets_comparison import compare
+    from scripts.past.sets_comparison import compare
 
     # Each deal appears twice. Moving a win from one seat to the other
     # on the same deal must give a zero paired win difference.
@@ -106,7 +106,7 @@ def test_paired_contrasts():
 
 
 def test_color_probe_maps_slots_and_draws_together():
-    from scripts.sets_color_probe import rotate
+    from scripts.past.sets_color_probe import rotate
 
     obs = np.arange(501, dtype="f")[None, :]
     obs[:, :420] = 0
@@ -138,7 +138,7 @@ def test_remaining_mean_peak_and_tied_gradient():
 
 
 def test_remaining_contrasts():
-    from scripts.sets_comparison import compare
+    from scripts.past.sets_comparison import compare
 
     margins = np.array([[0, 0, 1, 1], [-1, 1, 1, 1], [1, 1, 1, 1]])
     rows = {row["contrast"]: row for row in compare(margins, remaining=True)}
@@ -146,7 +146,7 @@ def test_remaining_contrasts():
 
 
 def test_arena_checks_resumed_update(monkeypatch, tmp_path):
-    from scripts import suit_arena
+    from scripts.past import suit_arena
 
     actor = SetsActor(jnp.zeros(VARIANTS[5].count))
     monkeypatch.setattr(suit_arena, "load_native", lambda _: (actor, 3000 * 128))

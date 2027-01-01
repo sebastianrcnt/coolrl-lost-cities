@@ -50,7 +50,7 @@
 
 ## 재현
 
-저장소 루트에서 CPU Docker 환경으로 실행한다. [생성 및 평가 코드](../../../../scripts/strategy_pairs.py)는 `runs/tmp/pured/d{50,60,70,80,90,97}/`에서 250·500·750 업데이트 파일과 최종 1,000 업데이트 파일을 읽는다. 출력은 `runs/tmp/strategy-d/pairs/`에 둔다.
+저장소 루트에서 CPU Docker 환경으로 실행한다. [생성 및 평가 코드](../../../../scripts/past/strategy_pairs.py)는 `runs/tmp/pured/d{50,60,70,80,90,97}/`에서 250·500·750 업데이트 파일과 최종 1,000 업데이트 파일을 읽는다. 출력은 `runs/tmp/strategy-d/pairs/`에 둔다.
 
 ```bash
 bash scripts/strategy_score.sh --pairs --seed 2026123002 --repeats 128

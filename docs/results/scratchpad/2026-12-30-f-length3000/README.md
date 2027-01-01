@@ -100,5 +100,5 @@ if ! cmp -s "$root/state.bin" "$root/repeat.bin"; then
 fi
 STRATEGY_ROOT="$a" bash scripts/strategy_score.sh --sets-threshold "$a" "$f/state.bin" "$root/state.bin" "$root/repeat.bin" 3000
 TRAIN_GPU=3060 DEEP_SETS=9 bash cuda/check_sets.sh "$root/state.bin"
-JAX_PLATFORMS=cpu uv run python -m scripts.sets_length_report "$a" "$a/report"
+JAX_PLATFORMS=cpu uv run python -m scripts.past.sets_length_report "$a" "$a/report"
 ```

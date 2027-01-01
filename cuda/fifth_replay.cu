@@ -1,4 +1,4 @@
-// Replay scripts/fifth_rollout.py traces with the trainer's game and legality kernels.
+// Replay scripts/past/fifth_rollout.py traces with the trainer's game and legality kernels.
 #include "game.cuh"
 #include <cstdio>
 #include <fstream>

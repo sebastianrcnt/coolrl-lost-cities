@@ -20,6 +20,7 @@ if [[ ${ARENA:-} == meta ]]; then script=meta_arena; fi
 if [[ ${ARENA:-} == gamma ]]; then script=gamma_arena; fi
 if [[ ${ARENA:-} == seeds ]]; then script=seed_arena; fi
 if [[ ${ARENA:-} == six ]]; then script=six_arena; fi
+[[ -e scripts/$script.py ]] || script=past/$script
 mkdir -p "$root/arena"
 case ${TRAIN_GPU:-3090} in
   3090) gpu=GPU-92807059-a94b-5ed5-ad34-ad2eed0b9b46; exec 9>.compute.lock ;;

@@ -70,11 +70,11 @@ V4끼리 둔 국면에서 합법적인 과거 수순을 다시 구성해 세 모
 
 ## 재현
 
-[실전 집계 코드](../../../../scripts/sets_review.py)는 모든 경기의 총점·점수 차·개설·적자·투자 수를 원본과 대조한다. 각 파일에서 좌석 교환과 같은 상대에 대한 배분 일치도 별도로 확인했다. CSV에서 weak, mid, strong은 첫 손패 구간, have7과 have8은 각 장수에 처음 도달 가능한 기회, bonus는 보너스 점수 합, used_high는 해당 행의 선수가 상대 버림에서 집어 등록한 고액패 수다. [문제 평가 코드](../../../../scripts/sets_strategy.py)의 체크포인트 해시는 fixtures.csv에 있다. 아래 변수는 순서대로 직접 대전 두 기보, V5전 두 기보, 모델 세 파일을 가리킨다.
+[실전 집계 코드](../../../../scripts/past/sets_review.py)는 모든 경기의 총점·점수 차·개설·적자·투자 수를 원본과 대조한다. 각 파일에서 좌석 교환과 같은 상대에 대한 배분 일치도 별도로 확인했다. CSV에서 weak, mid, strong은 첫 손패 구간, have7과 have8은 각 장수에 처음 도달 가능한 기회, bonus는 보너스 점수 합, used_high는 해당 행의 선수가 상대 버림에서 집어 등록한 고액패 수다. [문제 평가 코드](../../../../scripts/sets_strategy.py)의 체크포인트 해시는 fixtures.csv에 있다. 아래 변수는 순서대로 직접 대전 두 기보, V5전 두 기보, 모델 세 파일을 가리킨다.
 
 ```bash
 v=$(mktemp -d runs/tmp/f-review-XXXXXX)
-uv run python -m scripts.sets_review "$v" "$direct1" "$direct2" "$v5_1" "$v5_2"
+uv run python -m scripts.past.sets_review "$v" "$direct1" "$direct2" "$v5_1" "$v5_2"
 ln -sr "$f1" "$v/f1.bin"
 ln -sr "$f2" "$v/f2.bin"
 ln -sr "$card" "$v/card.bin"

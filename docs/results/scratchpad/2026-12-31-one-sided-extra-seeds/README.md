@@ -205,9 +205,9 @@ V4전과 시작·종료 시간을 포함해 시드당 약 34분이 걸렸다. 11
 - [checkpoints.csv](checkpoints.csv): SHA256, 학습 시간, V4전
 - [gpu3090-cells.csv](gpu3090-cells.csv), [gpu3090-stay.csv](gpu3090-stay.csv): 3090 원자료
 
-[실행 스크립트](../../../../scripts/one_sided_extra.sh)와 명령은 계획에 있다. 학습 산출물은 `runs/tmp/one-sided-extra`에 있다. 아래 명령은 그 소스 사본에서 실행한다.
+[실행 스크립트](../../../../scripts/past/one_sided_extra.sh)와 명령은 계획에 있다. 학습 산출물은 `runs/tmp/one-sided-extra`에 있다. 아래 명령은 그 소스 사본에서 실행한다.
 
 ```bash
-bash scripts/one_sided_extra.sh repeat runs/tmp/extra
-SIX=../six-20261231/runs/tmp bash scripts/one_sided_extra.sh final runs/tmp/extra
+bash scripts/past/one_sided_extra.sh repeat runs/tmp/extra
+SIX=../six-20261231/runs/tmp bash scripts/past/one_sided_extra.sh final runs/tmp/extra
 ```

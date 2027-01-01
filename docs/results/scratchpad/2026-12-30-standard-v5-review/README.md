@@ -45,7 +45,7 @@ Pure는 시드 0~4로 새로 평가했고, 표준은 시드 1~5의 기존 V5전�
 tmux new-session -d -s replay-standard 'TRAIN_GPU=3090 RECORD_MOVES=gae bash scripts/pure_arena.sh runs/tmp/gae-five-CEtdte standard'
 tmux new-session -d -s replay-pure 'TRAIN_GPU=3060 RECORD_MOVES=gae bash scripts/pure_arena.sh runs/tmp/gae-five-CEtdte pure'
 # 두 작업이 끝난 뒤
-uv run python -m scripts.gae_review runs/tmp/gae-five-CEtdte/arena runs/tmp/gae-review \
+uv run python -m scripts.past.gae_review runs/tmp/gae-five-CEtdte/arena runs/tmp/gae-review \
   --examples standard-3000-1-117 standard-3000-2-61 standard-3000-1-18
 ```
 

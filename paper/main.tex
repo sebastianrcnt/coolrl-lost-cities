@@ -1,0 +1,289 @@
+\documentclass[conference]{IEEEtran}
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{url}
+\usepackage{hyperref}
+
+\begin{document}
+
+\title{Beyond Win Rate: Counterfactual Evaluation of Self-Play Policies in Lost Cities}
+
+\author{\IEEEauthorblockN{Anonymous Authors}
+\IEEEauthorblockA{Submitted to IEEE Conference on Games (CoG)\\
+Reproducible code, frozen benchmarks, and browser demo available upon publication}}
+
+\maketitle
+
+\begin{abstract}
+Match performance is a central measure of game-playing agents, yet it provides limited information about an agent's sensitivity to specific strategic rules. We investigate this distinction in \emph{Lost Cities}, a two-player imperfect-information card game with delayed investment costs, five-color symmetry, and discrete scoring thresholds. We train search-free self-play Proximal Policy Optimization (PPO) agents across multiple neural architectures and evaluate their playing strength alongside frozen counterfactual behavioral diagnostics. Across 15 matched training seeds, lowering the generalized advantage estimation (GAE) parameter from $\lambda{=}0.97$ to $\lambda{=}0.60$ increases mean win rate against a fixed heuristic (Expert~V4) from $21.2\%$ to $59.4\%$ ($+38.3$\,pp, 95\% CI $[+36.9, +39.6]$) while reducing all-five-expedition openings from $99.1\%$ to $47.0\%$. Combining $S_5$ color-equivariant actors with a color-invariant privileged critic and training-only round truncation reaches $83.0$--$83.1\%$ against V4 and $57.8$--$58.2\%$ against a 256-determinization heuristic rollout opponent (Expert~V5) in two 3,000-update runs. Despite this competitive strength and $0.72$--$1.22\%$ conditional error on natural endgames (conditional on choosing a stock-ending move, with ending probabilities $68.1\%$ and $79.8\%$), these policies solve only $1/160$ and $4/160$ matched 8-card bonus decision-reversal pairs (and $13$--$28/160$ on a payoff-balanced variant) while answering the bonus-active side correctly in $159/160$ and $158/160$ cases. Interventions that raise bonus-pair accuracy---explicit expedition-length features or 32-rollout test-time search---fail to improve full-match win rate (and 32-rollout search drops full-match win rate to $28.8\%$). Finally, using continuation-value bounds for hidden-information interventions, we show that policies respond measurably to hidden-card availability (up to $+34.0$\,pp stop-probability shift) while rarely solving both sides of a pair ($1$--$4/160$ for 3k Color Transformer; $8.0$ and $3.0/160$ 3-seed means for 1k Color Attention), and that actions favored under worst-case response bounds can lose $10.5$--$12.2$ points against a non-extending heuristic.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Reinforcement learning, self-play, imperfect-information games, Lost Cities, permutation equivariance, counterfactual evaluation, behavioral probing.
+\end{IEEEkeywords}
+
+\section{Introduction}
+Evaluating game-playing agents primarily by head-to-head win rate or Elo against fixed opponents is standard practice in Game AI, yet aggregate match performance can coexist with severe, localized strategic blind spots~\cite{lan2022robust,wang2023adversarial}. Equally, passing one-sided behavioral probes is insufficient to certify rule sensitivity~\cite{lovering2022evaluation}, because an agent following a fixed-preference shortcut~\cite{geirhos2020shortcut} can score near $100\%$ whenever the shortcut aligns with the probed condition while failing to reverse its decision when the underlying rule changes~\cite{chen2026counterfactual}.
+
+We examine this gap in \emph{Lost Cities}~\cite{knizia1999lostcities} (classic five-expedition edition), a two-player partially observable stochastic game by Reiner Knizia. Despite compact rules---60 cards across five symmetric colors, an 8-card hand, and a 96-action discrete menu---Lost Cities combines four properties that make it an unusually clean laboratory for studying self-play reinforcement learning (RL) and counterfactual decision sensitivity:
+\begin{enumerate}
+    \item \textbf{Delayed investment costs and multipliers:} Opening an expedition starts at $-20$ points, cards must be played in strictly ascending rank order, and up to three wager (handshake) cards multiply the final expedition total (positive or negative) by $2\times$, $3\times$, or $4\times$.
+    \item \textbf{Discrete threshold discontinuities:} Reaching 8 cards in an expedition awards a flat $+20$ bonus, creating sharp decision reversals between the 7th and 8th card.
+    \item \textbf{$S_5$ color symmetry:} The five colors are strategically isomorphic, motivating color-equivariant actors and color-invariant critics~\cite{zaheer2017deep,lee2019set,muglich2022equivariant}.
+    \item \textbf{Hidden information and tempo control:} A round ends when the 44-card stock empties; drawing from public discard piles prolongs the round, creating hidden-information stop-versus-extend trade-offs and potential self-play stalling loops.
+\end{enumerate}
+
+We organize our empirical study around four research questions:
+\begin{itemize}
+    \item \textbf{RQ1 (Self-Play Strength and Stability):} How do GAE-$\lambda$ credit assignment, $S_5$-symmetric actor--critic architectures, and round truncation affect playing strength and emergent game length?
+    \item \textbf{RQ2 (One-Sided vs.\ Paired Sensitivity):} To what extent do policies that achieve high match win rates and high one-sided probe scores reverse their actions on matched decision-reversal pairs?
+    \item \textbf{RQ3 (Diagnostic-to-Match Transfer):} Do interventions that raise counterfactual diagnostic scores (explicit length features, test-time rollouts) improve full-match playing strength?
+    \item \textbf{RQ4 (Hidden Information and Opponent Models):} How do policies respond to hidden-information interventions defined via continuation-value bounds, and how does the opponent model alter optimality?
+\end{itemize}
+
+Our primary contribution is a frozen, SHA-256-verified counterfactual evaluation framework for imperfect-information card play (\texttt{lc-strategy-v1} and \texttt{hidden-pairs}) combining scoring-rule switch/stay pairs, matched behavioral interventions, and continuation-bound hidden-information pairs, together with a multi-seed empirical audit showing that strong self-play policies---including a 3,000-update Color Transformer beating a 256-determinization rollout opponent and a uniform color-pooling ablation that outperforms self-attention on 3/3 seeds---exhibit persistent fixed-preference shortcuts and striking dissociations between diagnostic competence and match strength (Fig.~\ref{fig:overview}).
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{fig1_overview.pdf}
+\caption{Summary of core empirical findings. \textbf{(a)} Across 15 matched training seeds, lowering GAE $\lambda$ from $0.97$ to $0.60$ raises Standard MLP win rate vs.\ Expert~V4 on 15/15 seeds ($21.2\% \to 59.4\%$), whereas $\lambda{=}0.50$ causes seed-dependent collapse. \textbf{(b)} On the frozen \texttt{lc-strategy-v1} test bank (B10), every strong $S_5$-equivariant architecture---including 3,000-update Color Transformer and 1,000-update Color Attention/Uniform---clusters inside the one-sided false-pass zone ($p_+ \ge 80\%$, $p_\cap < 50\%$). \textbf{(c)} Interventions on Deep Sets~F3000 that raise paired B10 accuracy (explicit one-hot length, showing both run~1 and divergent repeat; or top-4 test-time rollouts) fail to improve full-match win rate, with 32-rollout search collapsing to $28.8\%$.}
+\label{fig:overview}
+\end{figure*}
+
+\section{Background and Related Work}
+
+\subsection{Lost Cities Formulation and Observation Design}
+A match consists of three rounds whose scores sum to a zero-sum score-margin utility. Although the 60-card deck is reshuffled each round (three wager cards $w_1,w_2,w_3$ and ranks $2$--$10$ per color), rounds are coupled because the cumulative score differential determines match urgency and the cumulative score leader starts the next round (with random tie-breaking). Each player holds 8 cards (44 in stock). On each ply, the active player chooses one of 96 discrete actions $(\text{slot} \in \{0..7\}) \times (\text{play or discard}) \times (\text{stock or 5 piles})$, masked to legal moves.
+
+The standard player-observable actor input $\mathbf{o}_t \in \mathbb{R}^{501}$ encodes each card across 7 mutually exclusive states (420 channels: own hand, own expedition, opponent expedition, pile top, buried in pile, known opponent hand from prior pile draws, or unobserved), plus deck/clock scalars, per-color expedition summaries, live remaining-point summaries, round indicators, and prior-round cumulative score differential. Following asymmetric actor--critic practice~\cite{yang2022perfectdou,baisero2022unbiased,lambrechts2025theoretical}, the privileged critic observes $\mathbf{s}_t \in \mathbb{R}^{681}$ during training, appending 180 channels encoding exact hidden card locations---including the exact remaining stock order and opponent private hand. A minimal ``Pure'' variant ($\mathbb{R}^{426}$) removes engineered summaries and privileged critic features. Per-ply rewards equal the change in score differential divided by 50 with $\gamma{=}1.0$.
+
+\subsection{Related Work}
+\textbf{Lost Cities and Card-Game AI.} Prior published research on Lost Cities has focused on determinization-based search: Pepels, Cazenave, and Winands~\cite{pepels2016sequential} compared Sequential Halving, UCB flat sampling, single-observer ISMCTS~\cite{cowling2012information}, and hybrid MCTS in Lost Cities, finding that heuristic-guided flat rollouts can outperform deeper tree search (e.g., 57.6\% for Sequential Halving vs.\ MCTS at 25,000 playouts). Kowalski et al.~\cite{kowalski2026dynamic} studied dynamic resource allocation for Ensemble Determinization MCTS across Lost Cities, Jaipur, and Splendor. In broader imperfect-information games, PIMC~\cite{long2010understanding}, CFR~\cite{zinkevich2007regret}, Deep CFR~\cite{brown2019deep}, and R-NaD~\cite{perolat2022mastering} provide search and equilibrium baselines, while model-free self-play PPO~\cite{schulman2017proximal} with GAE~\cite{schulman2016high} has proven effective with masked actions in Jaipur~\cite{cutajar2023mastering} and with privileged training information in DouDizhu (\emph{PerfectDou}~\cite{yang2022perfectdou}). Notably, Fan and Farina~\cite{fan2026gae} recently showed that GAE suffers from high variance induced by future sampled actions under stochastic imperfect-information self-play---even with an exact critic---providing a theoretical lens for our GAE-$\lambda$ findings. For training-time episode truncation, Pardo et al.~\cite{pardo2018time} established the necessity of bootstrapping value estimates at artificial time limits.
+
+\textbf{Symmetry and Equivariant Architectures.} Deep Sets~\cite{zaheer2017deep} and Set Transformers~\cite{lee2019set,vaswani2017attention} enforce permutation symmetry by construction. In five-color card games, Muglich et al.~\cite{muglich2022equivariant} exploited the 120-element $S_5$ color-permutation group in Hanabi for zero-shot coordination, building on symmetry-aware training in Other-Play~\cite{hu2020otherplay}. Here we study $S_5$ equivariance in adversarial self-play: for any color permutation $g \in S_5$, an equivariant actor satisfies $\pi_\theta(g a \mid g o) = \pi_\theta(a \mid o)$ (resorting the 8 hand slots by relabeled card ID and permuting the 5 pile-draw indices while fixing the stock-draw index and global token), whereas an invariant critic satisfies $V_\phi(g s) = V_\phi(s)$.
+
+\textbf{Behavioral Probing and Counterfactual Evaluation.} Beyond aggregate win rate, McGrath et al.~\cite{mcgrath2022acquisition} probed internal representations of AlphaZero~\cite{silver2018general}, while Lovering et al.~\cite{lovering2022evaluation} evaluated Hex policies via behavioral tasks and cautioned that passing behavioral tests is not sufficient to prove concept mastery. Counterfactual interventions in RL have been studied for saliency auditing~\cite{atrey2020exploratory} and generative state explanations~\cite{olson2021counterfactual}. Most closely related to our grading protocol, Chen~\cite{chen2026counterfactual} introduced matched decision-reversing (switch) and decision-preserving (stay) game pairs requiring joint correctness on both views to probe LLMs in Purdue Football Chess. We do not claim novelty for switch/stay paired grading itself; rather, we quantify the prevalence and structure of one-sided false passes across independently trained self-play RL architectures and seeds, demonstrate diagnostic-versus-match dissociation, and extend paired counterfactuals to multi-step continuation-bound hidden-information decisions.
+
+\section{Self-Play PPO Strength, Symmetry, and Stalling (RQ1)}
+
+\subsection{Match Protocol and Heuristic Baselines}
+All match evaluations use paired-deal, seat-swapped 3-round matches: each deal is played twice with seats reversed, draws are counted in the win-rate denominator, and 95\% confidence intervals (\texttt{paired\_estimate}) are computed over per-deal paired averages (with training-seed variation reported separately via Student-$t$ intervals). We evaluate against two non-neural opponents:
+\begin{itemize}
+    \item \textbf{Expert~V4:} A rule-based heuristic that opens selectively, avoids early high-rank discards, and recovers discard-pile cards usable in open expeditions.
+    \item \textbf{Expert~V5:} A determinization-based heuristic rollout agent. At each turn, V5 ranks legal moves via tuned domain heuristics, retains up to 4 distinct candidates, samples 256 weighted determinizations of unseen cards (stock + opponent private hand), plays out up to 62 plies under greedy heuristic play, and combines the rollout margin with a capped ($0.21\times$) initial heuristic score. In 4,096 held-out matches against an early Card-Head PPO3000 policy, V5 beats V4 by $+26.22 \pm 1.91$\,pp ($25.63\% \to 51.86\%$, margin $-44.44 \to +3.67$), of which $+12.70 \pm 1.89$\,pp comes from the 256-determinization rollouts over greedy V5 heuristics alone ($39.16\%$). Consistent with Pepels et al.~\cite{pepels2016sequential}, heuristic-guided flat rollouts form a strong Lost Cities baseline.
+\end{itemize}
+
+\subsection{Sensitivity to GAE $\lambda$}
+Each PPO update collects $512 \text{ games} \times 256 \text{ plies} = 131{,}072$ transitions (updating both seats' critics every ply; match end cuts the GAE trace, round boundaries do not) and runs 4 epochs of 32 minibatches (Adam $\text{lr}{=}3{\times}10^{-4}$, $\epsilon{=}0.2$, entropy $0.01$). With $\gamma{=}1$, the GAE trace $\hat{A}_t^{(\lambda)} = \sum_{k \ge 0} \lambda^k \delta_{t+k}$ retains $73.7\%$ of its weight after 10 plies at $\lambda{=}0.97$, versus $0.61\%$ at $\lambda{=}0.60$.
+
+Table~\ref{tab:gae} reports our matched 15-seed stability study (seeds 6--20, with criteria specified prior to training following exploratory seeds 1--5) alongside the 20-seed aggregate. At default $\lambda{=}0.97$, Standard MLP opens all five expeditions in $99.1\%$ of rounds and wins only $21.17 \pm 0.99\%$ against V4. Lowering $\lambda$ to $0.60$ reduces all-five openings to $47.0\%$ and raises V4 win rate to $59.42 \pm 2.08\%$ (paired difference $+38.25$\,pp, 95\% $t$-CI $[+36.91, +39.59]$; beating $\lambda{=}0.97$ on 15/15 seeds and $\lambda{=}0.50$ on 14/15 seeds). Lowering further to $\lambda{=}0.50$ induces severe seed-dependent collapse: 12/15 seeds fall below 50\% (6 collapsing to low-opening behavior), yielding $29.74 \pm 23.60\%$ mean win rate. Consistent with Fan and Farina~\cite{fan2026gae}, long GAE horizons in stochastic imperfect-information self-play severely degrade policy learning; however, our data establish an empirical sensitivity rather than isolating advantage variance as the sole mechanism. Multi-seed tests of $\gamma \in [0.990, 1.010]$ and SPSA meta-learned $\lambda$ (4 seeds each on Pure MLP~D at PPO500, with meta-$\lambda$ compared against fixed $\lambda{=}0.80$) did not reliably outperform fixed baselines across both V4 and V5.
+
+\begin{table}[t]
+\centering
+\caption{GAE $\lambda$ Sensitivity in Standard MLP (PPO1000 vs.\ V4, 1,024 Matches/Seed, Mean $\pm$ Seed SD)}
+\label{tab:gae}
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+$\lambda$ & Seeds & Opens/Rd & All-5 (\%) & V4 Win (\%) & V4 Margin \\
+\midrule
+0.50 (matched) & 15 & $3.15 \pm 1.51$ & 25.89 & $29.74 \pm 23.60$ & $-69.27$ \\
+0.60 (matched) & 15 & $4.38 \pm 0.06$ & 46.99 & $\mathbf{59.42 \pm 2.08}$ & $\mathbf{+16.50}$ \\
+0.97 (matched) & 15 & $4.99 \pm 0.00$ & 99.13 & $21.17 \pm 0.99$ & $-52.86$ \\
+\midrule
+0.60 (all 1--20) & 20 & $4.37 \pm 0.07$ & 46.38 & $59.67 \pm 1.99$ & $+16.76$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Architecture Ladder and $S_5$-Symmetric Color Models}
+Holding $\lambda{=}0.60, \gamma{=}1.0$ fixed, we compare six native CUDA agent designs across 5 seeds at 1,000 updates (120/120 checkpoints verified bit-exact on independent same-GPU repeats): Pure MLP~D (426-dim inputs, unprivileged critic), Standard MLP (501/681-dim), Shared Card Head, and three shared-expedition architectures aggregating cross-color context via global mean (\textbf{Deep Sets~C}), mean+max of the other four colors (\textbf{Deep Sets~G}), or ordered concatenation (\textbf{Concat~F}, breaking $S_5$ symmetry). Table~\ref{tab:six} shows a clear progression: $S_5$-equivariant Deep Sets~G and~C reach $51.8\%$ and $50.2\%$ against V5, outperforming Standard MLP ($31.3\%$) and Shared Card Head ($41.8\%$). Concat~F reaches $50.5\%$ when it converges (seeds 3--5) but collapses to near-zero openings on 2/5 RTX~3090 seeds (and 1/5 RTX~3060~Ti seeds; 3/10 total).
+
+\begin{table}[t]
+\centering
+\caption{Six Native Architectures at PPO1000 (5 Seeds, $\lambda{=}0.60$, Mean $\pm$ 95\% $t$-CI, 1,024 Matches/Seed)}
+\label{tab:six}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Architecture & V4 Win (\%) & V5 Win (\%) & V5 Margin & Direct (\%) \\
+\midrule
+Pure MLP D* & $47.8 \pm 2.9$ & $15.1 \pm 1.7$ & $-76.7 \pm 5.6$ & $24.8 \pm 10.6$ \\
+Standard MLP & $59.7 \pm 2.2$ & $31.3 \pm 3.2$ & $-33.6 \pm 5.5$ & $46.4 \pm 10.3$ \\
+Shared Card Head & $69.0 \pm 2.8$ & $41.8 \pm 1.0$ & $-15.3 \pm 3.2$ & $55.7 \pm 7.8$ \\
+Concat F$^\dagger$ & $46.4 \pm 52.6$ & $30.3 \pm 34.4$ & $-191.6 \pm 328$ & $38.1 \pm 43.2$ \\
+Deep Sets C (mean) & $76.6 \pm 3.7$ & $50.2 \pm 3.4$ & $+0.7 \pm 5.0$ & $66.4 \pm 8.2$ \\
+Deep Sets G (other) & $\mathbf{77.9 \pm 1.9}$ & $\mathbf{51.8 \pm 2.1}$ & $\mathbf{+2.9 \pm 1.8}$ & $\mathbf{67.4 \pm 7.5}$ \\
+\bottomrule
+\end{tabular}
+\par\vspace{2pt}\footnotesize *Pure MLP also removes engineered features and privileged critic inputs. $^\dagger$F collapsed on seeds 1--2 (0.0\% V5); seeds 3--5 scored 51.0, 52.1, 48.5\%.
+\end{table}
+
+\textbf{Color Transformer and Color-Invariant Critic.}
+A 1-block 61-token card Transformer with minimal inputs (width 64, 4 heads) scored only $14.0$--$21.6\%$ vs.\ V4 and $1.8$--$3.1\%$ vs.\ V5 across 3 seeds (differing in inputs, width, blocks, and decoder, so this compares complete agent designs rather than isolating tokenization). In contrast, our \textbf{6-token Color Transformer} (5 color tokens + 1 global token, 2 pre-RMSNorm Set Transformer blocks without biases or positional encodings, width 128, 4 heads, 311k actor weights, low-rank play--draw coupling) preserves exact $S_5$ equivariance and reaches $74.2$--$74.7\%$ vs.\ V4 and $45.2$--$48.2\%$ vs.\ V5 at 1,000 updates with an MLP critic.
+
+Replacing the 681-dim MLP critic with a symmetric $S_5$-invariant \textbf{Color-Token Critic} (appending 36 hidden-card features per color token and averaging per-token values) raises 1,000-update performance across 3 seeds to $80.4$--$80.7\%$ vs.\ V4 and $53.4$--$56.9\%$ vs.\ V5 (beating the MLP-critic base $55.3$--$56.8\%$ directly). Continuing to 3,000 updates with \texttt{round\_cut: 100} reaches \textbf{83.1\% / 83.0\% vs.\ V4} and \textbf{58.2\% / 57.8\% vs.\ V5} (seeds 1 and 3). At 3,000 updates, however, this Color Transformer is level with the best Deep Sets~G file ($49.3$--$49.9\%$) and slightly ahead of F ($50.6$--$52.2\%$) while requiring $\approx 2\times$ wall-clock time even with custom fused CUDA kernels ($489$\,ms vs.\ $245$\,ms/update on RTX~3090).
+
+\textbf{Color Self-Attention vs.\ Uniform Color Pooling.}
+Because a 500-update pilot suggested uniform mean pooling over the 6 tokens (\texttt{color\_uniform: true}) rivaled softmax self-attention ($70.9\%$ vs.\ $69.4\%$ against V4), we trained 3 seeds each of Color Attention and Color Uniform with identical Color-Token Critics, \texttt{round\_cut: 100}, and $\lambda{=}0.60$ to 1,000 updates (Attention on RTX~3060~Ti with fused CUDA kernels; Uniform on RTX~3090 with generic JAX; hardware and kernel paths thus differ between arms). Uniform pooling achieved higher V4 win rates ($83.3\%$ vs.\ $80.5\%$), positive direct-play score margins against learned attention ($+6.40, +5.56, +9.40$; mean $+7.12 \pm 2.02$ points, with Attention winning $45.5 \pm 1.4\%$), and higher win rates against same-seed Deep Sets~G ($55.5\%$ vs.\ $51.9\%$) and~C ($57.1\%$ vs.\ $53.4\%$) in all three matched training seeds (Table~\ref{tab:color_ablation}). Because the training hardware and kernel implementations differed, these results establish the competitiveness of uniform pooling without isolating the effect of attention. Uniform also suffered heavier seed-3 stalling (751 vs.\ 29 stalled updates with $<63\%$ stock draws) and weaker hidden-card sensitivity (Table~\ref{tab:hidden}).
+
+\begin{table}[t]
+\centering
+\caption{Color Attention vs.\ Uniform Pooling (3 Seeds, PPO1000, Color Critic, \texttt{round\_cut: 100}, Mean $\pm$ Seed SD)}
+\label{tab:color_ablation}
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+Model & V4 (\%) & V5 (\%) & H2H Lead & vs.\ G (\%) & vs.\ C (\%) \\
+\midrule
+Color Attn* & $80.5 \pm 1.0$ & $54.7 \pm 2.0$ & $-7.1 \pm 2.0$ & $51.9 \pm 0.5$ & $53.4 \pm 2.5$ \\
+Color Unif* & $\mathbf{83.3 \pm 1.2}$ & $59.5^\dagger$ & $\mathbf{+7.1 \pm 2.0}$ & $\mathbf{55.5 \pm 0.8}$ & $\mathbf{57.1 \pm 0.9}$ \\
+\bottomrule
+\end{tabular}
+\par\vspace{2pt}\footnotesize *8,192 matches/seed vs.\ V4, H2H (Attention won $45.5 \pm 1.4\%$), G, and C; 1,024 vs.\ V5. Attention ran on RTX~3060~Ti (\texttt{colors.cu}); Uniform on RTX~3090 (generic JAX). $^\dagger$Uniform vs.\ V5 reports seed~1 ($59.47 \pm 2.97\%$, $+17.6$ lead); seeds 2--3 pending.
+\end{table}
+
+\subsection{Emergent Endgame Stalling and Round Truncation}
+As equivariant policies strengthen, self-play exhibits an emergent endgame stalling behavior. At 2 stock cards remaining, drawing from the stock lets the opponent end the round immediately; both players then repeatedly discard and draw from discard piles. In seed~1 of the 3,000-update Color Transformer (MLP critic), self-play stalled around update 2,814: mean plies per round rose from $47.9$ (updates 2,700--2,799) to $163.6$ (updates 2,900--2,999), stock-draw share fell from $91.9\%$ to $29.2\%$, entropy jumped from $0.45$ to $1.96$, and at 2 stock cards left $98\%$ of plies drew from a pile (vs.\ $17\%$ for the MLP), dropping V4 win rate from $79.4\%$ to $74.9\%$. With the Color-Token Critic, stalling ($<63\%$ stock draws) occurred in 245--253 of updates 100--999. Following Pardo et al.~\cite{pardo2018time}, \texttt{round\_cut: 100} replaces training matches reaching 100 plies in a round, excludes the cut transition from learning, and bootstraps earlier transitions via the critic (evaluation unchanged). Although \texttt{round\_cut: 100} did not prevent early stalling in seed~3 (223 stalled updates vs.\ 0 in seed~1), neither seed stalled after update 1,000, enabling stable 3,000-update training ($83.1\%$ V4, $58.2\%$ V5).
+
+\section{Counterfactual Strategy Diagnostics (RQ2--RQ4)}
+
+\subsection{Three-Axis Evaluation Taxonomy}
+We decouple evaluation into three axes across 12 domains (Table~\ref{tab:taxonomy}), using frozen SHA-256 test banks:
+\begin{itemize}
+    \item \textbf{\texttt{lc-strategy-v1} (test):} (i) 256 natural final-round endgames from V4 self-play; (ii) 1,920 constructed exact endgame views spanning 2 single-view exercises (\texttt{rank}, \texttt{repeat\_wager}) and 5 matched decision-reversal pair types (\texttt{open}, \texttt{multiplier}, \texttt{bonus}, \texttt{bonus20}, \texttt{bonus27}; 160 pairs each) where hand and legal action masks are identical across both views and a single prior board card reverses the optimal stock-ending action set (ties are all counted correct); and (iii) matched behavioral interventions for \texttt{tempo} ($\pm 10/\pm 30$ match lead) and opponent \texttt{denial} (blocking, with threshold control).
+    \item \textbf{\texttt{hidden-pairs} (test):} 160 switch and 160 stay pairs each for Grade~A (3 cards swapped between buried discards and unseen) and Grade~B (1 card swapped) at final-round 2 stock cards left. For action $a$ and hidden opponent hand $h \in \mathcal{H}$ ($|\mathcal{H}|{=}\binom{10}{8}{=}45$), let $L(a,h)$ be the score-margin lower bound guaranteed by a fixed continuation plan against all opponent responses and $U(a,h)$ be the upper bound achievable against an opponent acting on $h$. Grade~A eliminates action $x$ if $\exists a\;\forall h,\, L(a,h) > U(x,h)$; Grade~B eliminates $x$ if $\max_a \mathbb{E}_h[L(a,h)] > \mathbb{E}_h[U(x,h)]$ under uniform $h$. Surviving sets are disjoint across switch pairs with minimum gap $\ge 1$ point (median $3.53$ for A, $2.00$ for B). Bounds were cross-checked against a separate rules-engine enumerator by the same author with 0 mismatches across 6,679 checked actions (3,214 natural, 1,440 sampled test actions, and full 45-hand enumeration on one A and one B pair).
+\end{itemize}
+
+\begin{table}[t]
+\centering
+\caption{Three-Axis Evaluation Taxonomy and Color Transformer 3k Profile (Seeds 1 / 3)}
+\label{tab:taxonomy}
+\begin{tabular}{@{}llrr@{}}
+\toprule
+Axis & Domain (Bank Size) & Color 3k (s1 / s3) & F 3k \\
+\midrule
+\multirow{2}{*}{Strength} & vs.\ Expert V4 (8,192) & 83.1\% / 83.0\% & 82.3\% \\
+ & vs.\ Expert V5 (1,024) & 58.2\% / 57.8\% & 57.6\% \\
+\midrule
+\multirow{3}{*}{Exact Single} & Natural Endgame Err (256) & 0.72\% / 1.22\% & 0.81\% \\
+ & \texttt{repeat\_wager} (160) & 160 / 160 & 157 \\
+ & \texttt{rank} (160) & 45 / 48 & 90 \\
+\midrule
+\multirow{5}{*}{Public Pairs} & \texttt{open} (160 pairs) & 62 / 71 & 98 \\
+ & \texttt{multiplier} (160 pairs) & 58 / 51 & 93 \\
+ & \texttt{bonus} B10 (160 pairs) & 1 / 4 & 2 \\
+ & \texttt{bonus20} B20 (160 pairs) & 13 / 28 & 14 \\
+ & \texttt{bonus27} B27 (160 pairs) & 8 / 12 & 18 \\
+\midrule
+\multirow{2}{*}{Hidden Pairs} & Grade A Sw / St (160) & 3, 53 / 4, 40 & 1, 31 \\
+ & Grade B Sw / St (160) & 3, 49 / 1, 28 & 1, 35 \\
+\midrule
+\multirow{2}{*}{Interventions} & Opponent \texttt{denial} (124) & $+8.5$ / $+9.2$\,pp & $+6.2$\,pp \\
+ & \texttt{tempo10} (300) & $+2.2$ / $+2.5$\,pp & $+3.6$\,pp \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{The One-Sided Testing Illusion (RQ2)}
+Let $p_+$, $p_-$, and $p_\cap$ denote Top-1 accuracy on the rule-active view, rule-inactive view, and jointly on both views. By Fr\'echet bounds, $\max(0, p_+ + p_- - 1) \le p_\cap \le \min(p_+, p_-)$, and under independent errors $p_\cap \approx p_+ p_-$. On \texttt{bonus} (B10: playing 9 for 29 vs.\ 9 points against a 10-point alternative), the payoff gap is asymmetric ($+19$ vs.\ $-1$), whereas \texttt{bonus20} (B20: $+9$ vs.\ $-11$) is nearly balanced and \texttt{bonus27} (B27: $+2$ vs.\ $-18$) reverses the asymmetry. Reporting all three prevents misattributing small-margin estimation noise to threshold blindness.
+
+We defined an operational fixed-preference false-pass event ($p_+ \ge 80\%$ and $p_\cap < 50\%$ on forced stock-draw Top-1) prior to training 5 fresh RTX~3060~Ti seeds (seeds 6--10) across 5 native architectures, alongside 5 RTX~3090 seeds (seeds 1--5) and our Color Transformer models. Table~\ref{tab:onesided} reports all models on the \emph{exact same} \texttt{lc-strategy-v1} test bank. Across RTX~3060~Ti seeds 6--10 on B10, \texttt{card} triggered the false-pass event on 5/5 seeds, \texttt{mean} (C) on 5/5, \texttt{others} (G) on 4/5, and \texttt{concat} (F) on 4/5 (0/25 models reached 50\% paired accuracy). Crucially, on an additional confirmation bank with matched stay controls (added after initial aggregation), the action-change difference $\Delta_{\text{change}} = P(\hat{a}_1 \ne \hat{a}_2 \mid \text{switch}) - P(\hat{a}_1 \ne \hat{a}_2 \mid \text{stay})$ included zero in every architecture's 95\% CI on B10, B20, and B27, and observed joint accuracy fell $10$--$18$\,pp below the independence baseline $p_+ p_-$ on Pure MLP---consistent with policies sticking to a hand-specific card preference rather than switching at the 8-card threshold.
+
+Even our strongest 3,000-update Color Transformer (+ Color Critic) exhibits this exact pattern: on B10 it scores $99.4\%$ / $98.8\%$ one-sided yet only $0.6\%$ / $2.5\%$ paired ($159/160$ and $156/160$ pairs unchanged). On the balanced B20 test, paired accuracy rises only to $8.1\%$ / $17.5\%$ ($147/160$ and $131/160$ unchanged), and on \texttt{open} and \texttt{multiplier} one-sided accuracy ($96$--$100\%$) still masks substantial paired gaps ($32$--$44\%$).
+
+\begin{table}[t]
+\centering
+\caption{One-Sided vs.\ Paired Accuracy on \texttt{lc-strategy-v1} Test Bank (160 Pairs Each, Forced Stock Top-1)}
+\label{tab:onesided}
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+Model (Updates, Seeds) & B10 On & B10 Off & B10 Pair & B20 Pair & B27 Pair \\
+\midrule
+Standard MLP (1k, 5s)* & 65.0\% & 20.6\% & 1.6\% & 2.2\% & 1.9\% \\
+Card Head (1k, 5s)* & 92.2\% & 3.5\% & 0.6\% & 0.9\% & 0.8\% \\
+Deep Sets C (1k, 5s)* & 93.2\% & 8.0\% & 2.0\% & 4.9\% & 3.4\% \\
+Deep Sets G (1k, 5s)* & 88.8\% & 10.9\% & 0.8\% & 6.6\% & 3.0\% \\
+\midrule
+Color Transf.\ (3k, s1) & \textbf{99.4\%} & 1.3\% & \textbf{0.6\%} & 8.1\% & 5.0\% \\
+Color Transf.\ (3k, s3) & \textbf{98.8\%} & 3.8\% & \textbf{2.5\%} & 17.5\% & 7.5\% \\
+Color Attn (1k, 3s) & \textbf{100.0\%} & 2.3\% & \textbf{2.3\%} & 12.5\% & 9.8\% \\
+Color Unif (1k, 3s) & \textbf{99.2\%} & 0.8\% & \textbf{0.2\%} & 10.8\% & 11.7\% \\
+\bottomrule
+\end{tabular}
+\par\vspace{2pt}\footnotesize *5-seed means on RTX~3060~Ti (seeds 6--10) on the frozen \texttt{lc-strategy-v1} test bank.
+\end{table}
+
+\subsection{Diagnostic-to-Match Dissociation (RQ3)}
+Do interventions that improve counterfactual bonus accuracy translate to stronger match play? We examine two interventions on Deep Sets~F (PPO3000), using matched baselines for each implementation (Table~\ref{tab:dissociation}):
+\begin{enumerate}
+    \item \textbf{Explicit One-Hot Expedition Length:} Evaluated on a separate constructed puzzle bank (puzzle seed 2026123002), appending one-hot expedition lengths during training (\texttt{F-length3000}) raised paired bonus accuracy in the first run from $1/17/9$ to $52/73/92$ (zeroing those weights reverted it to $3/6/5$), but a same-seed repeat diverged numerically and scored only $4/41/55$---indicating partial, unstable sensitivity rather than a reliable fix. Moreover, the first run showed no match gain against V4 ($-0.95 \pm 0.99$\,pp), V5 ($-2.05 \pm 3.61$\,pp), or baseline F3000 ($48.9\% / 49.5\%$).
+    \item \textbf{Test-Time Rollout Search:} Evaluated on the frozen \texttt{lc-strategy-v1} bank (puzzle seed 73202), applying CUDA rollouts (32, 128, or 512 determinizations) to the top-4 policy candidates against the matched CUDA Top-1 baseline ($2/13/17$) raises forced-stock bonus accuracy to $145/159/160$. Because forced-stock exercises terminate in one move with deterministic score, this result shows that \emph{the true optimal action usually survives top-4 policy pruning even when ranked below Top-1} (the 95 remaining errors across all 1,920 views are solely top-4 omissions). Strikingly, in full 3-round matches against sampled F3000, the 32-rollout policy drops to $28.81\%$ win rate ($-34.35$ margin) vs.\ Top-1 ($50.10\%$, $+1.49$ margin), recovering to $43.07\%$ (128 rollouts) and $49.51\%$ (512 rollouts).
+\end{enumerate}
+
+\begin{table}[t]
+\centering
+\caption{Diagnostic-to-Match Dissociation on Deep Sets F (PPO3000, Matched Controls, 160 Pairs Each)}
+\label{tab:dissociation}
+\begin{tabular}{@{}lrrrrrrr@{}}
+\toprule
+Variant & Open & Mult & B10 & B20 & B27 & V5 (\%) & vs.\ F3k (\%) \\
+\midrule
+F3000 (JAX base) & 102 & 88 & 1 & 17 & 9 & 57.6 & --- \\
++ One-Hot Len (run 1) & 142 & 73 & 52 & 73 & 92 & 55.6 & 48.9 \\
++ One-Hot Len (repeat) & 103 & 61 & 4 & 41 & 55 & --- & 47.4 \\
+\midrule
+F3000 (CUDA Top-1) & 98 & 92 & 2 & 13 & 17 & --- & 50.1 \\
++ 32 Rollouts (top-4) & 124 & 143 & \textbf{145} & \textbf{159} & \textbf{160} & --- & \textbf{28.8} \\
++ 512 Rollouts (top-4) & 124 & 143 & \textbf{145} & \textbf{159} & \textbf{160} & --- & 49.5 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Hidden-Information Sensitivity and Opponent Dependence (RQ4)}
+Table~\ref{tab:hidden} reports \texttt{hidden-pairs} (test) performance. Native policies and 3k Color Transformer solve at most $0$--$4/160$ Grade~A switch pairs and $0$--$3/160$ Grade~B switch pairs, while 1k Color Attention reaches up to $11/160$ A-switch and $5/160$ B-switch ($8.0$ and $3.0/160$ 3-seed means; a trivial counting rule---stop if $\ge 4$ unseen opponent-scoring cards---solves $150/160$ A-switch while failing B-switch at $9/160$, confirming switch and stay/B sets must be reported jointly). Yet probability shifts show clear \emph{sensitivity to hidden-card availability}: our 3,000-update Color Transformer shifts stock-draw probability by $+32.3$\,pp (seed~1) and $+21.0$\,pp (seed~3) on Grade~A, and $+13.9$\,pp / $+9.4$\,pp on Grade~B (vs.\ $+5.6$\,pp / $-1.4$\,pp for F). We note two important caveats: (i) the 501-dim observation includes per-color live-point summaries that change when cards swap between buried and unseen, so Pure MLP ($+17.5$\,pp on A without summaries) provides the cleaner test of raw card-location sensitivity; and (ii) Grade~B relies on a uniform posterior (112/160 pairs survive $2\times$ likelihood tilt, 28/160 survive $4\times$, and 40/320 views conflict with a worst-case win-probability objective).
+
+\begin{table}[t]
+\centering
+\caption{Hidden-Information Pairs (\texttt{hidden-pairs} Test, 160 Pairs Each)}
+\label{tab:hidden}
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+Policy & A-Sw & A-St & B-Sw & B-St & A Shift (pp) & B Shift (pp) \\
+\midrule
+Bound Solver & 160 & 160 & 160 & 160 & $+100.0$ & $+100.0$ \\
+Count $\ge 4$ Shortcut & 150 & 99 & 9 & 115 & $+96.3$ & $+5.6$ \\
+Expert V4 & 0 & 10 & 0 & 8 & $0.0$ & $0.0$ \\
+Pure MLP (5s mean) & 1.8 & 22.8 & 0.8 & 19.2 & $+17.5$ & $+9.4$ \\
+Card Head (10k) & 3 & 40 & 0 & 45 & $+19.7$ & $+8.5$ \\
+Deep Sets F (3k) & 1 & 31 & 1 & 35 & $+5.6$ & $-1.4$ \\
+\midrule
+Color Transf.\ (3k, s1) & 3 & 53 & 3 & 49 & $+32.3$ & $+13.9$ \\
+Color Transf.\ (3k, s3) & 4 & 40 & 1 & 28 & $+21.0$ & $+9.4$ \\
+Color Attn (1k, 3s) & \textbf{8.0} & \textbf{58.0} & \textbf{3.0} & 51.3 & $\mathbf{+30.3}$ & $\mathbf{+12.9}$ \\
+Color Unif (1k, 3s) & 5.0 & 53.3 & 2.3 & \textbf{54.3} & $+19.4$ & $+6.9$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Finally, rolling out the best stop vs.\ extend moves from \texttt{hidden-pairs} across all 45 hidden hands against real opponents reveals strong opponent dependence: against self-play RL policies (which counter-extend $92$--$99\%$ of the time on Grade~A), stopping gains $+3.4$ to $+7.2$ points; against Expert~V4 (which counter-extends only $3$--$4\%$ of the time), stopping \emph{loses} $-12.2$ points (Grade~A) and $-10.5$ points (Grade~B). Benchmark labels under imperfect information must therefore explicitly state their opponent-response assumptions rather than claiming unconditional optimality.
+
+\section{Discussion and Limitations}
+Our results yield three concrete guidelines for Game AI evaluation:
+\begin{enumerate}
+    \item \textbf{Pair switch and stay counterfactuals across payoff margins:} One-sided probes certify fixed-preference shortcuts (90--99\% one-sided vs.\ 0--5\% paired), while switch-only probes can be gamed by counting heuristics (Table~\ref{tab:hidden}). Balanced payoff gaps (B20) and stay controls are essential.
+    \item \textbf{Report strength, style, and competence separately:} High win rate does not imply threshold sensitivity; conversely, 32-rollout search solves terminal probes while collapsing in full matches ($28.8\%$), and explicit length features improve probes without raising win rate.
+    \item \textbf{Separate agent comparisons from controlled ablations:} $S_5$-equivariant designs achieved large gains over flat MLPs, but hardware/kernel paths, critic privilege, and uniform-pooling baselines must be controlled before attributing gains specifically to attention.
+\end{enumerate}
+
+\textbf{Limitations.} This study examines a single game (\emph{Lost Cities}) and benchmarks against custom heuristic/rollout opponents (V4, V5) and direct self-play rather than human experts or an independently published Sequential Halving / ISMCTS implementation~\cite{pepels2016sequential,kowalski2026dynamic}. Our Color Attention vs.\ Uniform comparison ran across two GPU/kernel paths, our 3,000-update Color Transformer covers two seeds, and \texttt{hidden-pairs} uses synthetic deals (natural V4 games yielded only 5 Grade~B and 0 Grade~A single-card flips in 1,024 matches). Replicating the length intervention across independent seeds, adding an MLP with random $S_5$ color-permutation augmentation~\cite{hu2020otherplay}, and constructing hidden-information pairs that hold aggregate live-point summaries constant are direct priorities for follow-up work.
+
+\section{Conclusion}
+Self-play PPO with $\lambda{=}0.60$, $S_5$-symmetric color-token actors and critics, and training-only round truncation reaches $83.1\%$ against Expert~V4 and $58.2\%$ against a 256-determinization heuristic rollout opponent in \emph{Lost Cities}. Yet frozen counterfactual diagnostics expose persistent fixed-preference shortcuts on 8-card bonus thresholds ($98.8$--$99.4\%$ one-sided vs.\ $0.6$--$2.5\%$ paired), striking dissociations between diagnostic gains and full-match strength, and strong opponent dependence in hidden-information endgames. All frozen benchmark manifests, training configurations, reproducibility checks (bit-exact native CUDA on matched hardware/driver stacks), and a browser-based WebGPU/WASM playable demo will be released upon publication.
+
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\end{document}

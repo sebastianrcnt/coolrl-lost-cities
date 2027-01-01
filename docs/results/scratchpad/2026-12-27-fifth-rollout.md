@@ -43,6 +43,6 @@
 
 ## 재현
 
-[평가 스크립트](../../../scripts/fifth_rollout.py)는 기존 JAX GPU 평가기의 FP32 정책과 Expert V4를 사용했다. [CUDA 재생기](../../../cuda/fifth_replay.cu)는 최초 배치부터 전체 행동을 재생해 합법성, 분기 시점, 개설 수, 라운드 점수와 턴 수, 최종 점수 차를 검사했다. 모든 경기가 통과했다.
+[평가 스크립트](../../../scripts/past/fifth_rollout.py)는 기존 JAX GPU 평가기의 FP32 정책과 Expert V4를 사용했다. [CUDA 재생기](../../../cuda/fifth_replay.cu)는 최초 배치부터 전체 행동을 재생해 합법성, 분기 시점, 개설 수, 라운드 점수와 턴 수, 최종 점수 차를 검사했다. 모든 경기가 통과했다.
 
 로컬 경로는 `runs/tmp/fifth-Z9fnMV`다. `self`는 3060 Ti, `expert4`는 3090에서 Docker로 동시에 실행했다. 각각 40초, 30초 소요됐다. 체크포인트는 `runs/tmp/cuda-esGzvN/state.bin`이다. 각 출력 폴더에 국면 정보 `meta.npz`, 결과 `scores.npy`, 재생 입력을 저장했다. 결과 배열은 반복 × 조건 × 국면 × 지표 순서이며 지표는 내 라운드 점수, 상대 라운드 점수, 개설 수, 라운드 턴 수, 최종 점수 차다. `uv run python runs/tmp/fifth-Z9fnMV/summary.py`로 구간별 표를 다시 생성할 수 있다.

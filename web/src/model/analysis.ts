@@ -2,10 +2,28 @@ import { cardName, COLOR_NAMES } from "../game/cards";
 import { currentHandSorted, decodeAction } from "../game/engine";
 import { matchAdvanceRound, matchLegalActionMask, matchScore, type MatchState } from "../game/match";
 import { PLAY } from "../game/types";
-import { post, pureObservation, searchView } from "./lan";
+import { matchObservation } from "../game/matchObservation";
+import { bundled } from "./catalog";
+import { lan, post, pureObservation, searchView } from "./lan";
 
 // Experimental hints and position estimates. Everything is computed from seat
-// zero's public view, so nothing hidden can show through.
+// zero's public view, so nothing hidden can show through. The LAN build asks its
+// server, any other build runs both models in the browser.
+
+/** Name of the second adviser. */
+export const adviser = lan ? "F PPO3000" : "색 트랜스포머 PPO3000";
+
+async function analyze(observations: number[][]): Promise<{ logits: number[][]; values: number[] }> {
+  if (lan) return (await post("/api/analysis/pure", JSON.stringify(observations))).json();
+  const { loadAnalyst, run } = await import("./policy");
+  const session = await loadAnalyst(bundled("analyst-pure3000"));
+  const result = await run(session, Float32Array.from(observations.flat()), observations.length);
+  const logits = Array.from(result.logits.data as Float32Array);
+  return {
+    logits: observations.map((_, i) => logits.slice(96 * i, 96 * (i + 1))),
+    values: Array.from(result.values.data as Float32Array),
+  };
+}
 
 export interface Move {
   label: string;
@@ -57,9 +75,7 @@ export async function evaluate(matches: MatchState[]): Promise<Evaluation[]> {
     const chunk = matches.slice(start, start + 16);
     // A finished round is never seen in training; judge the next deal instead.
     const seen = chunk.map(m => m.roundComplete && !m.done ? matchAdvanceRound(m) : m);
-    const response = await post("/api/analysis/pure",
-      JSON.stringify(seen.map(m => pureObservation(m, 0))));
-    const { logits, values } = await response.json();
+    const { logits, values } = await analyze(seen.map(m => pureObservation(m, 0)));
     chunk.forEach((match, i) => {
       const [mine, theirs] = matchScore(seen[i]);
       results.push({ margin: mine - theirs + (match.done ? 0 : values[i]), logits: logits[i] });
@@ -68,8 +84,14 @@ export async function evaluate(matches: MatchState[]): Promise<Evaluation[]> {
   return results;
 }
 
-/** F's four candidates; the search reorders them when the deck is short. */
+/** The second adviser's moves. F's search reorders its four when the deck is short. */
 export async function searchMoves(match: MatchState): Promise<Move[]> {
+  if (!lan) {
+    const { loadAnalyst, run } = await import("./policy");
+    const session = await loadAnalyst(bundled("colors3000"));
+    const { logits } = await run(session, matchObservation(match, 0));
+    return policyMoves(match, Array.from(logits.data as Float32Array));
+  }
   const response = await post("/api/analysis/f", JSON.stringify(searchView(match)));
   const { candidates } = await response.json();
   return merge(match, candidates).sort((a, b) =>

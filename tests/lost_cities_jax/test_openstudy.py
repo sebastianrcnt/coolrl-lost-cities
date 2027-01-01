@@ -12,7 +12,7 @@ from lost_cities_jax.match_obs import match_observation, match_critic_observatio
 from lost_cities_jax.match_ppo import create_match_train_state, make_match_rollout_fn
 from lost_cities_jax.opponents import actor_weights, paired_bank, policy_logits
 from lost_cities_jax.ppo import load_config, mask_logits
-from scripts.opening_arena import paired, transfer_probability
+from scripts.past.opening_arena import paired, transfer_probability
 
 
 def test_optional_entropy_counts_only_active_policy_moves():

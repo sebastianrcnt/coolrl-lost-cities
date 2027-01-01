@@ -5,7 +5,7 @@ type Opponent = {
   url?: string;
 };
 
-const bundled = (name: string) => `${import.meta.env.BASE_URL}models/${name}.onnx`;
+export const bundled = (name: string) => `${import.meta.env.BASE_URL}models/${name}.onnx`;
 const catalog: Opponent[] = [
   ...[1, 2, 3, 4].map(version => ({
     id: version === 1 ? "expert" : `expert${version}`,
@@ -20,6 +20,10 @@ const catalog: Opponent[] = [
     url: bundled(`ppo${step}`),
   })),
 ];
+
+catalog.push({
+  id: "colors3000", url: bundled("colors3000"), group: "PPO · 트랜스포머", name: "색 트랜스포머 PPO 3000",
+});
 
 const responseGroup = "PPO 3000 · Expert v3 상대 추가 학습";
 const responseId = "ppo3000-expert3-1000";

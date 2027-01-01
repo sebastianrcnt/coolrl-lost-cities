@@ -43,7 +43,7 @@
 
 ## 재현
 
-아래에서 base는 기존 F의 CUDA 폴더, root는 학습 로그 첫 줄에 표시된 폴더다. 두 폴더 모두 저장소 기준 상대 경로를 쓴다. [학습 코드](../../../../cuda/sets_aux.cuh)와 [검사 코드](../../../../scripts/sets_aux_probe.py)를 사용했다.
+아래에서 base는 기존 F의 CUDA 폴더, root는 학습 로그 첫 줄에 표시된 폴더다. 두 폴더 모두 저장소 기준 상대 경로를 쓴다. [학습 코드](../../../../cuda/sets_aux.cuh)와 [검사 코드](../../../../scripts/past/sets_aux_probe.py)를 사용했다.
 
 ```bash
 tmux new-session -d -s f-aux 'TRAIN_GPU=3090 DEEP_SETS=8 GAE_LAMBDAS=0.60 SAVE_EVERY=250 REPEAT=1 bash cuda/run.sh 500 0'

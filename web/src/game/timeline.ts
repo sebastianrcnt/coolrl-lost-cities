@@ -1,3 +1,4 @@
+import { decodeAction } from "./engine";
 import { matchAdvanceRound, matchFromOrders, matchLegalActionMask, matchStep } from "./match";
 import type { SavedFrame } from "./persistence";
 import { matchFromSeed, normalizeSeed } from "./random";
@@ -19,11 +20,31 @@ export function timeline(frames: SavedFrame[]): SavedFrame[] {
     .map(f => ({ ...f, selection: emptySelection }));
 }
 
+/** The card and place of a move, without its draw. */
+export function placement(action: number): SavedFrame["selection"] {
+  const { handSlot, placeType } = decodeAction(action);
+  return { handSlot, placeType };
+}
+
+/** Position before the human's last move of the current round, or -1. */
 export function previousDecision(frames: SavedFrame[]): number {
-  for (let i = frames.length - 1; i > 0; i--) {
+  const round = frames[frames.length - 1].state.roundIdx;
+  for (let i = frames.length - 1; i > 0 && frames[i].state.roundIdx === round; i--) {
     if (frames[i].move?.player === 0) return i - 1;
   }
   return -1;
+}
+
+/** A stop of the review: a frame, or that frame after the next move's card is placed but
+ *  before its draw. */
+export interface ReviewStep {
+  index: number;
+  placed: boolean;
+}
+
+export function reviewSteps(frames: SavedFrame[]): ReviewStep[] {
+  return frames.flatMap((_, index) => frames[index + 1]?.move
+    ? [{ index, placed: false }, { index, placed: true }] : [{ index, placed: false }]);
 }
 
 export function replay(entry: RecordEntry): SavedFrame[] {

@@ -1,26 +1,38 @@
 # Lost Cities 자가대국 연구
 
-[통합 평가 가이드](docs/evaluation.md)에서 실전 성적, 플레이 성향, 전략 이해도의 계산 기준과 모델별 결과를 한눈에 볼 수 있다.
+카드 게임 Lost Cities를 자가대국 PPO로 학습시키고, 강한 에이전트가 **국면을 보고 판단하는지 습관대로 두는지**를 검사한다.
 
-[γ와 λ 조합별 성적](docs/results/scratchpad/2026-12-30-gamma/README.md)에서 할인율을 낮추었을 때 원정 개설과 실전 점수 차가 어떻게 바뀌는지 비교한다.
+## 지금까지 확인한 것
 
-[GAE λ 자동 조정 실험](docs/results/scratchpad/2026-12-30-meta-lambda/README.md)에서 전역 값, 학습 진행도, 게임 국면에 따라 λ를 학습한 결과를 비교한다.
+- **실전은 강하다.** 색 토큰 트랜스포머는 PPO1000에서 규칙 봇 V4를 약 81%, V5를 약 54% 이긴다(5시드). [노출 실험의 기준 모델](docs/results/scratchpad/2026-12-31-bonus-exposure/README.md)
+- **그런데 조건이 바뀌어도 답을 바꾸지 않는 문제가 많다.** 8장 보너스 문항을 한쪽만 채점하면 98~100%지만, 같은 국면에서 장수만 바꾼 쌍으로 채점하면 0~6%다. [모델 8개의 비교](docs/results/2026-12-31-color-ablation-and-bench.md), [한쪽 채점의 문제](docs/results/scratchpad/2026-12-31-one-sided-pairs/README.md)
+- **무엇을 겪게 하느냐에 따라 배우는 것이 다르다.** 장수만 세도 풀리는 보너스 국면을 섞으면 장수 규칙을, 점수를 비교해야 풀리는 국면을 섞으면 비교를 배운다. 이미 잘 두는 정책에 섞으면 실전 승률도 유지되지만, 처음부터 섞으면 대부분 약해진다. [점수 비교 국면](docs/results/scratchpad/2027-01-01-bonus-balanced/README.md)
+- **노출을 멈추면 잊는다.** 비교를 배운 다섯 시드 모두 노출 없는 자가대국 500회 만에 습관으로 돌아갔다. 노출을 계속하면 네 시드가 유지했고, 섞는 게임을 512개 중 16개에서 4개로 줄여도 같았다. 두 조건의 승률 차이는 보이지 않았다. 승률만 보면 이 차이를 알 수 없다. [같은 문서](docs/results/scratchpad/2027-01-01-bonus-balanced/README.md)
+- **학습을 3,000회로 늘려도 강해지지 않았다.** 자가대국이 끝나지 않는 정체가 생기고 시드 차이가 커진다. 액터의 어텐션을 평균으로 바꾼 모델과의 차이는 보이지 못했다. [PPO3000 비교와 LCSS v2](docs/results/scratchpad/2027-01-01-attention-or-mean/README.md)
 
-[전략 벤치마크 v1](docs/strategy-bench.md)에서 종반 계산, 손패에 따른 개설, 상대 견제와 템포를 검사한다. [기준 모델 비교표](docs/results/scratchpad/2026-12-30-strategy-bench-v1/comparison.md)
+## 평가
 
-[최소 관측 PPO의 5시드 결과](docs/results/scratchpad/2026-12-30-pure-five-seeds/README.md)에서 시드에 따른 변화와 종반 판단을 비교한다.
+| 도구 | 재는 것 |
+|---|---|
+| [통합 평가 가이드](docs/evaluation.md) | 대전 승률, 점수 차, 플레이 성향 |
+| [LCSS v2](docs/lcss.md) | 국면별 판단. 사람과 모델이 같은 4지선다를 푼다 |
+| [전략 벤치마크 v1](docs/strategy-bench.md) | 이전 판단력 시험. 쌍 문항의 원본 |
+| [숨은 정보 쌍](docs/results/scratchpad/2026-12-31-hidden-pairs/README.md) | 보이지 않는 카드의 추론 |
 
-[최소 관측 MLP와 전략 평가](docs/results/scratchpad/2026-12-30-pure-strategy/README.md)에서 λ별 대전 결과, 종반 점수 계산, 손패와 상대에 대한 반응을 비교한다. [재현 방법](docs/strategy.md)과 [CUDA 성능 측정](docs/results/scratchpad/2026-12-30-pure-cuda.md)을 함께 기록했다.
+## 저장소 안내
 
-[실험용 C++/CUDA 백엔드](cuda/README.md)는 RTX 3090에서 게임 시뮬레이션과 PPO 갱신을 실행한다.
+| 위치 | 내용 |
+|---|---|
+| [src/lost_cities_jax](src/lost_cities_jax) | 게임, 모델, PPO, 규칙 봇 |
+| [configs](configs) | 학습 설정과 고정한 시험 문제. 현재 모델은 [borealis-colors.yaml](configs/borealis-colors.yaml) |
+| [scripts](scripts) | 지금 쓰는 학습, 평가, 분석 도구. 끝난 실험은 [scripts/past](scripts/past/README.md) |
+| [cuda](cuda/README.md), [rocm](rocm/README.md) | NVIDIA와 라데온용 커널과 실행 환경 |
+| [web](web) | 브라우저 대국, 국면 보기, LCSS v2 웹 시험 |
+| [formal](formal/README.md) | Lean 증명 |
+| [docs/plans](docs/plans/README.md), [docs/results](docs/results/README.md) | 실험 계획과 주제별 결과 목차 |
 
-[기본 MLP PPO](configs/borealis.yaml)는 Card Head 없이 Dense 연산에 BF16을 쓰고 가중치와 Adam 상태를 FP32로 유지한다. Docker에서 측정한 [100회 학습 시간](docs/results/2026-12-27-ppo100.md)을 기록했다.
+학습은 [실행 가이드](docs/run.md)를 따른다. 로그와 체크포인트는 Git에 넣지 않는다.
 
-## Docker 전환 전 기록
+## 이전 기록
 
-- [연구 개요](archive/2026-12-27-pre-docker/README.md)와 [실험 목록](archive/2026-12-27-pre-docker/docs/notes.md)
-- [관측 오류 수정과 PPO 비교](archive/2026-12-27-pre-docker/docs/results/2026-12-18-openstudy-methods.md)
-- [R-NaD 계획](archive/2026-12-27-pre-docker/docs/plans/03-rnad.md)과 [완료한 한 시드의 결과](archive/2026-12-27-pre-docker/docs/results/2026-12-27-rnad.md)
-- [이전 실행 가이드](archive/2026-12-27-pre-docker/docs/run.md)와 [Borealis 이전 프로젝트](legacy/pre-borealis/README.md)
-
-이전 문서와 로그에 기록된 `runs/<경로>`는 현재 로컬의 `runs/archive/2026-12-27-pre-docker/<경로>`에 있다. 로그와 체크포인트는 Git에 포함하지 않는다. 이전 실행 명령은 당시 환경의 기록이며 새 실험은 [실행 가이드](docs/run.md)를 따른다.
+[Docker 전환 전 연구](archive/2026-12-27-pre-docker/README.md)와 [Borealis 이전 프로젝트](legacy/pre-borealis/README.md)를 보존한다. 그 문서의 `runs/<경로>`는 현재 로컬의 `runs/archive/2026-12-27-pre-docker/<경로>`다.

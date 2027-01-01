@@ -1,6 +1,6 @@
 from itertools import combinations
 import pytest
-from scripts.six_report import aggregate, contrasts, NAMES, SEEDS, UPDATES, FIXED
+from scripts.past.six_report import aggregate, contrasts, NAMES, SEEDS, UPDATES, FIXED
 
 
 def test_six_direct_counts_draws_and_pairs():

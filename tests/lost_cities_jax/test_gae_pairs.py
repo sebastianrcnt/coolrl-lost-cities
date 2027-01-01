@@ -2,8 +2,8 @@ import jax.numpy as jnp
 import numpy as np
 import pytest
 
-from scripts.gae_hands import averages, features, opening_mass
-from scripts.gae_pairs import fresh_decision
+from scripts.past.gae_hands import averages, features, opening_mass
+from scripts.past.gae_pairs import fresh_decision
 
 
 def test_color_opportunity_and_draw_options():

@@ -22,7 +22,15 @@ constexpr int Warps = 4;                 // of a group in the passes
 constexpr int Crew = 8, Parts = 16;      // warps of a group and partial sums for gradients
 constexpr int Shelf = 32;                // tiles that a crew shares at a time
 constexpr int Hand = 8, Rank = 8, Move = 2 + Rank, Draw = 24 * Move, Out = 256;
-constexpr float Scale = 0.17677669529663687f, Couple = 0.35355339059327373f;
+// Without scores every token averages all tokens equally, and queries and keys get no gradient.
+#ifdef UNIFORM
+constexpr float Scale = 0;
+extern "C" int color_uniform() { return 1; }
+#else
+constexpr float Scale = 0.17677669529663687f;
+extern "C" int color_uniform() { return 0; }
+#endif
+constexpr float Couple = 0.35355339059327373f;
 constexpr int MaxDepth = 8;
 
 using Quad = uint4;  // a lane's share of a tile

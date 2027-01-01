@@ -3,7 +3,7 @@ import json
 import numpy as np
 import pytest
 
-from scripts.gae_investment import (
+from scripts.past.gae_investment import (
     LAMBDAS,
     METRICS,
     SEEDS,

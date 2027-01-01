@@ -1,0 +1,13 @@
+{
+  "format": "coolrl-lost-cities-analyst-onnx-v1",
+  "model_file": "analyst-pure3000.onnx",
+  "model_size_bytes": 6151791,
+  "model_sha256": "fba629e445be4ec2c360229c86b6b1dd600e3a2783ed69ea924877347a4538f6",
+  "source_sha256": "87425360cb948796889248e4d8e08a84e6ba3b69f3283fbb36a3a635b1d16306",
+  "updates": 3000,
+  "observation_size": 426,
+  "dtype": "float32",
+  "validation_positions": 128,
+  "validation_max_logit_error": 3.0517578125e-05,
+  "validation_max_point_error": 1.52587890625e-05
+}

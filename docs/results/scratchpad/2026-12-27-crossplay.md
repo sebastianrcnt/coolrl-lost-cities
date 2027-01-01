@@ -22,11 +22,11 @@
 
 ## 재현
 
-`runs/tmp/crossplay-ntzT0z/run.sh`가 `scripts/eval_crossplay.py`를 실행했다. 배치별 점수 차와 집계 통계는 `runs/tmp/crossplay-ntzT0z/matches`에 보관했다. 380개 방향 모두 승무패 합계와 점수 차의 부호, 양쪽 점수 평균을 검산했다.
+`runs/tmp/crossplay-ntzT0z/run.sh`가 `scripts/past/eval_crossplay.py`를 실행했다. 배치별 점수 차와 집계 통계는 `runs/tmp/crossplay-ntzT0z/matches`에 보관했다. 380개 방향 모두 승무패 합계와 점수 차의 부호, 양쪽 점수 평균을 검산했다.
 
 ```bash
 report=docs/results/scratchpad/2026-12-27-crossplay.html
-uv run python scripts/growth_report.py runs/tmp/growth-PSS1II/matches "$report" --crossplay runs/tmp/crossplay-ntzT0z/matches
+uv run python scripts/past/growth_report.py runs/tmp/growth-PSS1II/matches "$report" --crossplay runs/tmp/crossplay-ntzT0z/matches
 # 서버가 중지된 경우
-tmux new-session -d -s ppo-dashboard "uv run python scripts/serve_growth.py $report --bind 192.168.0.235/24"
+tmux new-session -d -s ppo-dashboard "uv run python scripts/past/serve_growth.py $report --bind 192.168.0.235/24"
 ```

@@ -35,6 +35,6 @@
 | 4 | 3090 | 4.335 | 44.53% | 61.82% | +19.40 |
 | 5 | 3090 | 4.189 | 34.64% | 58.30% | +14.35 |
 
-시드 1~5는 [이전 결과](../2026-12-29-gae-five/seeds.csv)에서 판정 후 추가했다. GPU의 3060은 RTX 3060 Ti다. 시드 6~20은 runs/tmp/gae060-PYsjN0에서 직전과 동일한 GPU에 MODELS=1 SAME_SEED=1 SAVE_EVERY=250 REPEAT=0 GAE_LAMBDAS=0.60 설정으로 cuda/run.sh 1000을 실행했다. [평가](../../../../scripts/gae_stability.py)는 3060 Ti에서 gae_pair_eval.sh의 stability 모드를 사용했다. 14시 23분 56초부터 14시 50분 05초까지 학습·평가에 26분 9초 걸렸다. 반복 검증은 생략했다.
+시드 1~5는 [이전 결과](../2026-12-29-gae-five/seeds.csv)에서 판정 후 추가했다. GPU의 3060은 RTX 3060 Ti다. 시드 6~20은 runs/tmp/gae060-PYsjN0에서 직전과 동일한 GPU에 MODELS=1 SAME_SEED=1 SAVE_EVERY=250 REPEAT=0 GAE_LAMBDAS=0.60 설정으로 cuda/run.sh 1000을 실행했다. [평가](../../../../scripts/past/gae_stability.py)는 3060 Ti에서 gae_pair_eval.sh의 stability 모드를 사용했다. 14시 23분 56초부터 14시 50분 05초까지 학습·평가에 26분 9초 걸렸다. 반복 검증은 생략했다.
 
 [정밀 수치](ppo1000.csv) · [판정](summary.json) · [재개용 상태 파일 목록](checkpoints.csv)

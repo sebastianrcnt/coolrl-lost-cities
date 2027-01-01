@@ -9,10 +9,10 @@
 [실행 환경](run.md)과 [학습 설정](../cuda/README.md)을 준비한다. 평가는 기존 GAE 스크립트와 같은 Docker 내 JAX 환경을 쓴다. `JAX_ENV_DIR`은 `image` 파일과 `venv`가 있는 로컬 폴더다. 기본 경로는 `runs/tmp/scratch-ppo1000-HFdJMP`다. 학습 스크립트는 같은 폴더에 기존 실행이 있으면 멈춘다.
 
 ```bash
-tmux new-session -d -s pure3090 'bash scripts/pure_train.sh 3090'
-tmux new-session -d -s pure3060 'bash scripts/pure_train.sh 3060'
+tmux new-session -d -s pure3090 'bash scripts/past/pure_train.sh 3090'
+tmux new-session -d -s pure3060 'bash scripts/past/pure_train.sh 3060'
 # 두 작업 종료 후
-tmux new-session -d -s pure-suite 'bash scripts/pure_suite.sh'
+tmux new-session -d -s pure-suite 'bash scripts/past/pure_suite.sh'
 ```
 
 평가만 반복할 때는 아래 단계를 선택해서 실행할 수 있다. 예를 들어 국면을 모은 뒤 `infer --lambdas 60 --updates 1000`과 `bash scripts/strategy_score.sh --lambdas 60 --updates 1000`을 실행하면 해당 모델의 고정 국면 평가만 수행한다.
@@ -35,7 +35,7 @@ tmux new-session -d -s pure-suite 'bash scripts/pure_suite.sh'
 결과 폴더에 모은 CSV로 오프라인 비교표를 다시 만들 수 있다. 이때 24개 모델의 원본·재실행·고정 국면·대전 해시를 대조하고 대전 수를 확인한다.
 
 ```bash
-uv run python scripts/strategy_dashboard.py docs/results/scratchpad/2026-12-30-pure-strategy \
+uv run python scripts/past/strategy_dashboard.py docs/results/scratchpad/2026-12-30-pure-strategy \
   docs/results/scratchpad/2026-12-30-pure-arena/matches.csv
 ```
 
@@ -44,14 +44,14 @@ uv run python scripts/strategy_dashboard.py docs/results/scratchpad/2026-12-30-p
 첫 실행에서 생성한 `runs/tmp/strategy-d/positions.npz`와 `positions.json`을 그대로 쓴다. 아래 두 학습 세션이 모두 끝난 시드부터 CPU 평가를 시작할 수 있다. 대전은 해당 GPU에서 학습이 끝난 후 실행한다. 원래 시드 0의 집계는 저장소의 2026-12-30 결과 폴더에서 읽는다.
 
 ```bash
-tmux new-session -d -s d5-3090 'set -e; for s in 1 2 3 4; do bash scripts/pure_train.sh 3090 runs/tmp/pure5/s$s "$s" 60 80 97 90; done'
-tmux new-session -d -s d5-3060 'set -e; for s in 1 2 3 4; do bash scripts/pure_train.sh 3060 runs/tmp/pure5/s$s "$s" 50 70; done'
+tmux new-session -d -s d5-3090 'set -e; for s in 1 2 3 4; do bash scripts/past/pure_train.sh 3090 runs/tmp/pure5/s$s "$s" 60 80 97 90; done'
+tmux new-session -d -s d5-3060 'set -e; for s in 1 2 3 4; do bash scripts/past/pure_train.sh 3060 runs/tmp/pure5/s$s "$s" 50 70; done'
 # 학습 후
-for s in 1 2 3 4; do bash scripts/pure_seed_suite.sh runs/tmp/pure5/s$s "$s" || break; done
+for s in 1 2 3 4; do bash scripts/past/pure_seed_suite.sh runs/tmp/pure5/s$s "$s" || break; done
 tmux new-session -d -s d5-a 'set -e; for s in 1 3; do TRAIN_GPU=3060 bash scripts/pure_arena.sh runs/tmp/pure5/s$s "$s"; done'
 tmux new-session -d -s d5-b 'set -e; for s in 2 4; do TRAIN_GPU=3090 bash scripts/pure_arena.sh runs/tmp/pure5/s$s "$s"; done'
 # 모든 평가 후
-uv run python -m scripts.pure_seed_summary runs/tmp/pure5 runs/tmp/pure5/report
+uv run python -m scripts.past.pure_seed_summary runs/tmp/pure5 runs/tmp/pure5/report
 ```
 
 ## 해석할 때

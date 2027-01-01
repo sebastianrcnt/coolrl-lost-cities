@@ -1,0 +1,21 @@
+{
+  "format": "coolrl-lost-cities-match-onnx-v1",
+  "codename": "colors3000",
+  "model_file": "colors3000.onnx",
+  "model_size_bytes": 1259404,
+  "model_sha256": "d338bdf57ef14535af0027f9b137585678c711a8cebaca93c3c033af84cc7201",
+  "source_checkpoint": "runs/tmp/cut3000/cut-1/2026-12-31_111753_borealis-colors/update3000",
+  "source_config": "config.json",
+  "observation_size": 501,
+  "action_size": 96,
+  "actor": "color",
+  "width": 128,
+  "depth": 2,
+  "head": 32,
+  "uniform": false,
+  "ffn": 2,
+  "dtype": "float32",
+  "validation_positions": 4557,
+  "validation_max_probability_error": 7.867813110351562e-06,
+  "validation_max_abs_error": 8.20159912109375e-05
+}

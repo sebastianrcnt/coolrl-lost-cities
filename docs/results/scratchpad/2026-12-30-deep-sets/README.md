@@ -29,7 +29,7 @@ V5전 기보에서 라운드당 버림패 인출은 1.040장, 가져와 다시 �
 
 ## 구현과 조건
 
-[CUDA 구현 및 실행법](../../../../cuda/README.md#계층적-deep-sets-액터) · [대전 코드](../../../../scripts/suit_arena.py) · [대칭성 검사](../../../../tests/lost_cities_jax/test_deep_sets.py)
+[CUDA 구현 및 실행법](../../../../cuda/README.md#계층적-deep-sets-액터) · [대전 코드](../../../../scripts/past/suit_arena.py) · [대칭성 검사](../../../../tests/lost_cities_jax/test_deep_sets.py)
 
 기존 공개 입력 501개와 681 입력 독립 MLP 크리틱을 유지했다. 손패 8개와 인출처 6개가 같은 디코더를 통과한다. 색별 카드 임베딩 합과 다섯 색 평균을 사용한다. 액터는 16,064개 저장값 중 정렬용 패딩 320개를 제외한 15,744개가 출력에 관여한다. CUDA에서 관측은 기존 BF16을 사용하고 액터 행렬곱은 FP32다. 별도의 기본 MLP 로짓은 없다.
 
