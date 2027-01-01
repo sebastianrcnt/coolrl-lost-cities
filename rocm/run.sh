@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Run a Python script on the Radeon GPU: bash rocm/run.sh scripts/train.py [args]
-# UNIFORM=1 builds the color kernels for color_uniform, the ablation without attention scores.
+# UNIFORM=1 also builds the color kernels for color_uniform, the ablation without attention
+# scores in the actor. Its critic keeps them.
 set -euo pipefail
 : "${TMUX:?start this script inside tmux}"
 cd "$(dirname "$0")/.."
@@ -40,9 +41,13 @@ docker run --rm --network none --user "$(id -u):$(id -g)" --shm-size 8G \
     include=$(python -c "import jax; print(jax.ffi.include_dir())")
     build() {
       hipcc -O3 -std=c++17 -fPIC -shared --offload-arch='"${GFX:-gfx1201}"' -I"$include" \
-        "rocm/$1.hip" -o "/tmp/$1.so" ${UNIFORM:+-DUNIFORM} ||
+        "rocm/$1.hip" -o "/tmp/${2:-$1}.so" "${@:3}" ||
         { echo "warning: transformer actors will use slow generic kernels" >&2; false; }
     }
-    build attention & build colors && export COLORS_HIP=/tmp/colors.so
-    wait $! && export BIDI_HIP=/tmp/attention.so
+    build attention & attention=$!
+    build colors && export COLORS_HIP=/tmp/colors.so
+    if [[ -n $UNIFORM && -n $COLORS_HIP ]] && build colors uniform -DUNIFORM; then
+      export COLORS_HIP=/tmp/uniform.so:/tmp/colors.so
+    fi
+    wait $attention && export BIDI_HIP=/tmp/attention.so
     exec python -u "$@"' run "$@"

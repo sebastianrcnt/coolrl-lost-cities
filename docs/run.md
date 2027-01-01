@@ -19,6 +19,7 @@ tmux new-session -d -s train 'bash rocm/run.sh scripts/train.py --config 설정.
 bash cuda/colors.sh JAX_INCLUDE_DIR /절대경로/colors.so
 # color_uniform: 액터만 평균을 쓴다. CUDA는 두 커널을 COLORS_CUDA=uniform.so:colors.so로 함께 준다
 bash cuda/colors.sh JAX_INCLUDE_DIR /절대경로/uniform.so -DUNIFORM
+# 라데온의 color_uniform: 평균을 쓰는 액터와 어텐션을 쓰는 크리틱 모두 전용 커널로 돈다
 UNIFORM=1 bash rocm/run.sh scripts/train.py --config 설정.yaml
 ```
 

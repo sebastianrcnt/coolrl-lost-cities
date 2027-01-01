@@ -33,7 +33,12 @@ def positions(key):
 
 
 def library():
-    return colors.cuda_library(False) or colors.cuda_library(True) or colors.hip_kernels()
+    return (
+        colors.cuda_library(False)
+        or colors.cuda_library(True)
+        or colors.hip_kernels()
+        or colors.hip_kernels(True)
+    )
 
 
 def error(a, b):
@@ -41,9 +46,9 @@ def error(a, b):
     return float(jnp.linalg.norm(a - b) / jnp.linalg.norm(b))
 
 
-def compare(views, critic):
+def compare(views, critic, uniform):
     n = len(views)
-    shape = colors.Shape(uniform=bool(library().color_uniform()))
+    shape = colors.Shape(uniform=uniform)
     if critic:
         weights, run = colors.init_critic(jax.random.PRNGKey(4)), colors.critic_value
         target = jax.random.normal(jax.random.PRNGKey(5), (n,))
@@ -63,7 +68,7 @@ def compare(views, critic):
         (_, out), grads = grad(weights, views, dtype, hip)
         leaves = jax.tree_util.tree_flatten_with_path(grads)[0]
         results[name] = {"output": out} | {jax.tree_util.keystr(k): x for k, x in leaves}
-    print("critic" if critic else "actor", n)
+    print("critic" if critic else "actor", n, "uniform" if uniform else "attention")
     for key, exact in results["fp32"].items():
         if not exact.any():  # queries and keys without scores
             continue
@@ -75,6 +80,9 @@ def compare(views, critic):
 if __name__ == "__main__":
     assert library(), "set COLORS_CUDA"
     views = positions(jax.random.PRNGKey(0))
-    for critic in (False, True):
-        for n in (4096, 1003):
-            compare(views[:n], critic)
+    for uniform in (False, True):
+        if not (colors.cuda_library(uniform) or colors.hip_kernels(uniform)):
+            continue
+        for critic in (False, True):
+            for n in (4096, 1003):
+                compare(views[:n], critic, uniform)

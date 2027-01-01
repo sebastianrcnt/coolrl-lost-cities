@@ -143,27 +143,38 @@ def generic_logits(w, obs, shape):
 
 HIP_KERNELS = (
     "color_embed",
-    "color_block",
-    "color_block_gradient",
     "color_finish",
     "color_finish_gradient",
     "color_readout",
     "color_readout_gradient",
-    "color_policy",
 )
+# These depend on whether the blocks have attention scores.
+HIP_BLOCKS = ("color_block", "color_block_gradient", "color_policy")
+
+
+def hip_kernels(uniform=False):
+    """Register the kernels of rocm/colors.hip if rocm/run.sh built them.
+
+    COLORS_HIP names one library or two, like COLORS_CUDA below."""
+    return _hip_libraries().get(uniform)
 
 
 @cache
-def hip_kernels():
-    """Register the kernels of rocm/colors.hip if rocm/run.sh built them."""
-    path = os.environ.get("COLORS_HIP")
-    if not path or jax.default_backend() != "gpu":
-        return None
-    library = ctypes.CDLL(path)
-    for name in HIP_KERNELS:
-        target = jax.ffi.pycapsule(getattr(library, name))
-        jax.ffi.register_ffi_target(name, target, platform="ROCM")
-    return library
+def _hip_libraries():
+    paths = os.environ.get("COLORS_HIP")
+    if not paths or jax.default_backend() != "gpu":
+        return {}
+    libraries = {}
+    for library in map(ctypes.CDLL, paths.split(":")):
+        uniform = bool(library.color_uniform())
+        names = {f"{name}_{int(uniform)}": name for name in HIP_BLOCKS}
+        if not libraries:
+            names |= {name: name for name in HIP_KERNELS}
+        for target, name in names.items():
+            capsule = jax.ffi.pycapsule(getattr(library, name))
+            jax.ffi.register_ffi_target(target, capsule, platform="ROCM")
+        libraries[uniform] = library
+    return libraries
 
 
 @cache
@@ -291,25 +302,33 @@ def _embed_forward(w, obs):
 embed.defvjp(_embed_forward, lambda x, dh: (_outer(x, dh), None))
 
 
-@jax.custom_vjp
-def transform(w, h):
+@partial(jax.custom_vjp, nondiff_argnums=(2,))
+def transform(w, h, uniform=False):
     """One pre-norm block."""
-    return _transform_forward(w, h)[0]
+    return _transform_forward(w, h, uniform)[0]
 
 
-def _transform_forward(w, h):
+def _transform_forward(w, h, uniform):
     n, d = h.shape
     shapes = [(n, m) for m in (d, 3 * d, d, d, 2 * d, -32, d)]
-    *saved, out = _hip("color_block", shapes, h, *_pack_all(w))
+    *saved, out = _hip(f"color_block_{int(uniform)}", shapes, h, *_pack_all(w))
     return out, (w, saved)
 
 
-def _transform_backward(saved, g):
+def _transform_backward(uniform, saved, g):
     w, (a, qkv, context, b, z, note) = saved
     n, d = g.shape
     shapes = [(n, m) for m in (3 * d, d, 2 * d, d, -24, d)]
     dqkv, mid, hidden, _, _, dh = _hip(
-        "color_block_gradient", shapes, g, *_packed_transposes(w), a, qkv, b, z, note
+        f"color_block_gradient_{int(uniform)}",
+        shapes,
+        g,
+        *_packed_transposes(w),
+        a,
+        qkv,
+        b,
+        z,
+        note,
     )
     grads = {
         "qkv": _outer(a, dqkv),
@@ -356,7 +375,7 @@ def _serves(library, shape, dtype):
 
 def fused(shape, dtype):
     """Whether the Radeon kernels support this actor here."""
-    return _serves(hip_kernels(), shape, dtype)
+    return _serves(hip_kernels(shape.uniform), shape, dtype)
 
 
 def logits(weights, obs, shape=Shape(), dtype=jnp.float32, hip=None):
@@ -372,7 +391,7 @@ def logits(weights, obs, shape=Shape(), dtype=jnp.float32, hip=None):
         return generic_logits(w, obs, shape)
     h = embed(w["embed"], obs)
     for i in range(shape.depth):
-        h = transform(w[f"block{i}"], h)
+        h = transform(w[f"block{i}"], h, shape.uniform)
     return finish(w["head"], h, obs)
 
 
@@ -415,7 +434,7 @@ def critic_value(weights, obs, shape=Shape(), dtype=jnp.float32, hip=None, reado
     h = critic_tokens(obs.astype(dtype)) @ w["embed"]
     for i in range(shape.depth):
         block = w[f"block{i}"]
-        h = transform(block, h) if use_hip else generic_block(block, h, shape)
+        h = transform(block, h, shape.uniform) if use_hip else generic_block(block, h, shape)
     x = _norm(h.astype(jnp.float32))
     if readout == "pool":
         x = x.reshape(-1, TOKENS, shape.width)
@@ -439,7 +458,7 @@ def make_policy(weights, shape=Shape(), dtype=jnp.float32):
 
     def policy(obs):
         out = jax.ShapeDtypeStruct((len(obs), 96), jnp.float32)
-        return jax.ffi.ffi_call("color_policy", out)(
+        return jax.ffi.ffi_call(f"color_policy_{int(shape.uniform)}", out)(
             obs.astype(dtype), packed, depth=np.int32(shape.depth)
         )
 
