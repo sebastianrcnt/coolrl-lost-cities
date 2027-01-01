@@ -3,7 +3,8 @@
 # UNIFORM=1 also builds the color kernels for color_uniform, the ablation without attention
 # scores in the actor. Its critic keeps them.
 set -euo pipefail
-: "${TMUX:?start this script inside tmux}"
+# A run must survive a lost connection. Pueue sets PUEUE_GROUP for its tasks.
+: "${PUEUE_GROUP:-${TMUX:?start this script from Pueue or inside tmux}}"
 cd "$(dirname "$0")/.."
 [[ $# -gt 0 ]] || { echo "usage: bash rocm/run.sh script.py [args]" >&2; exit 2; }
 exec 9>.compute.lock
