@@ -113,7 +113,26 @@ def test_exact_twins_flip(name):
     assert lcss.tally(items, [i["answer"] for i in items])[f"{lcss.TYPES[name][0]} A"]["set"] == 1
 
 
-@pytest.mark.parametrize("split", ["dev", "test", "human"])
+def test_early_twins_change_only_the_support():
+    rng, found = np.random.default_rng(4), {name: 0 for name in lcss.EARLY}
+    for pos in bases(3000, 9):
+        pos.loc = pos.loc.copy()
+        early = lcss.late(pos, rng, 32) if pos.deck < 30 else pos
+        for name in lcss.EARLY:
+            made = early and lcss.TYPES[name][1](early, rng)
+            if not made:
+                continue
+            p, q, facts = made
+            found[name] += 1
+            assert p.valid() and q.valid() and p.deck == q.deck >= 30
+            assert set(np.flatnonzero(p.loc != q.loc)) == set(facts["changed"])
+            assert p.piles == q.piles and p.loc[facts["card"]] == q.loc[facts["card"]] == lcss.H
+    assert min(found.values()) > 5
+
+
+@pytest.mark.parametrize(
+    "split", ["dev", "test", "human", "early-dev", "early-test", "early-human"]
+)
 def test_stored_banks(split):
     if not (lcss.BANKS / f"{split}.json").exists():
         pytest.skip("Not built")

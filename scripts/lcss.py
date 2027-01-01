@@ -23,13 +23,17 @@ ROOT = Path(__file__).resolve().parents[1]
 BANKS = ROOT / "configs" / "lcss-v2"
 CACHE = ROOT / "runs" / "tmp" / "lcss"
 VERSION = "lcss-v2.0"
+EARLY_VERSION = "lcss-v2.1-early"  # docs/plans/lcss-early.md, banks named early-*
 AREAS = ("score", "opening", "timing", "denial", "finish")
 U, H, M, R, P = range(5)  # unseen, my hand, my expedition, rival's expedition, pile
 NAMES = ("빨강", "파랑", "초록", "노랑", "보라")
 
 # Seed, sets wanted per type and most candidate pairs tried per type.
-SPLITS = {"dev": (90101, 16, 1500), "test": (90202, 0, 9000), "human": (90303, 0, 3000)}
-GAMES = {"dev": 1024, "test": 2048, "human": 512}
+SPLITS = {"dev": (90101, 16, 1500), "test": (90202, 0, 9000), "human": (90303, 0, 3000),
+          "early-dev": (90404, 0, 1500), "early-test": (90505, 0, 9000),
+          "early-human": (90606, 0, 3000)}  # fmt: skip
+GAMES = {"dev": 1024, "test": 2048, "human": 512,
+         "early-dev": 1024, "early-test": 2048, "early-human": 512}  # fmt: skip
 SCREEN = 64
 PILOT = 128  # Deals for a cheap first look. It can only reject.
 DEALS = 1024
@@ -351,9 +355,9 @@ def late_open(pos, rng):
     return last_card(pos, rng, "open")
 
 
-def support(pos, rng):
+def support(pos, rng, low_deck=14, high_deck=34):
     """The same low card in two closed colors. Only one color has cards to follow."""
-    if not 14 <= pos.deck <= 34:
+    if not low_deck <= pos.deck <= high_deck:
         return None
     closed = [s for s in range(5) if not pos.cards(M, s)]
     if len(closed) < 2:
@@ -380,6 +384,40 @@ def support(pos, rng):
             return None
         q.swap(x, y)
     return p, q, dict(card=keys[0], other=keys[1], changed=here + there)
+
+
+def early_open(pos, rng):
+    return support(pos, rng, 30, 43)
+
+
+def early_wager(pos, rng):
+    """One wager of a closed color in hand. Its three numbers are high or low."""
+    if not 30 <= pos.deck <= 43:
+        return None
+    closed = [s for s in range(5) if not pos.cards(M, s)]
+    if not closed:
+        return None
+    a = pick(rng, closed)
+    bet = 12 * a
+    high, low = (
+        [12 * a + 1 + int(x) for x in sorted(rng.choice(np.arange(*span), 3, replace=False))]
+        for span in ((6, 11), (2, 6))
+    )
+    p = pos.copy()
+    for c in p.cards(H, a):
+        p.move(c, U)
+    if any(p.loc[c] in (R, P) for c in [bet, *high, *low]):
+        return None
+    for c in [bet, *high]:
+        p.move(c, H)
+    if not p.repair({bet, *high, *low, *p.cards(M), *p.cards(R)}, pos.table, rng):
+        return None
+    if len(p.cards(H, a)) != 4:  # A card drawn to fill the hand would blur the contrast.
+        return None
+    q = p.copy()
+    for x, y in zip(high, low):
+        q.swap(x, y)
+    return p, q, dict(card=bet, changed=high + low)
 
 
 def clock(p, rng, low, high):
@@ -642,7 +680,10 @@ TYPES = {
     "finish_next": ("finish", finish_next, "B", True),
     "finish_rival": ("finish", finish_rival, "B", True),
     "finish_pile": ("finish", finish_pile, "B", True),
+    "early_wager": ("opening", early_wager, "B", False),
+    "early_open": ("opening", early_open, "B", False),
 }
+EARLY = ("early_wager", "early_open")
 
 
 # ---------------------------------------------------------------- options and grading
@@ -982,11 +1023,18 @@ QUOTA = {  # Sets per type, set by the yield on dev. Human: four pairs per area.
         bonus=2, wager=2, late_open=1, support=2, open_time=1, gap=0, wait_time=3, order=1,
         denial=4, denial_wager=0, finish_next=0, finish_rival=0, finish_pile=4,
     ),
+    "early-dev": dict.fromkeys(EARLY, 16),
+    "early-test": dict.fromkeys(EARLY, 40),
+    "early-human": dict.fromkeys(EARLY, 4),
 }  # fmt: skip
 
 
 def quota(split):
-    return QUOTA.get(split) or dict.fromkeys(TYPES, SPLITS[split][1])
+    return QUOTA.get(split) or {t: SPLITS[split][1] for t in TYPES if t not in EARLY}
+
+
+def version(split):
+    return EARLY_VERSION if split.startswith("early") else VERSION
 
 
 def build(split, only=None, output=None, tries=None):
@@ -1010,7 +1058,7 @@ def build(split, only=None, output=None, tries=None):
             continue
         rng = np.random.default_rng([seed, k])
         mixed = [bases[i] for i in rng.permutation(len(bases))]
-        want = quota(split)[name]
+        want = quota(split).get(name, 0)
         if want == 0:
             continue
         # Whether to end the round depends on how the rival answers, and V4 hardly ever prolongs.
@@ -1034,7 +1082,7 @@ def build(split, only=None, output=None, tries=None):
         cache.write_bytes(pickle.dumps((got, report[name])))
     items = pack(sets, np.random.default_rng([seed, 999]), split)
     bank = dict(
-        version=VERSION, split=split, seed=seed, sha256=digest(items), generation=report,
+        version=version(split), split=split, seed=seed, sha256=digest(items), generation=report,
         items=items,
     )  # fmt: skip
     path = output or BANKS / f"{split}.json"
@@ -1076,7 +1124,7 @@ def rebuild(item):
 
 def load(split):
     bank = json.loads((BANKS / f"{split}.json").read_text())
-    if bank["version"] != VERSION or digest(bank["items"]) != bank["sha256"]:
+    if bank["version"] != version(split) or digest(bank["items"]) != bank["sha256"]:
         raise ValueError(f"The {split} bank does not match its hash")
     return bank
 
@@ -1191,7 +1239,10 @@ def note(item):
         plays = [o for o in item["options"] if o["card"] in (facts["card"], facts["other"])]
         return " ".join(points_text(pos, o["card"], o["play"]) for o in plays)
     turns = f"덱이 {pos.deck}장 남아, 둘 다 덱에서 뽑으면 내 차례는 이번을 포함해 {(pos.deck + 1) // 2}번입니다."
-    if kind == "support":
+    if kind == "early_wager":
+        held = [c for c in pos.cards(H, facts["card"] // 12) if rank(c)]
+        return f"손에 있는 {names(held)}의 합은 {sum(map(rank, held))}입니다. {turns}"
+    if kind in ("support", "early_open"):
         held = {c // 12: [] for c in (facts["card"], facts["other"])}
         for c in pos.cards(H):
             if c // 12 in held and c not in (facts["card"], facts["other"]):
@@ -1325,10 +1376,10 @@ def table(results, key):
         )
 
 
-def check(other=None):
+def check(other=None, split="dev"):
     from scripts.lcss_rollout import playouts, pure_rule, v4_rule
 
-    items = load("dev")["items"]
+    items = load(split)["items"]
     picks = cheats(items)
     positions = [rebuild(i) for i in items]
     act = [o["action"] for i in items for o in i["options"]]
@@ -1441,7 +1492,9 @@ def main():
             one.add_argument("--output", type=Path)
             one.add_argument("--tries", type=int)
     sub.add_parser("exam")
-    sub.add_parser("check").add_argument("--other", type=Path, help="Checkpoint of a search player")
+    one = sub.add_parser("check")
+    one.add_argument("--other", type=Path, help="Checkpoint of a search player")
+    one.add_argument("--split", choices=("dev", "early-dev"), default="dev")
     one = sub.add_parser("score")
     one.add_argument("models", nargs="+", metavar="NAME=CHECKPOINT")
     one.add_argument("--split", choices=SPLITS, default="dev", help="test: fix models first")
@@ -1454,7 +1507,7 @@ def main():
     elif args.command == "exam":
         exam()
     elif args.command == "check":
-        check(args.other)
+        check(args.other, args.split)
     else:
         score(args.models, args.split, args.output)
 
