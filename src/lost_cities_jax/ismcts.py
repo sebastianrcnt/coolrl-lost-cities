@@ -16,27 +16,30 @@ from lost_cities_jax.types import (
 )
 
 
-def determinize(env, key):
+def redeal(board, key):
     """Uniformly redistribute unseen cards without consulting their actual order."""
-    hand_key, deals_key, coins_key = jax.random.split(key, 3)
-    board = env.round
     opponent = LOC_P0_HAND + 1 - board.to_move
     hidden = (board.card_loc == opponent) & ~board.hand_public
     pool = hidden | (board.card_loc == LOC_DECK)
     # Random ranks depend only on the public pool. Known cards and the sampled
     # hand fill the consumed prefix, leaving a shuffled stock at draw_ptr.
-    rank = jax.random.permutation(hand_key, N_CARDS)
+    rank = jax.random.permutation(key, N_CARDS)
     order = jnp.argsort(rank + pool * N_CARDS).astype(jnp.int8)
     in_stock = jnp.argsort(order) >= board.draw_ptr
     loc = jnp.where(pool, jnp.where(in_stock, LOC_DECK, opponent), board.card_loc)
-    board = board._replace(card_loc=loc.astype(board.card_loc.dtype), deck_order=order)
+    return board._replace(card_loc=loc.astype(board.card_loc.dtype), deck_order=order)
+
+
+def determinize(env, key):
+    """Redeal this round and sample the later ones."""
+    hand_key, deals_key, coins_key = jax.random.split(key, 3)
+    board = redeal(env.round, hand_key)
     deals = jax.vmap(lambda k: jax.random.permutation(k, N_CARDS))(
         jax.random.split(deals_key, N_ROUNDS)
     ).astype(jnp.int8)
     coins = jax.random.bernoulli(coins_key, shape=(N_ROUNDS,)).astype(jnp.int8)
-    return env._replace(
-        round=board, deck_orders=deals.at[env.round_idx].set(order), coin_flips=coins
-    )
+    deals = deals.at[env.round_idx].set(board.deck_order)
+    return env._replace(round=board, deck_orders=deals, coin_flips=coins)
 
 
 def search(root, key, evaluate, config, scale, root_logits=None):
