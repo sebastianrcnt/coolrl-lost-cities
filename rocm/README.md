@@ -16,6 +16,20 @@ sed -e 's/^  total_updates:.*/  total_updates: 100/' -e 's|^  artifact_root: run
 tmux new-session -d -s rocm-ppo 'bash rocm/run.sh scripts/train.py --config runs/tmp/ppo100.yaml >runs/tmp/rocm-ppo.log 2>&1'
 ```
 
+## Pure MLP
+
+[Pure 설정](../configs/pure.yaml)은 시드 0, λ 0.60의 PPO1000이다. `network.pure_mlp: true`는 양쪽 좌석의 정책과 가치 추정에 각각 해당 좌석이 볼 수 있는 426개 입력만 사용한다. 점수 차는 완료된 라운드만 합산한다. [CUDA Pure](../cuda/README.md#최소-관측-mlp)와 같은 열에 정보를 배치하고 두 입력을 모두 512열로 맞춘다. 초기화와 체크포인트 형식은 CUDA와 다르다. 재개와 평가에는 같은 네트워크 설정과 JAX 체크포인트를 사용한다.
+
+아래 명령은 100회만 실행하고 평가용 `update0100`과 재개용 `latest`를 저장한다. `MLP_ONLY=1`은 트랜스포머용 HIP 컴파일을 생략한다.
+
+```bash
+mkdir -p runs/tmp
+sed -e 's/^  total_updates:.*/  total_updates: 100/' -e 's|^  artifact_root: runs$|  artifact_root: runs/tmp|' configs/pure.yaml >runs/tmp/pure100.yaml
+tmux new-session -d -s pure100 'MLP_ONLY=1 bash rocm/run.sh scripts/train.py --config runs/tmp/pure100.yaml --snapshots 100 >runs/tmp/pure100.log 2>&1'
+```
+
+## 공통 실행과 평가
+
 `run.sh`는 `.compute.lock`을 잡고 인자로 받은 Python 스크립트를 실행한다. 저장소는 읽기 전용이며 `runs/`에만 쓸 수 있다. 결과 위치는 설정의 `run.artifact_root`를 따른다. 임시 실험은 이 값을 `runs/tmp`로 바꾼 설정을 사용한다.
 
 ```bash

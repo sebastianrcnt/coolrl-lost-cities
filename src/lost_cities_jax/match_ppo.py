@@ -7,7 +7,7 @@ state (opponent's hand, deck in order) while the actor keeps the masked view. A
 state-value baseline may condition on anything action-independent without biasing
 the policy gradient, and deal luck is exactly what makes a match-terminal reward
 hard to learn from. The trunks are separate so the privileged features cannot
-reach the logits.
+reach the logits. Pure MLP instead gives both trunks the same minimal seat view.
 
 **Both seats train.** In self-play one network picks both players' moves, but the
 single-round trainer stop_gradients the opponent seat and throws those plies away
@@ -52,8 +52,10 @@ from lost_cities_jax.match import (
 from lost_cities_jax.match_obs import (
     MATCH_CRITIC_OBS_DIM,
     MATCH_OBS_DIM,
+    PURE_DIM,
     match_critic_observation,
     match_observation,
+    pure_observation,
     with_pile_order,
     with_thermometers,
 )
@@ -120,6 +122,7 @@ class MatchActorCritic(nn.Module):
     pile_order: bool = False  # changes the inputs, not the network
     thermometers: bool = False  # MLP actor: append "at least k" columns
     critic_thermometers: bool = False  # the same columns for the critic
+    pure_mlp: bool = False
 
     @nn.compact
     def __call__(self, obs: jax.Array, critic_obs: jax.Array) -> tuple[jax.Array, jax.Array]:
@@ -159,12 +162,27 @@ class MatchActorCritic(nn.Module):
         return logits, jnp.squeeze(value, axis=-1)
 
 
+def critic_dim(cfg: JaxPPOConfig) -> int:
+    return PURE_DIM if cfg.network.pure_mlp else MATCH_CRITIC_OBS_DIM
+
+
 def actor_dim(cfg: JaxPPOConfig) -> int:
+    if cfg.network.pure_mlp:
+        return PURE_DIM
     return bidi.INPUT_DIM if cfg.network.actor == "bidi" else MATCH_OBS_DIM
 
 
 def create_match_train_state(cfg: JaxPPOConfig, rng: jax.Array) -> TrainState:
     net = cfg.network
+    if net.pure_mlp and (
+        net.actor != "mlp"
+        or net.critic != "mlp"
+        or net.card_head != "none"
+        or net.pile_order
+        or net.thermometers
+        or net.critic_thermometers
+    ):
+        raise ValueError("Pure PPO requires plain MLPs without extra features")
     if net.actor not in ("mlp", "bidi", "color"):
         raise ValueError(f"Unknown actor: {net.actor}")
     if net.actor == "bidi" and (
@@ -187,7 +205,7 @@ def create_match_train_state(cfg: JaxPPOConfig, rng: jax.Array) -> TrainState:
     params = model.init(
         rng,
         jnp.zeros((1, actor_dim(cfg)), dtype=jnp.float32),
-        jnp.zeros((1, MATCH_CRITIC_OBS_DIM), dtype=jnp.float32),
+        jnp.zeros((1, critic_dim(cfg)), dtype=jnp.float32),
     )
     tx = optax.chain(
         optax.clip_by_global_norm(cfg.ppo.max_grad_norm),
@@ -367,10 +385,13 @@ def make_match_rollout_fn(cfg: JaxPPOConfig):
     view_dtype = jnp.bfloat16 if bf16 else jnp.float32
     no_obs = jnp.zeros((1, actor_dim(cfg)), view_dtype)
     transformer = cfg.network.actor == "bidi"
-    no_critic_obs = jnp.zeros((1, MATCH_CRITIC_OBS_DIM), view_dtype)
+    width = critic_dim(cfg)
+    public_width = PURE_DIM if cfg.network.pure_mlp else MATCH_OBS_DIM
+    no_critic_obs = jnp.zeros((1, width), view_dtype)
 
     def critic_views(env):
-        view = jax.vmap(match_critic_observation, in_axes=(None, 0))
+        observe = pure_observation if cfg.network.pure_mlp else match_critic_observation
+        view = jax.vmap(observe, in_axes=(None, 0))
         views = jax.vmap(view, in_axes=(0, None), out_axes=1)(env, seats)
         if cfg.network.pile_order:
             order = jax.vmap(with_pile_order, in_axes=(0, None))
@@ -420,8 +441,8 @@ def make_match_rollout_fn(cfg: JaxPPOConfig):
             # The critic view starts with the same seat's actor view.
             actor_obs = jnp.where(
                 to_move[:, None] == 0,
-                critic_obs[0, :, :MATCH_OBS_DIM],
-                critic_obs[1, :, :MATCH_OBS_DIM],
+                critic_obs[0, :, :public_width],
+                critic_obs[1, :, :public_width],
             )
             if transformer:
                 actor_obs = bidi.inputs(actor_obs, env.carry, to_move)
@@ -479,12 +500,12 @@ def make_match_rollout_fn(cfg: JaxPPOConfig):
         def both(x):
             return jnp.concatenate((x, x), axis=1)
 
-        critic_obs = critic_obs.reshape((steps, N_SEATS * batch, MATCH_CRITIC_OBS_DIM))
-        final_critic = critic_views(next_env).reshape((1, N_SEATS * batch, MATCH_CRITIC_OBS_DIM))
+        critic_obs = critic_obs.reshape((steps, N_SEATS * batch, width))
+        final_critic = critic_views(next_env).reshape((1, N_SEATS * batch, width))
         _, value = state.apply_fn(
             params,
             no_obs,
-            jnp.concatenate((critic_obs, final_critic)).reshape((-1, MATCH_CRITIC_OBS_DIM)),
+            jnp.concatenate((critic_obs, final_critic)).reshape((-1, width)),
         )
         value = value.reshape((steps + 1, N_SEATS * batch))
 
@@ -493,7 +514,7 @@ def make_match_rollout_fn(cfg: JaxPPOConfig):
         entropy = categorical_entropy(masked).reshape(actions.shape)
         actor_mask = jnp.concatenate(((to_move == 0) & active, (to_move == 1) & active), axis=1)
         transitions = MatchTransition(
-            obs=both(actor_obs) if transformer else critic_obs[..., :MATCH_OBS_DIM],
+            obs=both(actor_obs) if transformer else critic_obs[..., :public_width],
             critic_obs=critic_obs,
             legal_mask=both(legal),
             action=both(actions),
@@ -604,7 +625,7 @@ def match_ppo_update(
                 critic_idx = mb_idx
             mb = jax.tree_util.tree_map(lambda x: x[mb_idx], flat._replace(obs=None))
             own_obs = not paired or cfg.network.actor == "bidi"
-            obs = flat.obs if own_obs else flat.critic_obs[:, :MATCH_OBS_DIM]
+            obs = flat.obs if own_obs else flat.critic_obs[:, : actor_dim(cfg)]
             mb = mb._replace(obs=obs[mb_idx])
             (_, metrics), grads = jax.value_and_grad(loss_fn, has_aux=True)(
                 unravel(train_state.params), mb, flat_advantages[mb_idx], critic_idx

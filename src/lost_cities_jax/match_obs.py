@@ -29,7 +29,7 @@ import numpy as np
 
 from lost_cities_jax.engine import board_score
 from lost_cities_jax.match import N_ROUNDS, MatchState
-from lost_cities_jax.obs import observation
+from lost_cities_jax.obs import card_channels, observation
 from lost_cities_jax.types import (
     CARD_CHANNELS,
     CARD_OBS_DIM,
@@ -38,6 +38,7 @@ from lost_cities_jax.types import (
     LOC_DECK,
     LOC_DISCARD,
     LOC_P0_HAND,
+    MAX_STEPS,
     N_CARDS,
     N_COLORS,
     OBS_DIM,
@@ -100,6 +101,27 @@ def _live_points(state, viewer: jax.Array, subject: jax.Array) -> jax.Array:
 
     stacked = jnp.stack([by_color(in_hand), by_color(in_discard), by_color(unseen)], axis=1)
     return stacked / MAX_COLOR_POINTS
+
+
+# Same live columns as cuda/ppo.cuh::observe_pure. Align both GEMMs to 512.
+PURE_DIM = 512
+
+
+def pure_observation(state: MatchState, player: jax.Array) -> jax.Array:
+    """Only 426 public features, shared by policy and value for this seat."""
+    board = state.round
+    carry = state.carry[player] - state.carry[1 - player]
+    return jnp.concatenate(
+        (
+            card_channels(board, player).reshape(-1),
+            jnp.array([(N_CARDS - board.draw_ptr) / DECK_DRAWS, 0.0, board.step_count / MAX_STEPS]),
+            jnp.zeros(31),
+            jnp.clip(carry / CARRY_SCALE, -2.0, 2.0).reshape(1),
+            jnp.zeros(9),
+            jax.nn.one_hot(state.round_idx, N_ROUNDS),
+            jnp.zeros(PURE_DIM - 467),
+        )
+    ).astype(jnp.float32)
 
 
 def match_observation(state: MatchState, player: jax.Array) -> jax.Array:

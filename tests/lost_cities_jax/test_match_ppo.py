@@ -8,12 +8,14 @@ import numpy as np
 import optax
 import pytest
 
+from lost_cities_jax import bidi, opponents
 from lost_cities_jax.match import match_reset, match_reset_from, match_score, match_step
 from lost_cities_jax.match_obs import (
     MATCH_CRITIC_OBS_DIM,
     MATCH_OBS_DIM,
     match_critic_observation,
     match_observation,
+    pure_observation,
 )
 from lost_cities_jax.match_ppo import (
     MIN_MATCH_PLIES,
@@ -73,6 +75,7 @@ def test_hidden_hand_and_deck_swap_is_invisible_to_actor(viewer):
     hidden = 8 * (1 - viewer) + 5
     orders[0, [hidden, 22]] = orders[0, [22, hidden]]
     b = match_reset_from(orders, [viewer, 0, 0])
+    np.testing.assert_array_equal(pure_observation(a, viewer), pure_observation(b, viewer))
     np.testing.assert_array_equal(match_observation(a, viewer), match_observation(b, viewer))
     assert not np.array_equal(
         match_critic_observation(a, viewer), match_critic_observation(b, viewer)
@@ -94,6 +97,37 @@ def test_privileged_input_cannot_move_the_policy_logits():
     assert np.array_equal(np.asarray(logits_a), np.asarray(logits_b))
     # ...and the value head must actually be using it, or the critic is pointless.
     assert not np.allclose(np.asarray(value_a), np.asarray(value_b))
+
+
+def test_pure_views_match_cuda_layout_for_rollout_bootstrap_and_arena():
+    cfg = _cfg(rollout_steps=8, batch_games=2)
+    cfg.network.pure_mlp = True
+    state = create_match_train_state(cfg, jax.random.PRNGKey(0))
+    env = jax.vmap(match_reset)(jax.random.split(jax.random.PRNGKey(1), 2))
+    env = env._replace(carry=jnp.array([[41, 17], [-50, 120]]), round_idx=jnp.array([1, 2]))
+    final, tr, last, _ = make_match_rollout_fn(cfg)(state, env, jax.random.PRNGKey(2))
+    np.testing.assert_array_equal(tr.obs, tr.critic_obs)
+    net = opponents.actor_weights(state.params, cfg.network)
+    for i, seat in enumerate((0, 1)):
+        who = jnp.full(2, seat)
+        obs = jax.vmap(match_observation)(env, who)
+        ref = bidi.minimal_features(obs, env.carry, who)
+        rows = tr.obs[0, i * 2 : i * 2 + 2]
+        np.testing.assert_allclose(rows[:, :MATCH_OBS_DIM], ref, atol=1e-6)
+        assert not np.any(rows[:, MATCH_OBS_DIM:])
+        mask = jnp.ones((2, N_ACTIONS), dtype=bool)
+        logits = opponents.policy_logits(net, obs, mask, state=env, who=who)
+        np.testing.assert_allclose(logits, state.apply_fn(state.params, rows, rows)[0], atol=1e-6)
+        x = jax.vmap(pure_observation)(final, who)
+        expected = state.apply_fn(state.params, x, x)[1]
+        np.testing.assert_allclose(last[i * 2 : i * 2 + 2], expected, atol=1e-6)
+
+
+def test_pure_rejects_extra_features():
+    cfg = _cfg()
+    cfg.network.pure_mlp = cfg.network.pile_order = True
+    with pytest.raises(ValueError, match="Pure PPO"):
+        create_match_train_state(cfg, jax.random.PRNGKey(0))
 
 
 # --- the match reward ------------------------------------------------------

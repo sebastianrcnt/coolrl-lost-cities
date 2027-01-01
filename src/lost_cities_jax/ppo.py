@@ -46,6 +46,7 @@ class NetworkConfig:
     pile_order: bool = False  # show how deep each discarded card lies
     thermometers: bool = False  # MLP actor: append "at least k" columns
     critic_thermometers: bool = False  # the same columns for the critic
+    pure_mlp: bool = False  # same 426 visible channels for both trunks
 
 
 @dataclass

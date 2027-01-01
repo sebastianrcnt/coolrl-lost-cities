@@ -18,15 +18,16 @@ else
   devices=(--device /dev/kfd --device "$render" --group-add "$(stat -c %g /dev/kfd)")
 fi
 
-# Command buffers crash the first PPO update. Without autotuning, XLA would pick slow
+# Command buffers crash the first PPO update on WSL2. Without autotuning, XLA would pick slow
 # Triton BF16 products, so both are fixed to keep runs fast and reproducible.
 flags="--xla_gpu_enable_command_buffer= --xla_gpu_autotune_level=0 --xla_gpu_enable_triton_gemm=false"
 docker run --rm --network none --user "$(id -u):$(id -g)" --shm-size 8G \
   "${devices[@]}" \
-  -e XLA_FLAGS="${XLA_FLAGS-$flags}" -e HOME=/tmp -e PYTHONPATH=/work/src -e UNIFORM \
+  -e XLA_FLAGS="${XLA_FLAGS-$flags}" -e HOME=/tmp -e PYTHONPATH=/work/src -e UNIFORM -e MLP_ONLY \
   -v "$PWD:/work:ro" -v "$PWD/runs:/work/runs" -w /work \
   "${IMAGE:-lost-cities-rocm:7.2.4}" bash -c '
     # Transformer actors use these kernels. Other models ignore them.
+    if [[ $MLP_ONLY == 1 ]]; then exec python -u "$@"; fi
     include=$(python -c "import jax; print(jax.ffi.include_dir())")
     build() {
       hipcc -O3 -std=c++17 -fPIC -shared --offload-arch='"${GFX:-gfx1201}"' -I"$include" \
