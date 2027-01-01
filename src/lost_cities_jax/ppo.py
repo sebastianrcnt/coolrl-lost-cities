@@ -83,11 +83,19 @@ class RewardConfig:
 
 
 @dataclass
+class SearchConfig:
+    simulations: int = 0  # disabled for ordinary PPO
+    max_depth: int = 8
+    c_puct: float = 1.5
+
+
+@dataclass
 class JaxPPOConfig:
     run: RunConfig = field(default_factory=RunConfig)
     network: NetworkConfig = field(default_factory=NetworkConfig)
     ppo: PPOHyperConfig = field(default_factory=PPOHyperConfig)
     reward: RewardConfig = field(default_factory=RewardConfig)
+    ismcts: SearchConfig = field(default_factory=SearchConfig)
 
 
 class TrainState(train_state.TrainState):
@@ -126,6 +134,7 @@ def load_config(path: str | Path | None = None) -> JaxPPOConfig:
         network=NetworkConfig(**{**asdict(cfg.network), **data.get("network", {})}),
         ppo=PPOHyperConfig(**{**asdict(cfg.ppo), **data.get("ppo", {})}),
         reward=RewardConfig(**{**asdict(cfg.reward), **data.get("reward", {})}),
+        ismcts=SearchConfig(**data.get("ismcts", {})),
     )
 
 

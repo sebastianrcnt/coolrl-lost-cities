@@ -1,0 +1,295 @@
+version: 3
+results {
+  device: "ROCM: gfx1201, Cores: 32, GPU clock: 2.46 GHz, Memory bandwidth: 81 GB/s, L2 cache: 8 MB, DNN version: 0.0.0"
+  hlo: "(bf16[263168,512]{1,0}, s8[4194304]{0}) custom-call(bf16[263168,512]{1,0}, bf16[512,512]{1,0}, bf16[512]{0}), custom_call_target=\"__cublas$lt$matmul\", backend_config={\"device_type\":\"DEVICE_TYPE_INVALID\",\"force_earliest_schedule\":false,\"gemm_backend_config\":{\"alpha_imag\":0,\"alpha_real\":1,\"autotune_workspace_size\":\"0\",\"beta\":0,\"damax_output\":false,\"dot_dimension_numbers\":{\"lhs_batch_dimensions\":[],\"lhs_contracting_dimensions\":[\"1\"],\"rhs_batch_dimensions\":[],\"rhs_contracting_dimensions\":[\"0\"]},\"epilogue\":\"BIAS_RELU\",\"grad_x\":false,\"grad_y\":false,\"lhs_stride\":\"134742016\",\"precision_config\":{\"algorithm\":\"ALG_UNSET\",\"operand_precision\":[\"DEFAULT\",\"DEFAULT\"]},\"rhs_stride\":\"262144\",\"scale_mode\":0},\"operation_queue_id\":\"0\",\"reification_cost\":[]}"
+  result {
+    other {
+      name: "HIPBLASLT"
+      config {
+        type_url: "type.googleapis.com/xla.autotuner.BackendConfig"
+        value: "\n\007\010\177\020\200\200\200\002"
+      }
+    }
+  }
+  version: 45
+}
+results {
+  device: "ROCM: gfx1201, Cores: 32, GPU clock: 2.46 GHz, Memory bandwidth: 81 GB/s, L2 cache: 8 MB, DNN version: 0.0.0"
+  hlo: "(bf16[263168]{0}, s8[4194304]{0}) custom-call(bf16[263168,512]{1,0}, bf16[512]{0}, bf16[]), custom_call_target=\"__cublas$lt$matmul\", backend_config={\"device_type\":\"DEVICE_TYPE_INVALID\",\"force_earliest_schedule\":false,\"gemm_backend_config\":{\"alpha_imag\":0,\"alpha_real\":1,\"autotune_workspace_size\":\"0\",\"beta\":0,\"damax_output\":false,\"dot_dimension_numbers\":{\"lhs_batch_dimensions\":[],\"lhs_contracting_dimensions\":[\"1\"],\"rhs_batch_dimensions\":[],\"rhs_contracting_dimensions\":[\"0\"]},\"epilogue\":\"BIAS\",\"grad_x\":false,\"grad_y\":false,\"lhs_stride\":\"134742016\",\"precision_config\":{\"algorithm\":\"ALG_UNSET\",\"operand_precision\":[\"DEFAULT\",\"DEFAULT\"]},\"rhs_stride\":\"512\",\"scale_mode\":0},\"operation_queue_id\":\"0\",\"reification_cost\":[]}"
+  result {
+    other {
+      name: "HIPBLASLT"
+      config {
+        type_url: "type.googleapis.com/xla.autotuner.BackendConfig"
+        value: "\n\007\010\007\020\200\200\200\002"
+      }
+    }
+  }
+  version: 45
+}
+results {
+  device: "ROCM: gfx1201, Cores: 32, GPU clock: 2.46 GHz, Memory bandwidth: 81 GB/s, L2 cache: 8 MB, DNN version: 0.0.0"
+  hlo: "(bf16[4096,512]{1,0}, s8[4194304]{0}) custom-call(bf16[4096,512]{1,0}, bf16[512,512]{1,0}), custom_call_target=\"__cublas$lt$matmul\", backend_config={\"device_type\":\"DEVICE_TYPE_INVALID\",\"force_earliest_schedule\":false,\"gemm_backend_config\":{\"alpha_imag\":0,\"alpha_real\":1,\"autotune_workspace_size\":\"0\",\"beta\":0,\"damax_output\":false,\"dot_dimension_numbers\":{\"lhs_batch_dimensions\":[],\"lhs_contracting_dimensions\":[\"1\"],\"rhs_batch_dimensions\":[],\"rhs_contracting_dimensions\":[\"1\"]},\"epilogue\":\"DEFAULT\",\"grad_x\":false,\"grad_y\":false,\"lhs_stride\":\"2097152\",\"precision_config\":{\"algorithm\":\"ALG_UNSET\",\"operand_precision\":[\"DEFAULT\",\"DEFAULT\"]},\"rhs_stride\":\"262144\",\"scale_mode\":0},\"operation_queue_id\":\"0\",\"reification_cost\":[]}"
+  result {
+    other {
+      name: "HIPBLASLT"
+      config {
+        type_url: "type.googleapis.com/xla.autotuner.BackendConfig"
+        value: "\n\007\010@\020\200\200\200\002"
+      }
+    }
+  }
+  version: 45
+}
+results {
+  device: "ROCM: gfx1201, Cores: 32, GPU clock: 2.46 GHz, Memory bandwidth: 81 GB/s, L2 cache: 8 MB, DNN version: 0.0.0"
+  hlo: "(bf16[4096,512]{1,0}, s8[4194304]{0}) custom-call(bf16[4096,512]{1,0}, bf16[512,512]{1,0}, bf16[512]{0}), custom_call_target=\"__cublas$lt$matmul\", backend_config={\"device_type\":\"DEVICE_TYPE_INVALID\",\"force_earliest_schedule\":false,\"gemm_backend_config\":{\"alpha_imag\":0,\"alpha_real\":1,\"autotune_workspace_size\":\"0\",\"beta\":0,\"damax_output\":false,\"dot_dimension_numbers\":{\"lhs_batch_dimensions\":[],\"lhs_contracting_dimensions\":[\"1\"],\"rhs_batch_dimensions\":[],\"rhs_contracting_dimensions\":[\"0\"]},\"epilogue\":\"BIAS\",\"grad_x\":false,\"grad_y\":false,\"lhs_stride\":\"2097152\",\"precision_config\":{\"algorithm\":\"ALG_UNSET\",\"operand_precision\":[\"DEFAULT\",\"DEFAULT\"]},\"rhs_stride\":\"262144\",\"scale_mode\":0},\"operation_queue_id\":\"0\",\"reification_cost\":[]}"
+  result {
+    other {
+      name: "HIPBLASLT"
+      config {
+        type_url: "type.googleapis.com/xla.autotuner.BackendConfig"
+        value: "\n\007\010\020\020\200\200\200\002"
+      }
+    }
+  }
+  version: 45
+}
+results {
+  device: "ROCM: gfx1201, Cores: 32, GPU clock: 2.46 GHz, Memory bandwidth: 81 GB/s, L2 cache: 8 MB, DNN version: 0.0.0"
+  hlo: "(bf16[4096,512]{1,0}, s8[4194304]{0}) custom-call(bf16[4096,96]{1,0}, bf16[512,96]{1,0}), custom_call_target=\"__cublas$lt$matmul\", backend_config={\"device_type\":\"DEVICE_TYPE_INVALID\",\"force_earliest_schedule\":false,\"gemm_backend_config\":{\"alpha_imag\":0,\"alpha_real\":1,\"autotune_workspace_size\":\"0\",\"beta\":0,\"damax_output\":false,\"dot_dimension_numbers\":{\"lhs_batch_dimensions\":[],\"lhs_contracting_dimensions\":[\"1\"],\"rhs_batch_dimensions\":[],\"rhs_contracting_dimensions\":[\"1\"]},\"epilogue\":\"DEFAULT\",\"grad_x\":false,\"grad_y\":false,\"lhs_stride\":\"393216\",\"precision_config\":{\"algorithm\":\"ALG_UNSET\",\"operand_precision\":[\"DEFAULT\",\"DEFAULT\"]},\"rhs_stride\":\"49152\",\"scale_mode\":0},\"operation_queue_id\":\"0\",\"reification_cost\":[]}"
+  result {
+    other {
+      name: "HIPBLASLT"
+      config {
+        type_url: "type.googleapis.com/xla.autotuner.BackendConfig"
+        value: "\n\007\0104\020\200\200\200\002"
+      }
+    }
+  }
+  version: 45
+}
+results {
+  device: "ROCM: gfx1201, Cores: 32, GPU clock: 2.46 GHz, Memory bandwidth: 81 GB/s, L2 cache: 8 MB, DNN version: 0.0.0"
+  hlo: "(bf16[4096,96]{1,0}, s8[4194304]{0}) custom-call(bf16[4096,512]{1,0}, bf16[512,96]{1,0}, bf16[96]{0}), custom_call_target=\"__cublas$lt$matmul\", backend_config={\"device_type\":\"DEVICE_TYPE_INVALID\",\"force_earliest_schedule\":false,\"gemm_backend_config\":{\"alpha_imag\":0,\"alpha_real\":1,\"autotune_workspace_size\":\"0\",\"beta\":0,\"damax_output\":false,\"dot_dimension_numbers\":{\"lhs_batch_dimensions\":[],\"lhs_contracting_dimensions\":[\"1\"],\"rhs_batch_dimensions\":[],\"rhs_contracting_dimensions\":[\"0\"]},\"epilogue\":\"BIAS\",\"grad_x\":false,\"grad_y\":false,\"lhs_stride\":\"2097152\",\"precision_config\":{\"algorithm\":\"ALG_UNSET\",\"operand_precision\":[\"DEFAULT\",\"DEFAULT\"]},\"rhs_stride\":\"49152\",\"scale_mode\":0},\"operation_queue_id\":\"0\",\"reification_cost\":[]}"
+  result {
+    other {
+      name: "HIPBLASLT"
+      config {
+        type_url: "type.googleapis.com/xla.autotuner.BackendConfig"
+        value: "\n\007\010(\020\200\200\200\002"
+      }
+    }
+  }
+  version: 45
+}
+results {
+  device: "ROCM: gfx1201, Cores: 32, GPU clock: 2.46 GHz, Memory bandwidth: 81 GB/s, L2 cache: 8 MB, DNN version: 0.0.0"
+  hlo: "(bf16[512,512]{1,0}, s8[4194304]{0}) custom-call(bf16[4096,512]{1,0}, bf16[4096,512]{1,0}), custom_call_target=\"__cublas$lt$matmul\", backend_config={\"device_type\":\"DEVICE_TYPE_INVALID\",\"force_earliest_schedule\":false,\"gemm_backend_config\":{\"alpha_imag\":0,\"alpha_real\":1,\"autotune_workspace_size\":\"0\",\"beta\":0,\"damax_output\":false,\"dot_dimension_numbers\":{\"lhs_batch_dimensions\":[],\"lhs_contracting_dimensions\":[\"0\"],\"rhs_batch_dimensions\":[],\"rhs_contracting_dimensions\":[\"0\"]},\"epilogue\":\"DEFAULT\",\"grad_x\":false,\"grad_y\":false,\"lhs_stride\":\"2097152\",\"precision_config\":{\"algorithm\":\"ALG_UNSET\",\"operand_precision\":[\"DEFAULT\",\"DEFAULT\"]},\"rhs_stride\":\"2097152\",\"scale_mode\":0},\"operation_queue_id\":\"0\",\"reification_cost\":[]}"
+  result {
+    other {
+      name: "HIPBLASLT"
+      config {
+        type_url: "type.googleapis.com/xla.autotuner.BackendConfig"
+        value: "\n\007\010<\020\200\200\200\002"
+      }
+    }
+  }
+  version: 45
+}
+results {
+  device: "ROCM: gfx1201, Cores: 32, GPU clock: 2.46 GHz, Memory bandwidth: 81 GB/s, L2 cache: 8 MB, DNN version: 0.0.0"
+  hlo: "(bf16[512,512]{1,0}, s8[4194304]{0}) custom-call(bf16[512,512]{1,0}, bf16[512,512]{1,0}, bf16[512]{0}), custom_call_target=\"__cublas$lt$matmul\", backend_config={\"device_type\":\"DEVICE_TYPE_INVALID\",\"force_earliest_schedule\":false,\"gemm_backend_config\":{\"alpha_imag\":0,\"alpha_real\":1,\"autotune_workspace_size\":\"0\",\"beta\":0,\"damax_output\":false,\"dot_dimension_numbers\":{\"lhs_batch_dimensions\":[],\"lhs_contracting_dimensions\":[\"1\"],\"rhs_batch_dimensions\":[],\"rhs_contracting_dimensions\":[\"0\"]},\"epilogue\":\"BIAS_RELU\",\"grad_x\":false,\"grad_y\":false,\"lhs_stride\":\"262144\",\"precision_config\":{\"algorithm\":\"ALG_UNSET\",\"operand_precision\":[\"DEFAULT\",\"DEFAULT\"]},\"rhs_stride\":\"262144\",\"scale_mode\":0},\"operation_queue_id\":\"0\",\"reification_cost\":[]}"
+  result {
+    other {
+      name: "HIPBLASLT"
+      config {
+        type_url: "type.googleapis.com/xla.autotuner.BackendConfig"
+        value: "\n\007\010\n\020\200\200\200\002"
+      }
+    }
+  }
+  version: 45
+}
+results {
+  device: "ROCM: gfx1201, Cores: 32, GPU clock: 2.46 GHz, Memory bandwidth: 81 GB/s, L2 cache: 8 MB, DNN version: 0.0.0"
+  hlo: "(bf16[512,512]{1,0}, s8[4194304]{0}) custom-call(bf16[8192,512]{1,0}, bf16[8192,512]{1,0}), custom_call_target=\"__cublas$lt$matmul\", backend_config={\"device_type\":\"DEVICE_TYPE_INVALID\",\"force_earliest_schedule\":false,\"gemm_backend_config\":{\"alpha_imag\":0,\"alpha_real\":1,\"autotune_workspace_size\":\"0\",\"beta\":0,\"damax_output\":false,\"dot_dimension_numbers\":{\"lhs_batch_dimensions\":[],\"lhs_contracting_dimensions\":[\"0\"],\"rhs_batch_dimensions\":[],\"rhs_contracting_dimensions\":[\"0\"]},\"epilogue\":\"DEFAULT\",\"grad_x\":false,\"grad_y\":false,\"lhs_stride\":\"4194304\",\"precision_config\":{\"algorithm\":\"ALG_UNSET\",\"operand_precision\":[\"DEFAULT\",\"DEFAULT\"]},\"rhs_stride\":\"4194304\",\"scale_mode\":0},\"operation_queue_id\":\"0\",\"reification_cost\":[]}"
+  result {
+    other {
+      name: "HIPBLASLT"
+      config {
+        type_url: "type.googleapis.com/xla.autotuner.BackendConfig"
+        value: "\n\007\010@\020\200\200\200\002"
+      }
+    }
+  }
+  version: 45
+}
+results {
+  device: "ROCM: gfx1201, Cores: 32, GPU clock: 2.46 GHz, Memory bandwidth: 81 GB/s, L2 cache: 8 MB, DNN version: 0.0.0"
+  hlo: "(bf16[512,96]{1,0}, s8[4194304]{0}) custom-call(bf16[4096,512]{1,0}, bf16[4096,96]{1,0}), custom_call_target=\"__cublas$lt$matmul\", backend_config={\"device_type\":\"DEVICE_TYPE_INVALID\",\"force_earliest_schedule\":false,\"gemm_backend_config\":{\"alpha_imag\":0,\"alpha_real\":1,\"autotune_workspace_size\":\"0\",\"beta\":0,\"damax_output\":false,\"dot_dimension_numbers\":{\"lhs_batch_dimensions\":[],\"lhs_contracting_dimensions\":[\"0\"],\"rhs_batch_dimensions\":[],\"rhs_contracting_dimensions\":[\"0\"]},\"epilogue\":\"DEFAULT\",\"grad_x\":false,\"grad_y\":false,\"lhs_stride\":\"2097152\",\"precision_config\":{\"algorithm\":\"ALG_UNSET\",\"operand_precision\":[\"DEFAULT\",\"DEFAULT\"]},\"rhs_stride\":\"393216\",\"scale_mode\":0},\"operation_queue_id\":\"0\",\"reification_cost\":[]}"
+  result {
+    other {
+      name: "HIPBLASLT"
+      config {
+        type_url: "type.googleapis.com/xla.autotuner.BackendConfig"
+        value: "\n\007\010\177\020\200\200\200\002"
+      }
+    }
+  }
+  version: 45
+}
+results {
+  device: "ROCM: gfx1201, Cores: 32, GPU clock: 2.46 GHz, Memory bandwidth: 81 GB/s, L2 cache: 8 MB, DNN version: 0.0.0"
+  hlo: "(bf16[512,96]{1,0}, s8[4194304]{0}) custom-call(bf16[512,512]{1,0}, bf16[512,96]{1,0}, bf16[96]{0}), custom_call_target=\"__cublas$lt$matmul\", backend_config={\"device_type\":\"DEVICE_TYPE_INVALID\",\"force_earliest_schedule\":false,\"gemm_backend_config\":{\"alpha_imag\":0,\"alpha_real\":1,\"autotune_workspace_size\":\"0\",\"beta\":0,\"damax_output\":false,\"dot_dimension_numbers\":{\"lhs_batch_dimensions\":[],\"lhs_contracting_dimensions\":[\"1\"],\"rhs_batch_dimensions\":[],\"rhs_contracting_dimensions\":[\"0\"]},\"epilogue\":\"BIAS\",\"grad_x\":false,\"grad_y\":false,\"lhs_stride\":\"262144\",\"precision_config\":{\"algorithm\":\"ALG_UNSET\",\"operand_precision\":[\"DEFAULT\",\"DEFAULT\"]},\"rhs_stride\":\"49152\",\"scale_mode\":0},\"operation_queue_id\":\"0\",\"reification_cost\":[]}"
+  result {
+    other {
+      name: "HIPBLASLT"
+      config {
+        type_url: "type.googleapis.com/xla.autotuner.BackendConfig"
+        value: "\n\007\010\002\020\200\200\200\002"
+      }
+    }
+  }
+  version: 45
+}
+results {
+  device: "ROCM: gfx1201, Cores: 32, GPU clock: 2.46 GHz, Memory bandwidth: 81 GB/s, L2 cache: 8 MB, DNN version: 0.0.0"
+  hlo: "(bf16[8192,512]{1,0}, s8[4194304]{0}) custom-call(bf16[8192,512]{1,0}, bf16[512,512]{1,0}), custom_call_target=\"__cublas$lt$matmul\", backend_config={\"device_type\":\"DEVICE_TYPE_INVALID\",\"force_earliest_schedule\":false,\"gemm_backend_config\":{\"alpha_imag\":0,\"alpha_real\":1,\"autotune_workspace_size\":\"0\",\"beta\":0,\"damax_output\":false,\"dot_dimension_numbers\":{\"lhs_batch_dimensions\":[],\"lhs_contracting_dimensions\":[\"1\"],\"rhs_batch_dimensions\":[],\"rhs_contracting_dimensions\":[\"1\"]},\"epilogue\":\"DEFAULT\",\"grad_x\":false,\"grad_y\":false,\"lhs_stride\":\"4194304\",\"precision_config\":{\"algorithm\":\"ALG_UNSET\",\"operand_precision\":[\"DEFAULT\",\"DEFAULT\"]},\"rhs_stride\":\"262144\",\"scale_mode\":0},\"operation_queue_id\":\"0\",\"reification_cost\":[]}"
+  result {
+    other {
+      name: "HIPBLASLT"
+      config {
+        type_url: "type.googleapis.com/xla.autotuner.BackendConfig"
+        value: "\n\007\010d\020\200\200\200\002"
+      }
+    }
+  }
+  version: 45
+}
+results {
+  device: "ROCM: gfx1201, Cores: 32, GPU clock: 2.46 GHz, Memory bandwidth: 81 GB/s, L2 cache: 8 MB, DNN version: 0.0.0"
+  hlo: "(bf16[8192,512]{1,0}, s8[4194304]{0}) custom-call(bf16[8192,512]{1,0}, bf16[512,512]{1,0}, bf16[512]{0}), custom_call_target=\"__cublas$lt$matmul\", backend_config={\"device_type\":\"DEVICE_TYPE_INVALID\",\"force_earliest_schedule\":false,\"gemm_backend_config\":{\"alpha_imag\":0,\"alpha_real\":1,\"autotune_workspace_size\":\"0\",\"beta\":0,\"damax_output\":false,\"dot_dimension_numbers\":{\"lhs_batch_dimensions\":[],\"lhs_contracting_dimensions\":[\"1\"],\"rhs_batch_dimensions\":[],\"rhs_contracting_dimensions\":[\"0\"]},\"epilogue\":\"BIAS\",\"grad_x\":false,\"grad_y\":false,\"lhs_stride\":\"4194304\",\"precision_config\":{\"algorithm\":\"ALG_UNSET\",\"operand_precision\":[\"DEFAULT\",\"DEFAULT\"]},\"rhs_stride\":\"262144\",\"scale_mode\":0},\"operation_queue_id\":\"0\",\"reification_cost\":[]}"
+  result {
+    other {
+      name: "HIPBLASLT"
+      config {
+        type_url: "type.googleapis.com/xla.autotuner.BackendConfig"
+        value: "\n\007\010\"\020\200\200\200\002"
+      }
+    }
+  }
+  version: 45
+}
+results {
+  device: "ROCM: gfx1201, Cores: 32, GPU clock: 2.46 GHz, Memory bandwidth: 81 GB/s, L2 cache: 8 MB, DNN version: 0.0.0"
+  hlo: "{\n  tmp_0 = bf16[1,512]{1,0} parameter(1)\n  tmp_1 = bf16[512]{0} bitcast(bf16[1,512]{1,0} tmp_0)\n  tmp_2 = f32[512]{0} convert(bf16[512]{0} tmp_1)\n  tmp_3 = f32[512,512]{1,0} broadcast(f32[512]{0} tmp_2), dimensions={0}\n  tmp_4 = bf16[512,512]{1,0} parameter(0)\n  tmp_5 = f32[512,512]{1,0} convert(bf16[512,512]{1,0} tmp_4)\n  tmp_6 = f32[512,512]{1,0} multiply(f32[512,512]{1,0} tmp_3, f32[512,512]{1,0} tmp_5)\n  tmp_7 = f32[] constant(0)\n  tmp_8 = f32[512]{0} reduce(f32[512,512]{1,0} tmp_6, f32[] tmp_7), dimensions={0}\n  ROOT tmp_9 = bf16[512]{0} convert(f32[512]{0} tmp_8)\n}"
+  result {
+    other {
+      name: "BLOCK_LEVEL_EMITTER"
+      config {
+        type_url: "type.googleapis.com/xla.autotuner.BackendConfig"
+        value: "\032\013\020\010\032\003\n\001  \001(\001"
+      }
+    }
+  }
+  version: 45
+}
+results {
+  device: "ROCM: gfx1201, Cores: 32, GPU clock: 2.46 GHz, Memory bandwidth: 81 GB/s, L2 cache: 8 MB, DNN version: 0.0.0"
+  hlo: "{\n  tmp_0 = f32[256,512,96]{2,1,0} parameter(0)\n  tmp_1 = f32[131072,96]{1,0} bitcast(f32[256,512,96]{2,1,0} tmp_0)\n  tmp_2 = f32[131072,96]{1,0} exponential(f32[131072,96]{1,0} tmp_1)\n  tmp_3 = f32[] constant(0)\n  tmp_4 = f32[131072,96]{1,0} broadcast(f32[] tmp_3), dimensions={}\n  tmp_5 = pred[131072,96]{1,0} compare(f32[131072,96]{1,0} tmp_2, f32[131072,96]{1,0} tmp_4), direction=GT\n  tmp_6 = f32[131072,96]{1,0} multiply(f32[131072,96]{1,0} tmp_2, f32[131072,96]{1,0} tmp_1)\n  tmp_7 = f32[131072,96]{1,0} select(pred[131072,96]{1,0} tmp_5, f32[131072,96]{1,0} tmp_6, f32[131072,96]{1,0} tmp_4)\n  tmp_8 = f32[131072]{0} reduce(f32[131072,96]{1,0} tmp_7, f32[] tmp_3), dimensions={1}\n  ROOT tmp_9 = f32[131072]{0} negate(f32[131072]{0} tmp_8)\n}"
+  result {
+    other {
+      name: "BLOCK_LEVEL_EMITTER"
+      config {
+        type_url: "type.googleapis.com/xla.autotuner.BackendConfig"
+        value: "\032\013\020\004\032\003\n\001\020 \001(\001"
+      }
+    }
+  }
+  version: 45
+}
+results {
+  device: "ROCM: gfx1201, Cores: 32, GPU clock: 2.46 GHz, Memory bandwidth: 81 GB/s, L2 cache: 8 MB, DNN version: 0.0.0"
+  hlo: "{\n  tmp_0 = f32[4096,96]{1,0} parameter(0)\n  tmp_1 = bf16[] constant(0)\n  tmp_2 = f32[] convert(bf16[] tmp_1)\n  tmp_3 = f32[96]{0} reduce(f32[4096,96]{1,0} tmp_0, f32[] tmp_2), dimensions={0}\n  ROOT tmp_4 = bf16[96]{0} convert(f32[96]{0} tmp_3)\n}"
+  result {
+    other {
+      name: "BLOCK_LEVEL_EMITTER"
+      config {
+        type_url: "type.googleapis.com/xla.autotuner.BackendConfig"
+        value: "\032\013\020\010\032\003\n\001\020 \001(\001"
+      }
+    }
+  }
+  version: 45
+}
+results {
+  device: "ROCM: gfx1201, Cores: 32, GPU clock: 2.46 GHz, Memory bandwidth: 81 GB/s, L2 cache: 8 MB, DNN version: 0.0.0"
+  hlo: "{\n  tmp_0 = f32[512]{0} parameter(0)\n  tmp_1 = f32[] constant(0)\n  ROOT tmp_2 = f32[] reduce(f32[512]{0} tmp_0, f32[] tmp_1), dimensions={0}\n}"
+  result {
+    other {
+      name: "BLOCK_LEVEL_EMITTER"
+      config {
+        type_url: "type.googleapis.com/xla.autotuner.BackendConfig"
+        value: "\032\010\020\002\032\000 \001(\001"
+      }
+    }
+  }
+  version: 45
+}
+results {
+  device: "ROCM: gfx1201, Cores: 32, GPU clock: 2.46 GHz, Memory bandwidth: 81 GB/s, L2 cache: 8 MB, DNN version: 0.0.0"
+  hlo: "{\n  tmp_0 = f32[64,512]{1,0} parameter(0)\n  tmp_1 = bf16[] constant(0)\n  tmp_2 = f32[] convert(bf16[] tmp_1)\n  tmp_3 = f32[512]{0} reduce(f32[64,512]{1,0} tmp_0, f32[] tmp_2), dimensions={0}\n  ROOT tmp_4 = bf16[512]{0} convert(f32[512]{0} tmp_3)\n}"
+  result {
+    other {
+      name: "BLOCK_LEVEL_EMITTER"
+      config {
+        type_url: "type.googleapis.com/xla.autotuner.BackendConfig"
+        value: "\032\013\020\004\032\003\n\001  \001(\001"
+      }
+    }
+  }
+  version: 45
+}
+results {
+  device: "ROCM: gfx1201, Cores: 32, GPU clock: 2.46 GHz, Memory bandwidth: 81 GB/s, L2 cache: 8 MB, DNN version: 0.0.0"
+  hlo: "{\n  tmp_0 = f32[806]{0} parameter(0)\n  tmp_1 = f32[] constant(0)\n  tmp_2 = f32[] reduce(f32[806]{0} tmp_0, f32[] tmp_1), dimensions={0}\n  ROOT tmp_3 = f32[] sqrt(f32[] tmp_2)\n}"
+  result {
+    other {
+      name: "BLOCK_LEVEL_EMITTER"
+      config {
+        type_url: "type.googleapis.com/xla.autotuner.BackendConfig"
+        value: "\032\010\020\002\032\000 \001(\001"
+      }
+    }
+  }
+  version: 45
+}
+results {
+  device: "ROCM: gfx1201, Cores: 32, GPU clock: 2.46 GHz, Memory bandwidth: 81 GB/s, L2 cache: 8 MB, DNN version: 0.0.0"
+  hlo: "{\n  tmp_0 = s32[512,60]{1,0} parameter(0)\n  tmp_1 = s32[512,8,60]{2,1,0} broadcast(s32[512,60]{1,0} tmp_0), dimensions={0,2}\n  tmp_2 = s32[512,8,60]{2,1,0} iota(), iota_dimension=1\n  tmp_3 = pred[512,8,60]{2,1,0} compare(s32[512,8,60]{2,1,0} tmp_1, s32[512,8,60]{2,1,0} tmp_2), direction=LE\n  tmp_4 = s32[512,8,60]{2,1,0} convert(pred[512,8,60]{2,1,0} tmp_3)\n  tmp_5 = s32[] constant(0)\n  ROOT tmp_6 = s32[512,8]{1,0} reduce(s32[512,8,60]{2,1,0} tmp_4, s32[] tmp_5), dimensions={2}\n}"
+  result {
+    other {
+      name: "BLOCK_LEVEL_EMITTER"
+      config {
+        type_url: "type.googleapis.com/xla.autotuner.BackendConfig"
+        value: "\032\014\020\004\032\004\n\002\004\010 \001(\001"
+      }
+    }
+  }
+  version: 45
+}
+results {
+  device: "ROCM: gfx1201, Cores: 32, GPU clock: 2.46 GHz, Memory bandwidth: 81 GB/s, L2 cache: 8 MB, DNN version: 0.0.0"
+  hlo: "{\n  tmp_0 = s8[512,16]{1,0} parameter(0)\n  tmp_1 = s8[512,2,8]{2,1,0} bitcast(s8[512,16]{1,0} tmp_0)\n  tmp_2 = s32[512,2,8]{2,1,0} convert(s8[512,2,8]{2,1,0} tmp_1)\n  tmp_3 = s32[512,2,8,60]{3,2,1,0} broadcast(s32[512,2,8]{2,1,0} tmp_2), dimensions={0,1,2}\n  tmp_4 = s32[512,2,8,60]{3,2,1,0} iota(), iota_dimension=3\n  tmp_5 = pred[512,2,8,60]{3,2,1,0} compare(s32[512,2,8,60]{3,2,1,0} tmp_3, s32[512,2,8,60]{3,2,1,0} tmp_4), direction=EQ\n  tmp_6 = pred[] constant(0)\n  tmp_7 = pred[512,2,60]{2,1,0} reduce(pred[512,2,8,60]{3,2,1,0} tmp_5, pred[] tmp_6), dimensions={2}\n  tmp_8 = pred[512,1,60]{2,1,0} slice(pred[512,2,60]{2,1,0} tmp_7), slice={[0:512], [1:2], [0:60]}\n  tmp_9 = s32[] constant(2)\n  tmp_10 = s32[512,1,60]{2,1,0} broadcast(s32[] tmp_9), dimensions={}\n  tmp_11 = pred[512,1,60]{2,1,0} slice(pred[512,2,60]{2,1,0} tmp_7), slice={[0:512], [0:1], [0:60]}\n  tmp_12 = s32[] constant(1)\n  tmp_13 = s32[512,1,60]{2,1,0} broadcast(s32[] tmp_12), dimensions={}\n  tmp_14 = s32[] constant(0)\n  tmp_15 = s32[512,1,60]{2,1,0} broadcast(s32[] tmp_14), dimensions={}\n  tmp_16 = s32[512,1,60]{2,1,0} select(pred[512,1,60]{2,1,0} tmp_11, s32[512,1,60]{2,1,0} tmp_13, s32[512,1,60]{2,1,0} tmp_15)\n  tmp_17 = s32[512,1,60]{2,1,0} select(pred[512,1,60]{2,1,0} tmp_8, s32[512,1,60]{2,1,0} tmp_10, s32[512,1,60]{2,1,0} tmp_16)\n  ROOT tmp_18 = s8[512,1,60]{2,1,0} convert(s32[512,1,60]{2,1,0} tmp_17)\n}"
+  result {
+    other {
+      name: "BLOCK_LEVEL_EMITTER"
+      config {
+        type_url: "type.googleapis.com/xla.autotuner.BackendConfig"
+        value: "\032\r\020\010\032\005\n\003\020\001< \001(\001"
+      }
+    }
+  }
+  version: 45
+}

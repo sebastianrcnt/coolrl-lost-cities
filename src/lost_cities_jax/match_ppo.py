@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import json
 import math
+import os
 import time
 from dataclasses import asdict
 from pathlib import Path
@@ -95,6 +96,7 @@ class MatchTransition(NamedTuple):
     actor_mask: jax.Array
     entropy: jax.Array
     play_action: jax.Array
+    search_target: jax.Array | None = None
 
 
 def color_shape(net) -> colors.Shape:
@@ -364,6 +366,14 @@ def load_starts(path: str | Path) -> MatchState:
 
 
 def make_match_rollout_fn(cfg: JaxPPOConfig):
+    search_cfg = cfg.ismcts
+    if search_cfg.simulations:
+        if not cfg.network.pure_mlp or cfg.reward.mode != "dense_margin" or cfg.ppo.gamma != 1:
+            raise ValueError("ISMCTS needs Pure MLP, dense_margin and gamma=1")
+        if cfg.ppo.opening_limit is not None or cfg.ppo.round_cut is not None:
+            raise ValueError("ISMCTS requires uncapped matches")
+        if search_cfg.simulations < 1 or search_cfg.max_depth < 1 or search_cfg.c_puct <= 0:
+            raise ValueError("Invalid ISMCTS search budget or exploration constant")
     batch = cfg.ppo.batch_games
     steps = cfg.ppo.rollout_steps
     limit = cfg.ppo.opening_limit
@@ -447,7 +457,23 @@ def make_match_rollout_fn(cfg: JaxPPOConfig):
             if transformer:
                 actor_obs = bidi.inputs(actor_obs, env.carry, to_move)
             logits = policy(actor_obs)
-            actions = jax.random.categorical(act_key, mask_logits(logits, legal)).astype(jnp.int32)
+            target = None
+            sampling_logits = mask_logits(logits, legal)
+            if search_cfg.simulations:
+                from lost_cities_jax.ismcts import search
+
+                def evaluate(actor, critic):
+                    return state.apply_fn(params, actor, critic)
+
+                act_key, search_key = jax.random.split(act_key)
+                visits = jax.vmap(
+                    lambda e, k, prior: search(
+                        e, k, evaluate, search_cfg, cfg.reward.terminal_scale, prior
+                    )
+                )(env, jax.random.split(search_key, batch), logits)
+                target = visits / search_cfg.simulations
+                sampling_logits = jnp.log(target)
+            actions = jax.random.categorical(act_key, sampling_logits).astype(jnp.int32)
             active = ~env.done
 
             before = jax.vmap(match_lead)(env)
@@ -485,12 +511,18 @@ def make_match_rollout_fn(cfg: JaxPPOConfig):
             layout = jax.eval_shape(lambda: step)
             # The MLP view is a slice of the critic view, so only the transformer stores its own.
             views = (critic_obs, actor_obs if transformer else None)
-            return (next_env, episode_return, used, key), (views, legal, logits, _pack(step))
+            return (next_env, episode_return, used, key), (
+                views,
+                legal,
+                logits,
+                _pack(step),
+                target,
+            )
 
         zeros = jnp.zeros((batch,), dtype=jnp.float32)
         used = jnp.zeros((batch,), dtype=jnp.int32)
         init = (env, zeros, used, rng)
-        (next_env, _, _, _), ((critic_obs, actor_obs), legal, logits, step) = jax.lax.scan(
+        (next_env, _, _, _), ((critic_obs, actor_obs), legal, logits, step, target) = jax.lax.scan(
             body, init, xs=None, length=steps
         )
         actions, to_move, active, done, cut, reward0, episodes, samples = _unpack(step, layout)
@@ -528,6 +560,7 @@ def make_match_rollout_fn(cfg: JaxPPOConfig):
             actor_mask=actor_mask,
             entropy=jnp.where(actor_mask, both(entropy), 0),
             play_action=both((actions % 12) // 6 == PLAY) & actor_mask,
+            search_target=both(target) if target is not None else None,
         )
 
         metrics = match_episode_metrics(transitions, episodes)
@@ -581,6 +614,14 @@ def match_ppo_update(
         unclipped = ratio * mb_adv
         clipped = jnp.clip(ratio, 1.0 - cfg.ppo.clip_epsilon, 1.0 + cfg.ppo.clip_epsilon) * mb_adv
         actor_loss = -masked_mean(jnp.minimum(unclipped, clipped), actor_weight)
+        kl = mb.log_prob - log_prob
+        if mb.search_target is not None:
+            # Search sampled the moves, so fit visit frequencies instead of
+            # treating them as on-policy PPO samples.
+            log_policy = jax.nn.log_softmax(masked_logits)
+            cross_entropy = -(mb.search_target * log_policy).sum(-1)
+            actor_loss = masked_mean(cross_entropy, actor_weight)
+            kl = cross_entropy + jax.scipy.special.xlogy(mb.search_target, mb.search_target).sum(-1)
         value_loss = masked_mean((mb_returns - value) ** 2, active_weight)
         entropy_loss = masked_mean(entropy, actor_weight)
         loss = actor_loss + cfg.ppo.value_coef * value_loss - cfg.ppo.entropy_coef * entropy_loss
@@ -589,7 +630,7 @@ def match_ppo_update(
             "actor_loss": actor_loss,
             "value_loss": value_loss,
             "entropy_loss": entropy_loss,
-            "approx_kl": masked_mean(mb.log_prob - log_prob, actor_weight),
+            "approx_kl": masked_mean(kl, actor_weight),
         }
 
     # Clipping and Adam on one vector take two kernels instead of three per weight
@@ -734,6 +775,17 @@ def match_train(
     ``continue_from`` goes on exactly as if the earlier run had not stopped."""
     run_dir = _create_run_dir(cfg)
     _write_json(run_dir / "config.json", asdict(cfg))
+    _write_json(
+        run_dir / "runtime.json",
+        {
+            "jax": jax.__version__,
+            "device": jax.devices()[0].device_kind,
+            "xla_flags": os.environ.get("XLA_FLAGS", ""),
+            "python_hash_seed": os.environ.get("PYTHONHASHSEED"),
+            "resume": str(resume) if resume else None,
+            "continue_from": str(continue_from) if continue_from else None,
+        },
+    )
     metrics_path = run_dir / "metrics.jsonl"
 
     rng = jax.random.PRNGKey(cfg.run.seed)

@@ -1,0 +1,28 @@
+run:
+  experiment_name: pure-ismcts
+  seed: 0
+  total_updates: 100
+  log_every: 5
+  checkpoint_every: 25
+  artifact_root: runs/tmp
+network:
+  pure_mlp: true
+  bf16: true
+  hidden_size: 512
+  num_layers: 3
+ismcts:
+  simulations: 32
+  max_depth: 8
+  c_puct: 1.5
+ppo:
+  batch_games: 64
+  rollout_steps: 32
+  gamma: 1.0
+  gae_lambda: 0.60
+  entropy_coef: 0.0
+  value_coef: 0.5
+  epochs: 2
+  minibatches: 4
+reward:
+  mode: dense_margin
+  terminal_scale: 50.0
