@@ -1,4 +1,4 @@
-// The LCSS v2 exam alone, apart from the public game: npx vite build -c vite.exam.config.ts
+// The LCSS v3 exam alone, apart from the public game: npx vite build -c vite.exam.config.ts
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 

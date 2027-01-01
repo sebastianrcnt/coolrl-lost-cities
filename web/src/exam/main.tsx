@@ -1,4 +1,4 @@
-// The human exam of LCSS v2. Questions come from `python -m scripts.lcss exam`.
+// The human exam of LCSS v3. Questions come from `python -m scripts.lcss3 exam human`.
 import { useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 
@@ -71,26 +71,23 @@ function Facts({ q }: { q: Question }) {
 }
 
 function ask(q: Question) {
-  if (q.area === "finish") return "카드를 놓고 어디서 뽑을까요?";
-  const end = q.deck_left === 1 ? "덱의 마지막 장을 뽑아 라운드를 끝냅니다." : "놓은 다음에는 덱에서 뽑습니다.";
-  return `${end} 어떤 카드를 놓을까요?`;
+  return q.options.every(o => o.draw === 0) && q.deck_left === 1
+    ? "덱의 마지막 장을 뽑아 라운드를 끝냅니다. 어떤 수가 가장 좋을까요?"
+    : "보기 중에서 어떤 수가 가장 좋을까요?";
 }
 
-const points = (x: number, digits: number) => (x > 0 ? "+" : "") + x.toFixed(digits).replace("-", "−");
-/** The values of all four options and where they come from. */
 function Answer({ q, picked }: { q: Question; picked: number | null }) {
   return <>
     <ul className="exam-values">
       {q.options.map((o, k) => <li key={k} className={k === q.answer ? "is-answer" : k === picked ? "is-picked" : ""}>
         <b>{LETTERS[k]}. {o.text}</b>
-        <span className="exam-value">{points(o.value, q.grade === "A" ? 0 : 1)}점</span>
-        <small>{[k === q.answer ? "정답" : "", k === picked ? "내 답" : "", o.why].filter(Boolean).join(" · ")}</small>
+        <small>{[k === q.answer ? "정답" : "", k === picked ? "내 답" : ""].filter(Boolean).join(" · ")}</small>
       </li>)}
     </ul>
     <p>{q.note}</p>
-    <p className="exam-source">{q.grade === "A"
-      ? "점수는 이 수로 늘거나 줄어드는 내 점수입니다. 규칙대로 계산했습니다."
-      : `점수는 라운드가 끝났을 때 내 점수에서 상대 점수를 뺀 값의 평균입니다. 증명된 정답은 아니고, 기준 플레이어 ${q.area === "finish" ? "셋" : "둘"}이 안 보이는 카드를 1,024번씩 다르게 섞어 끝까지 둔 추정치입니다. 모두 같은 답을 고른 문제만 냈습니다.`}</p>
+    <p className="exam-source">{q.grade === "P"
+      ? "점수 계산과 논증으로 정한 답입니다. 상대가 최선을 다해도 보장되는 점수가 가장 큰 수입니다."
+      : "증명은 아니고 원칙으로 정한 답입니다. 봇이나 학습 모델은 쓰지 않았습니다."}</p>
   </>;
 }
 
@@ -137,8 +134,8 @@ function Result({ saved, reset }: { saved: Saved; reset: () => void }) {
         {AREAS.map(([key, name]) => <Row key={key} name={name} t={subset(questions, answers, q => q.area === key)} />)}
       </tbody>
       <tbody>
-        <Row name="계산으로 정해진 답" t={subset(questions, answers, q => q.grade === "A")} />
-        <Row name="기준 플레이어가 고른 답" t={subset(questions, answers, q => q.grade === "B")} />
+        <Row name="계산과 논증으로 정한 답" t={subset(questions, answers, q => q.grade === "P")} />
+        <Row name="원칙으로 정한 답" t={subset(questions, answers, q => q.grade === "R")} />
       </tbody>
     </table>
     <div className="exam-actions">

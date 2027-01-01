@@ -19,7 +19,7 @@ uv run python -m scripts.lcss build dev         # 문제 다시 만들기, 수�
 ## 웹 시험
 
 ```bash
-uv run python -m scripts.lcss exam
+uv run python -m scripts.lcss3 exam human   # v3, runs/tmp/lcss-v3/human.json
 cd web && npx vite build -c vite.exam.config.ts
 cd ../runs/tmp/lcss-web && mv exam.html index.html
 tmux new-session -d -s lcss 'python3 -m http.server 5220 --bind 0.0.0.0'

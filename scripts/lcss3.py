@@ -1,6 +1,8 @@
+# ruff: noqa: E501
 """LCSS v3: multiple-choice questions whose answers no player decided.
 
     python -m scripts.lcss3 build dev SETS   runs/tmp/lcss-v3/dev.json
+    python -m scripts.lcss3 exam human       questions.json of the web exam
     python -m scripts.lcss3 sheet dev        the same questions as text without answers
 
 Positions are built card by card. A rule player, network, search or playout is used nowhere.
@@ -356,6 +358,8 @@ def can_pay(rng):
     rest = [r for r in range(2, 10) if r not in (lo, mid, hi)]
     keys = {card(s, r): R for r in rest} | {card(s, 10): R}
     keys |= {card(s, r): H for r in (lo, mid, hi)}
+    # No wager is left to wait for. Otherwise a turn of patience could be worth it.
+    keys |= {card(s, -1 - i): R for i in range(3)}
     p = compose(rng, int(rng.integers(14, 25)), keys, closed=(s,))
     if p is None or most(p, s, least=1) > -3:
         return None
@@ -390,7 +394,7 @@ def take_pile(rng):
     if d is None or not q.valid() or not useless(q, d):
         return None
     others = [i for i in range(5) if i not in (s, d // 12) and p.piles[i]
-              and useless(p, p.piles[i][-1])]  # fmt: skip
+              and all(useless(p, c) for c in p.piles[i][-2:])]  # fmt: skip
     live = [c for c in q.cards(U) if rank(c) and q.cards(M, c // 12) and q.playable(c)]
     if len(others) < 2 or len(live) < 4:
         return None
@@ -521,16 +525,71 @@ def sheet(split, grade="R"):
     print(path, sum(x.startswith("##") for x in lines), "questions")
 
 
+NOTES = {
+    "low": "덱이 3장이면 덱에서 뽑아도 내 차례가 이번을 포함해 두 번 있습니다. 낮은 카드를 먼저 내면 높은 카드까지 둘 다 낼 수 있지만, 높은 카드를 먼저 내면 낮은 카드는 영영 못 냅니다.",
+    "high": "덱이 2장입니다. 내가 한 장을 뽑으면 상대가 마지막 장을 뽑아 끝낼 수 있으니 이번이 마지막 차례라고 보아야 합니다. 지금 점수가 가장 큰 카드를 냅니다.",
+    "stretch": "더미에서 뽑으면 덱 2장이 그대로라 상대가 바로 끝내지 못하고 내 차례가 한 번 더 옵니다. 낮은 카드와 높은 카드를 둘 다 낼 수 있습니다.",
+    "end": "덱이 1장이라 더미에서 뽑아도 상대가 마지막 장을 뽑아 끝낼 수 있습니다. 차례가 더 온다는 보장이 없으니 높은 카드를 내고 직접 끝냅니다.",
+    "fetch": "내 원정에 이어 낼 수 있는 카드입니다. 더미에서 뽑으면 덱 2장이 그대로라 상대가 바로 끝내지 못하고, 다음 차례에 낼 수 있습니다.",
+    "no_turn": "덱이 1장이라 카드를 가져와도 상대가 바로 끝내면 낼 차례가 없습니다. 상대에게 한 수를 더 주지 말고 덱을 뽑아 끝냅니다.",
+    "support": "이어 낼 큰 카드가 손에 있는 색을 엽니다. 차례가 넉넉하므로 낮은 숫자부터 내야 그 점수까지 모두 얻습니다.",
+    "wager": "손에 있는 숫자만으로 20을 넘는 색이라 투자하면 이익이 배가 됩니다. 숫자를 먼저 내면 투자 카드는 더 이상 낼 수 없습니다.",
+    "no_skip": "바로 이어지는 쪽은 건너뛰는 숫자가 없습니다. 다른 쪽에 내면 사이 숫자를 모두 포기하게 됩니다. 덱이 많이 남았으니 그쪽은 나중에 내도 됩니다.",
+    "safe": "두 카드 모두 나는 낼 수 없습니다. 상대도 이미 지나가서 낼 수 없는 쪽을 버려야 점수를 주지 않습니다.",
+    "cannot_pay": "이 색에서 아직 낼 수 있는 숫자를 다 모아도 20이 안 됩니다. 열면 반드시 손해이니 아무도 못 쓰는 카드를 버립니다.",
+    "pays": "손에 있는 숫자만 다 내도 20을 넘고, 기다릴 투자 카드도 남지 않았습니다. 낮은 숫자부터 내야 모두 낼 수 있습니다.",
+    "take": "내 원정에 이어 낼 수 있는 카드이고 투자로 점수가 배가 됩니다. 낼 차례도 넉넉합니다.",
+    "passed": "더미 맨 위의 카드는 모두 내가 낼 수 없습니다. 덱에서 새 카드를 뽑습니다.",
+}
+
+
+def exam(split="human"):
+    """Questions of the web page, without any value: nothing here was estimated."""
+    bank = json.loads((OUT / f"{split}.json").read_text())
+    questions = []
+    for i in bank["items"]:
+        pos = L.rebuild(i)
+        last = i["reason"] == "last"
+        plays = [o for o in i["options"] if o["play"]]
+        questions.append(
+            dict(
+                {k: i[k] for k in ("id", "set", "area", "grade", "deck", "first", "actions")},
+                deck_left=i["deck_left"],
+                options=[{k: o[k] for k in ("card", "play", "draw", "text")} for o in i["options"]],
+                answer=i["answer"],
+                note=" ".join(L.points_text(pos, o["card"], True) for o in plays)
+                + " 덱의 마지막 장이므로 지금 점수만 비교합니다."
+                if last
+                else NOTES[i["reason"]],
+            )
+        )
+    # Keep the two views of a pair apart.
+    rng = np.random.default_rng(7)
+    while True:
+        at = {}
+        for k, q in enumerate(questions):
+            at.setdefault(q["set"], []).append(k)
+        if min(b - a for a, b in at.values()) >= 6:
+            break
+        questions = [questions[k] for k in rng.permutation(len(questions))]
+    path = OUT.parents[2] / "web" / "src" / "exam" / "questions.json"
+    data = dict(version=bank["version"], sha256=bank["sha256"], questions=questions)
+    path.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")) + "\n")
+    print(path, len(questions))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    parser.add_argument("command", choices=("build", "sheet"))
+    parser.add_argument("command", choices=("build", "sheet", "exam"))
     parser.add_argument("split", choices=SEEDS)
     parser.add_argument("sets", type=int, nargs="?", default=8)
     args = parser.parse_args()
     if args.command == "build":
         build(args.split, args.sets)
-    else:
+    elif args.command == "sheet":
         sheet(args.split)
+    else:
+        exam(args.split)
 
 
 if __name__ == "__main__":
