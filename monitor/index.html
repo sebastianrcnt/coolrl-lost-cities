@@ -2,86 +2,81 @@
 <html lang="ko">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>ECAM 머신 부하</title>
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' rx='3' fill='%2314181e'/><path d='M3 12A6 6 0 1 1 14 9M8 9l4-5' fill='none' stroke='%23a6dfb4' stroke-width='2'/></svg>">
+<title>머신 부하</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' rx='3' fill='%231b1e24'/><path d='M2 11l3-5 3 4 3-7 3 5' fill='none' stroke='%239cc9e8' stroke-width='2'/></svg>">
 <style>
 @font-face { font-family: "B612 Mono"; src: url(b612-mono.woff2) format("woff2"); }
 :root {
   color-scheme: dark;
-  --panel: #57687a; --bezel: #333e4a; --du: #14181e; --line: #2b333d; --scale: #8d98a4;
-  --white: #e9ecef; --green: #a6dfb4; --cyan: #9fd8ea; --amber: #f5c78e; --red: #f4a0a0;
+  --bg: #000; --line: #292d34; --dim: #98a1ad; --text: #e8eaed;
+  --series: #9cc9e8; --good: #a6dfb4; --amber: #f5c78e; --red: #f4a0a0;
 }
 * { box-sizing: border-box; }
 body {
-  margin: 0; padding: 12px; min-height: 100vh; background: var(--panel); color: var(--white);
-  font: 13px/1.35 "B612 Mono", monospace;
-  display: flex; flex-direction: column; gap: 12px;
+  margin: 0; padding: 12px 20px 14px; min-height: 100vh; background: var(--bg); color: var(--text);
+  font: 13px/1.4 "B612 Mono", "Noto Sans KR", "Noto Sans CJK KR", sans-serif;
+  display: flex; flex-direction: column;
 }
-.du { background: var(--du); border: 7px solid var(--bezel); border-radius: 14px; }
-#hosts { flex: 1; display: flex; gap: 12px; }
-.host { display: flex; flex-direction: column; padding: 8px 12px 10px; min-width: 0; }
-.host h1 { margin: 0 0 6px; font-size: 14px; font-weight: 400; display: flex; justify-content: space-between; gap: 12px; }
-.host h1 span:last-child { color: var(--green); }
-.units { flex: 1; display: grid; gap: 22px; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); }
-.unit { display: flex; flex-direction: column; min-width: 0; }
-.unit h2 { margin: 0; font-size: 16px; font-weight: 400; border-bottom: 1px solid var(--scale); padding-bottom: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.gauges { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding-top: 8px; }
-.gauges svg { display: block; width: 100%; max-width: 190px; margin: auto; }
-.gauges text { font: 11px "B612 Mono", monospace; fill: var(--white); }
-.gauges text.big { font-size: 23px; fill: var(--tone); }
-.gauges text.unit-name { fill: var(--cyan); }
-.needle { transition: transform .8s ease-out; }
-.extra { height: 58px; margin: 4px 0 6px; display: flex; gap: 14px; align-items: flex-end; }
-.extra dl { margin: 0; flex: 1; display: grid; grid-template-columns: auto 1fr auto; gap: 0 8px; }
-.extra dd { margin: 0; text-align: right; color: var(--green); }
-i { font-style: normal; color: var(--cyan); }
-.cores { flex: 2; height: 42px; display: flex; gap: 2px; align-items: flex-end; border-bottom: 1px solid var(--scale); }
-.cores b { flex: 1; height: 100%; display: flex; align-items: flex-end; }
-.cores b::after { content: ""; width: 100%; height: max(1px, var(--v)); background: var(--green); border-radius: 2px 2px 0 0; }
-.chart { flex: 1; min-height: 80px; display: flex; flex-direction: column; margin-top: 6px; outline: 0; }
-.chart header { display: flex; justify-content: space-between; white-space: nowrap; }
-.chart header span:last-child { color: var(--green); }
-.chart canvas { flex: 1; width: 100%; height: 0; min-height: 0; contain: size; touch-action: pan-y; cursor: crosshair; }
-.chart:focus-visible header { outline: 1px solid var(--cyan); }
-.axis { display: flex; justify-content: space-between; color: var(--scale); font-size: 11px; padding-left: 30px; }
-.bad, .bad span:last-child { color: var(--amber) !important; }
-#ewd { display: flex; gap: 24px; padding: 8px 14px; align-items: center; min-height: 62px; }
-#alerts { flex: 1; display: flex; flex-wrap: wrap; gap: 2px 28px; color: var(--green); }
-#alerts .amber { color: var(--amber); } #alerts .red { color: var(--red); }
-#range { border: 0; margin: 0; padding: 0; display: flex; gap: 6px; }
+#bar { display: flex; align-items: center; gap: 20px; min-height: 34px; }
+#range { border: 0; margin: 0; padding: 0; display: flex; gap: 4px; }
 #range label { cursor: pointer; }
 #range input { position: absolute; opacity: 0; }
-#range span { display: block; padding: 7px 11px; border: 1px solid var(--bezel); border-radius: 5px; background: #222932; color: var(--scale); }
-#range label:hover span { color: var(--white); }
-#range input:checked + span { color: var(--cyan); border-color: var(--cyan); }
-#range input:focus-visible + span { outline: 2px solid var(--white); }
-#clock { text-align: right; white-space: nowrap; }
-#clock.past { color: var(--cyan); }
-.none { color: var(--amber); padding: 40px 10px; }
-@media (max-width: 1250px) { #hosts { flex-direction: column; } .chart { min-height: 105px; } }
-@media (max-width: 720px) {
-  .units { grid-template-columns: minmax(0, 1fr); }
-  #ewd { flex-wrap: wrap; gap: 10px; } #alerts { flex-basis: 100%; }
+#range span { display: block; padding: 5px 10px; border-radius: 5px; color: var(--dim); }
+#range label:hover span { color: var(--text); }
+#range input:checked + span { color: var(--text); background: var(--line); }
+#range input:focus-visible + span { outline: 2px solid var(--series); }
+#alerts { flex: 1; display: flex; flex-wrap: wrap; gap: 2px 20px; }
+.amber { color: var(--amber); } .red { color: var(--red); }
+#clock { color: var(--dim); white-space: nowrap; } #clock.past { color: var(--text); }
+.host h1 { margin: 8px 0 0; font-size: 13px; font-weight: 400; display: flex; gap: 12px; color: var(--dim); }
+.host h1 span:last-child { color: var(--good); } .host.lost h1 span:last-child { color: var(--amber); }
+.host.lost .unit { opacity: .6; }
+.unit {
+  height: max(150px, (100vh - 126px) / 5); display: grid; gap: 22px; padding: 8px 0;
+  grid-template-columns: 180px repeat(5, minmax(0, 1fr)); border-top: 1px solid var(--line);
 }
-@media (prefers-reduced-motion: reduce) { .needle { transition: none; } }
+.unit h2 { margin: 0 0 4px; font-size: 16px; font-weight: 400; }
+.info { white-space: pre-line; color: var(--dim); display: flex; flex-direction: column; }
+.info h2 { color: var(--text); }
+.cores { display: grid; grid-template-columns: repeat(4, 1fr); gap: 3px; margin-top: 4px; }
+.cores b {
+  font-size: 11px; font-weight: 400; line-height: 19px; text-align: right; padding-right: 5px; border-radius: 3px; color: var(--text);
+  background: linear-gradient(90deg, #47687f var(--v), var(--line) var(--v));
+}
+.chart { display: flex; flex-direction: column; min-width: 0; outline: 0; }
+.chart header { display: flex; align-items: baseline; gap: 8px; white-space: nowrap; }
+.chart header > * { color: var(--dim); }
+.chart .value { font-size: 20px; color: var(--text); }
+.chart .value.amber { color: var(--amber); } .chart .value.red { color: var(--red); }
+.chart .stat { color: var(--dim); font-size: 11px; min-height: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chart canvas { flex: 1; width: 100%; height: 0; min-height: 0; contain: size; touch-action: pan-y; cursor: crosshair; }
+.chart:focus-visible { outline: 1px solid var(--series); outline-offset: 3px; }
+.none { color: var(--dim); padding: 20px 0; border-top: 1px solid var(--line); }
+@media (max-width: 1100px) {
+  .unit { height: auto; grid-template-columns: 1fr 1fr; gap: 12px 20px; padding: 12px 0; }
+  .info { grid-column: 1 / -1; } .chart { height: 130px; } .cores { grid-template-columns: repeat(8, 1fr); }
+  #bar { flex-wrap: wrap; gap: 6px 16px; }
+}
 </style>
-<div id="ewd" class="du">
-  <div id="alerts" role="status">연결 중</div>
+<div id="bar">
   <fieldset id="range" aria-label="그래프 시간 범위"></fieldset>
+  <div id="alerts" role="status">연결 중</div>
   <div id="clock"></div>
 </div>
 <main id="hosts"></main>
 <script type="module">
 const $ = id => document.getElementById(id);
 const css = getComputedStyle(document.documentElement);
-const color = Object.fromEntries(["line", "scale", "green", "cyan", "amber", "red"]
-  .map(k => [k, css.getPropertyValue("--" + k)]));
+const color = Object.fromEntries(["line", "dim", "series", "amber", "red"]
+  .map(k => [k, css.getPropertyValue("--" + k).trim()]));
 const STALE = 5, KEEP = 6 * 3600;
-// GPU 표본: 부하, 온도, 전력, VRAM, 클럭, 팬 / CPU 표본: 부하, 온도, 클럭, 메모리, 평균 부하
+// GPU 표본: 부하, 온도, 전력, VRAM, 클럭, 팬, 메모리 클럭, 메모리 컨트롤러 사용률
+// CPU 표본: 부하, 온도, 클럭, 메모리, 평균 부하, 전력
 const CHARTS = {
-  gpu: [["LOAD", "%", 0], ["TEMP", "°C", 0], ["PWR", "W", 0], ["VRAM", "GB", 1]],
-  cpu: [["LOAD", "%", 0], ["TEMP", "°C", 0], ["CLK", "GHZ", 2], ["RAM", "GB", 1]],
+  gpu: [["load", 0], ["temp", 1], ["power", 2], ["clock", 4], ["memory", 3]],
+  cpu: [["load", 0], ["temp", 1], ["power", 5], ["clock", 2], ["memory", 3]],
 };
+const NAMES = { load: "부하", temp: "온도", power: "전력", clock: "클럭", memory: "메모리" };
 const hosts = new Map();
 let range = 300, cursor = null, heard = 0, signature = "";
 
@@ -92,87 +87,40 @@ function el(tag, parent, cls, text) {
   parent?.append(node);
   return node;
 }
-const fmt = (v, digits) => v == null ? "XX" : v.toFixed(digits);
-const top = (u, i) => i === 0 ? 100 : i === 1 ? Math.max(u.red, 100) + 10
-  : i === 3 ? u.memMax : u.kind === "gpu" ? Math.ceil(u.cap * 1.2 / 50) * 50 : Math.ceil(u.clockMax);
-
-/* 계기: 왼쪽 아래에서 시계 방향으로 225도 */
-const polar = (f, r) => {
-  const a = (135 + 225 * f) * Math.PI / 180;
-  return [70 + r * Math.cos(a), 66 + r * Math.sin(a)];
-};
-const arc = (a, b, r) => `M${polar(a, r)}A${r} ${r} 0 ${225 * (b - a) > 180 ? 1 : 0} 1 ${polar(b, r)}`;
-function gauge(parent, label, unit, max, step, amber, red) {
-  const end = amber ? amber / max : 1;
-  let svg = `<path d="${arc(0, end, 54)}" stroke="#e9ecef"/>`;
-  if (amber) svg += `<path d="${arc(end, red / max, 54)}" stroke="${color.amber}" stroke-width="4"/>
-    <path d="${arc(red / max, 1, 54)}" stroke="${color.red}" stroke-width="4"/>`;
-  for (let v = 0; v <= max; v += step) {
-    svg += `<path d="M${polar(v / max, 54)}L${polar(v / max, 48)}" stroke="#e9ecef"/>`;
-    if (v % 50 === 0) {
-      const [x, y] = polar(v / max, 38);
-      svg += `<text x="${x}" y="${y + (v === max ? -4 : 4)}" text-anchor="middle">${v / 10}</text>`;
-    }
-  }
-  const box = el("div", parent);
-  box.innerHTML = `<svg viewBox="0 0 140 128" role="img" fill="none" stroke-width="2">${svg}
-    <g class="needle" style="transform-origin:70px 66px"><path d="M70 66H128" stroke-width="3"/></g>
-    <rect x="72" y="76" width="62" height="28" stroke="#8d98a4" stroke-width="1" fill="#14181e"/>
-    <text class="big" x="129" y="98" text-anchor="end"></text>
-    <text x="64" y="121"></text><text class="unit-name" x="134" y="121" text-anchor="end"></text></svg>`;
-  const svgNode = box.firstChild, [name, unitName] = [...svgNode.querySelectorAll("text")].slice(-2);
-  name.textContent = label; unitName.textContent = unit;
-  const needle = box.querySelector(".needle"), big = box.querySelector(".big");
-  return v => {
-    const tone = v == null ? "amber" : red && v >= red ? "red" : amber && v >= amber ? "amber" : "green";
-    svgNode.style.setProperty("--tone", color[tone]);
-    needle.style.display = v == null ? "none" : "";
-    needle.style.transform = `rotate(${135 + 225 * Math.min(1, Math.max(0, (v ?? 0) / max))}deg)`;
-    needle.firstChild.setAttribute("stroke", color[tone]);
-    big.textContent = fmt(v, 0);
-    svgNode.setAttribute("aria-label", `${label} ${fmt(v, 0)} ${unit}`);
-  };
-}
+const fmt = (v, digits) => v == null ? "–" : v.toFixed(digits);
+const ceil = (v, step) => Math.ceil(v / step) * step;
+const top = (u, kind) => ({ load: 100, temp: Math.max(u.red, 100) + 10,
+  power: ceil(u.cap ? u.cap * 1.2 : u.powerMax, 50),
+  clock: u.kind === "gpu" ? ceil(u.clockMax * 1.05, 500) : Math.ceil(u.clockMax), memory: u.memMax })[kind];
 
 function build() {
   $("hosts").replaceChildren();
-  let gpu = 0;
   for (const h of hosts.values()) {
-    const units = h.meta ?? [], box = el("section", $("hosts"), "du host");
-    box.style.cssText = `--n:${units.length || 1};flex:${units.length || 1}`;
+    const units = h.meta ?? [], box = el("section", $("hosts"), "host");
     const title = el("h1", box);
-    el("span", title, "", h.name.toUpperCase());
+    el("span", title, "", h.name);
     h.link = el("span", title);
-    const grid = el("div", box, "units");
-    if (!units.length) el("div", grid, "none", "NO DATA");
+    h.box = box;
+    if (!units.length) el("div", box, "none", "아직 받은 데이터가 없습니다");
     h.views = units.map(u => {
-      const col = el("div", grid, "unit");
-      u.label = u.kind === "gpu" ? `GPU ${++gpu}` : "CPU";
-      const head = el("h2", col, "", u.label + " ");
-      el("i", head, "", u.name);
-      const pair = el("div", col, "gauges");
-      const view = { u, load: gauge(pair, "LOAD", "%", 100, 10),
-        temp: gauge(pair, u.tempName, "°C", top(u, 1), 10, u.amber, u.red) };
-      const extra = el("div", col, "extra");
+      const row = el("div", box, "unit"), info = el("div", row, "info"), view = { u };
+      el("h2", info, "", u.name);
+      view.detail = el("div", info);
       if (u.kind === "cpu") {
-        view.cores = el("div", extra, "cores");
+        view.cores = el("div", info, "cores");
         view.cores.setAttribute("role", "img");
       }
-      const list = el("dl", extra), pairs = u.kind === "gpu"
-        ? [["CLK", "MHZ", 4], ["FAN", u.fanUnit, 5]] : [["AVG", "", 4, 1]];
-      view.extra = pairs.map(([name, unit, i, digits = 0]) => {
-        el("dt", list, "", name);
-        const value = el("dd", list);
-        el("i", list, "", unit);
-        return [value, i, digits];
-      });
-      if (u.cap) { el("dt", list, "", "LIMIT"); el("dd", list, "", u.cap.toFixed(0)); el("i", list, "", "W"); }
-      view.charts = CHARTS[u.kind].map(([name, unit, digits], i) => {
-        const chart = el("div", col, "chart"), header = el("header", chart);
+      view.charts = CHARTS[u.kind].map(([kind, i]) => {
+        const name = NAMES[kind], digits = kind === "memory" ? 1 : kind === "clock" && u.kind === "cpu" ? 2 : 0;
+        const chart = el("div", row, "chart"), header = el("header", chart);
         chart.tabIndex = 0;
-        const left = el("span", header, "", name + " ");
-        el("i", left, "", unit);
-        const value = el("span", header), canvas = el("canvas", chart);
+        el("span", header, "", kind === "temp" && u.tempName === "HOTSPOT" ? "온도(핫스팟)" : name);
+        const value = el("span", header, "value");
+        el("span", header, "", { load: "%", temp: "°C", power: u.cap ? `/ ${u.cap.toFixed(0)} W` : "W",
+          clock: u.kind === "gpu" ? "MHz" : "GHz", memory: `/ ${u.memMax.toFixed(0)} GB` }[kind]);
+        const stat = el("div", chart, "stat"), canvas = el("canvas", chart);
+        canvas.setAttribute("role", "img");
+        canvas.setAttribute("aria-label", `${u.name} ${name} 추이`);
         canvas.onpointermove = e => {
           const r = canvas.getBoundingClientRect(), f = (e.clientX - r.left - 30) / (r.width - 31);
           cursor = Math.min(1, Math.max(0, f)); draw();
@@ -184,10 +132,8 @@ function build() {
           e.preventDefault();
           cursor = Math.min(1, Math.max(0, (cursor ?? 1) + step)); draw();
         };
-        return { value, canvas, name, i, digits, max: top(u, i) };
+        return { value, stat, canvas, kind, i, digits, max: top(u, kind) };
       });
-      const axis = el("div", col, "axis");
-      view.from = el("span", axis); el("span", axis, "", "NOW");
       return view;
     });
   }
@@ -201,7 +147,7 @@ const lower = (rows, t) => {
 
 /* 픽셀보다 촘촘한 표본은 묶어서 평균선과 최소~최대 띠로 그린다 */
 function plot(chart, h, u, now) {
-  const { canvas, i, max } = chart, dpr = devicePixelRatio || 1;
+  const { canvas, i, kind, max } = chart, dpr = devicePixelRatio || 1;
   const w = canvas.clientWidth, H = canvas.clientHeight, x0 = 30, y0 = 5, y1 = H - 5;
   if (!w || !H) return;
   if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(H * dpr)) {
@@ -215,10 +161,10 @@ function plot(chart, h, u, now) {
     c.strokeStyle = stroke; c.beginPath(); c.moveTo(x0, Math.round(Y(v)) + .5); c.lineTo(w, Math.round(Y(v)) + .5); c.stroke();
   };
   c.lineWidth = 1;
-  rule(max, color.line); rule(max / 2, color.line); rule(0, color.scale);
-  if (i === 1) { rule(u.amber, color.amber); rule(u.red, color.red); }
-  if (i === 2 && u.cap) rule(u.cap, color.cyan);
-  c.fillStyle = color.scale; c.font = '10px "B612 Mono"'; c.textAlign = "right"; c.textBaseline = "middle";
+  rule(max, color.line); rule(max / 2, color.line); rule(0, color.line);
+  if (kind === "temp") { rule(u.amber, color.amber); rule(u.red, color.red); }
+  if (kind === "power" && u.cap) rule(u.cap, color.dim);
+  c.fillStyle = color.dim; c.font = '10px "B612 Mono"'; c.textAlign = "right"; c.textBaseline = "middle";
   c.fillText(max.toFixed(0), x0 - 5, y0 + 2); c.fillText("0", x0 - 5, y1 - 2);
 
   const size = Math.max(1, Math.ceil(range / (w - x0) * 1.5)), runs = [];
@@ -235,35 +181,39 @@ function plot(chart, h, u, now) {
       gap ? runs.push([bucket]) : runs.at(-1).push(bucket);
     }
   }
+  // 표본 수로 가중한 범위 전체의 평균과 최댓값
+  const all = runs.flat(), count = all.reduce((a, b) => a + b.n, 0);
+  chart.stat.textContent = count ? `평균 ${fmt(all.reduce((a, b) => a + b.sum, 0) / count, chart.digits)} · 최대 ${
+    fmt(all.reduce((a, b) => Math.max(a, b.hi), 0), chart.digits)}`
+    : kind === "power" && u.kind === "cpu" && h.rows.length ? "전력 센서 읽기 권한 없음" : "";
   for (const run of runs) {
     if (size > 1) {
-      c.fillStyle = color.green; c.globalAlpha = .22; c.beginPath();
+      c.fillStyle = color.series; c.globalAlpha = .22; c.beginPath();
       run.forEach(b => c.lineTo(X(b.t), Y(b.hi)));
       [...run].reverse().forEach(b => c.lineTo(X(b.t), Y(b.lo)));
       c.fill(); c.globalAlpha = 1;
     }
-    c.strokeStyle = color.green; c.lineWidth = 1.75; c.lineJoin = "round"; c.beginPath();
+    c.strokeStyle = color.series; c.lineWidth = 1.75; c.lineJoin = "round"; c.beginPath();
     run.forEach(b => c.lineTo(X(b.t), Y(b.sum / b.n)));
     if (run.length === 1) c.lineTo(X(run[0].t) + 1.5, Y(run[0].sum / run[0].n));
     c.stroke();
   }
   if (cursor != null) {
     const x = x0 + cursor * (w - x0 - 1);
-    c.strokeStyle = color.cyan; c.lineWidth = 1; c.beginPath(); c.moveTo(x, 0); c.lineTo(x, H); c.stroke();
+    c.strokeStyle = color.dim; c.lineWidth = 1; c.beginPath(); c.moveTo(x, 0); c.lineTo(x, H); c.stroke();
   }
 }
+
+const ago = s => s < 90 ? `${Math.round(s)}초` : s < 5400 ? `${Math.round(s / 60)}분` : `${Math.round(s / 3600)}시간`;
 
 function draw() {
   const now = Date.now() / 1000, dead = performance.now() - heard > STALE * 1000;
   const at = cursor == null ? null : now - range * (1 - cursor);
-  const alerts = [];
-  if (dead) alerts.push(["amber", "DASHBOARD SERVER LINK LOST"]);
+  const alerts = dead ? [["amber", "대시보드 서버와 연결이 끊겼습니다. 다시 연결하는 중"]] : [];
   for (const h of hosts.values()) {
-    const age = dead || h.age == null ? null : h.age, live = age != null && age < STALE;
-    if (!live && !dead) alerts.push(["amber", `${h.name.toUpperCase()} DATA LINK LOST`]);
-    h.link.parentNode.classList.toggle("bad", !live);
-    const since = h.rows.at(-1)?.[0];
-    h.link.textContent = live ? "LINK OK" : since ? `LINK LOST ${Math.round(now - since)} S` : "LINK LOST";
+    const live = !dead && h.age != null && h.age < STALE, since = h.rows.at(-1)?.[0];
+    h.box.classList.toggle("lost", !live);
+    h.link.textContent = live ? "연결됨" : since ? `연결 끊김, 마지막 수신 ${ago(now - since)} 전` : "연결 안 됨";
     const last = live ? h.rows.at(-1)?.[1] : null;
     let past = null;
     if (at != null) {
@@ -271,33 +221,28 @@ function draw() {
         .sort((a, b) => Math.abs(a[0] - at) - Math.abs(b[0] - at))[0];
       if (near && Math.abs(near[0] - at) < 3.5) past = near[1];
     }
-    for (const view of h.views) {
-      const { u } = view, row = last?.[u.id] ?? [], shown = at == null ? row : past?.[u.id] ?? [];
-      view.load(row[0]); view.temp(row[1]);
-      for (const [node, i, digits] of view.extra) {
-        node.textContent = fmt(row[i], digits); node.classList.toggle("bad", row[i] == null);
-      }
-      if (view.cores) {
+    for (const { u, detail, cores: bars, charts } of h.views) {
+      const row = last?.[u.id] ?? [], shown = at == null ? row : past?.[u.id] ?? [];
+      detail.textContent = u.kind === "gpu" ? `메모리 대역 ${fmt(shown[7], 0)} %\n메모리 클럭 ${fmt(shown[6], 0)} MHz\n팬 ${fmt(shown[5], 0)} ${u.fanUnit}`
+        : `1분 평균 부하 ${fmt(shown[4], 1)}`;
+      if (bars) {
         const cores = live ? h.cores : [];
-        while (view.cores.children.length < cores.length) el("b", view.cores);
-        [...view.cores.children].forEach((b, i) => {
-          b.style.setProperty("--v", (cores[i] ?? 0) + "%"); b.title = `THREAD ${i}  ${fmt(cores[i], 0)} %`;
+        while (bars.children.length < cores.length) el("b", bars);
+        [...bars.children].forEach((b, i) => {
+          b.style.setProperty("--v", (cores[i] ?? 0) + "%"); b.textContent = fmt(cores[i], 0); b.title = `스레드 ${i}: ${fmt(cores[i], 0)}%`;
         });
-        view.cores.setAttribute("aria-label", "스레드별 부하 " + cores.map(Math.round).join(", "));
+        bars.setAttribute("aria-label", "스레드별 부하 " + cores.map(Math.round).join(", "));
       }
-      for (const chart of view.charts) {
+      const tone = (v, i) => i === 1 && v >= u.red ? "red"
+        : i === 1 && v >= u.amber || i === 3 && v >= u.memMax * .95 ? "amber" : "";
+      for (const chart of charts) {
         const v = shown[chart.i];
         chart.value.textContent = fmt(v, chart.digits);
-        chart.value.style.color = v == null ? color.amber : at == null ? color.green : color.cyan;
-        chart.canvas.setAttribute("aria-label", `${u.label} ${chart.name} 추이`);
+        chart.value.className = "value " + tone(v, chart.i);
         plot(chart, h, u, now);
       }
-      view.from.textContent = range < 3600 ? `-${range / 60} MIN` : `-${range / 3600} H`;
-      const where = `${h.name.toUpperCase()} ${u.label}`;
-      if (live && row[1] == null) alerts.push(["amber", `${where} SENSOR FAULT`]);
-      if (row[1] >= u.red) alerts.push(["red", `${where} OVERHEAT`]);
-      else if (row[1] >= u.amber) alerts.push(["amber", `${where} TEMP HI`]);
-      if (row[3] >= u.memMax * .95) alerts.push(["amber", `${where} MEMORY HI`]);
+      if (tone(row[1], 1)) alerts.push([tone(row[1], 1), `${u.name} 온도 ${fmt(row[1], 0)}°C`]);
+      if (tone(row[3], 3)) alerts.push(["amber", `${u.name} 메모리 ${fmt(100 * row[3] / u.memMax, 0)}%`]);
     }
   }
   alerts.sort((a, b) => (b[0] === "red") - (a[0] === "red"));
@@ -305,7 +250,6 @@ function draw() {
   if ($("alerts").dataset.now !== text) {
     $("alerts").dataset.now = text;
     $("alerts").replaceChildren();
-    if (!alerts.length) el("span", $("alerts"), "", "NORMAL");
     for (const [tone, message] of alerts) el("span", $("alerts"), tone, message);
   }
   $("clock").className = at == null ? "" : "past";
@@ -324,14 +268,14 @@ function connect() {
       hosts.set(next.name, Object.assign(h, next, { rows: rows.slice(-KEEP), meta: next.meta ?? h.meta }));
     }
     first = false;
-    const now = JSON.stringify([...hosts.values()].map(h => [h.name, h.meta?.map(({ label, ...m }) => m)]));
+    const now = JSON.stringify([...hosts.values()].map(h => [h.name, h.meta]));
     if (now !== signature) { signature = now; build(); }
     draw();
   };
   source.onerror = () => { source.close(); setTimeout(connect, 2000); };
 }
 
-for (const [seconds, name] of [[300, "5 MIN"], [1800, "30 MIN"], [3600, "1 H"], [21600, "6 H"]]) {
+for (const [seconds, name] of [[300, "5분"], [1800, "30분"], [3600, "1시간"], [21600, "6시간"]]) {
   const label = el("label", $("range")), input = el("input", label);
   Object.assign(input, { type: "radio", name: "range", checked: seconds === range });
   input.onchange = () => { range = seconds; draw(); };

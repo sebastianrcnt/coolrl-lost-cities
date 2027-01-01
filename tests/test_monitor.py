@@ -60,6 +60,6 @@ def test_stream_starts_with_history():
 def test_nvidia_line_with_missing_sensor():
     nvidia = ecam.Nvidia.__new__(ecam.Nvidia)
     nvidia.latest = {}
-    nvidia.parse("1, 98, 57, 264.10, 18432, 1800, [N/A]\n")
-    assert nvidia.sample("gpu1") == [98, 57, 264.1, 18, 1800, None]
-    assert nvidia.sample("gpu0") == [None] * 6
+    nvidia.parse("1, 98, 57, 264.10, 18432, 1800, [N/A], 9501, 90\n")
+    assert nvidia.sample("gpu1") == [98, 57, 264.1, 18, 1800, None, 9501, 90]
+    assert nvidia.sample("gpu0") == [None] * 8

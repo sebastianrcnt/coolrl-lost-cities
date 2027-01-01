@@ -22,10 +22,12 @@ STATIC = {
     "/": ("index.html", "text/html; charset=utf-8"),
     "/b612-mono.woff2": ("b612-mono.woff2", "font/woff2"),
 }
-# 드라이버가 알려주지 않는 CPU 최대 온도(Tjmax)
-CPU_LIMITS = {"7800X3D": 89, "5600X": 95}
+# 드라이버가 알려주지 않는 CPU 최대 온도(Tjmax)와 기본 소켓 전력 한계(PPT)
+CPU_LIMITS = {"7800X3D": (89, 162), "5600X": (95, 76)}
+RAPL = Path("/sys/class/powercap/intel-rapl:0")
 NVIDIA_FIELDS = (
-    "index,utilization.gpu,temperature.gpu,power.draw,memory.used,clocks.sm,fan.speed"
+    "index,utilization.gpu,temperature.gpu,power.draw,memory.used,clocks.sm,fan.speed,"
+    "clocks.mem,utilization.memory"
 )
 
 
@@ -88,7 +90,7 @@ class Cpu:
         info = read("/proc/cpuinfo") or ""
         name = re.search(r"model name\s*: (.+)", info)
         name = name[1] if name else "CPU"
-        red = next((t for key, t in CPU_LIMITS.items() if key in name), 95)
+        red, ppt = next((v for key, v in CPU_LIMITS.items() if key in name), (95, 150))
         name = re.sub(r"AMD | \d+-Core Processor", "", name)
         self.freqs = list(Path("/sys/devices/system/cpu").glob("cpu[0-9]*/cpufreq"))
         top = [number(read(p / "cpuinfo_max_freq"), 1e6) or 0 for p in self.freqs]
@@ -106,11 +108,37 @@ class Cpu:
             "name": name,
             "memMax": round(self.memory()[0], 1),
             "clockMax": max(top, default=0) or 6,
+            "powerMax": ppt,
             "amber": red - 5,
             "red": red,
             "tempName": "TCTL",
         }
         self.before = self.ticks()
+        self.energy = None
+        # 내장 그래픽의 PPT 센서는 CPU를 포함한 소켓 전력을 잰다
+        self.socket = next(
+            (
+                p / "power1_input"
+                for p in Path("/sys/class/hwmon").iterdir()
+                if read(p / "name") == "amdgpu"
+                and (p / "power1_input").exists()
+                and (number(read(p / "device/mem_info_vram_total"), 2**30) or 0) <= 4
+            ),
+            None,
+        )
+
+    def power(self):
+        """RAPL을 읽을 권한이 있으면 쓰고, 없으면 소켓 전력 센서를 쓴다."""
+        now, energy = time.monotonic(), number(read(RAPL / "energy_uj"), 1e6)
+        if energy is None:
+            return number(read(self.socket), 1e6) if self.socket else None
+        before, self.energy = self.energy, (now, energy)
+        if before is None:
+            return None
+        used = energy - before[1]
+        if used < 0:
+            used += number(read(RAPL / "max_energy_range_uj"), 1e6) or 0
+        return round(used / (now - before[0]), 1)
 
     @staticmethod
     def ticks():
@@ -138,7 +166,8 @@ class Cpu:
         clock = round(sum(clocks) / len(clocks), 2) if clocks else None
         temp = number(read(self.temp), 1000) if self.temp else None
         row = [load[0], temp, clock, round(self.memory()[1], 2)]
-        return row + [number((read("/proc/loadavg") or "x").split()[0])], load[1:]
+        average = number((read("/proc/loadavg") or "x").split()[0])
+        return [*row, average, self.power()], load[1:]
 
 
 class Amd:
@@ -149,12 +178,14 @@ class Amd:
         self.hw = next((self.dev / "hwmon").iterdir())
         red = number(read(self.hw / "temp2_crit"), 1000) or 110
         product = read(self.dev / "device")
+        clocks = re.findall(r"(\d+)Mhz", read(self.dev / "pp_dpm_sclk") or "")
         self.meta = {
             "id": card.name,
             "kind": "gpu",
             "name": {"0x7550": "RX 9070 XT"}.get(product, f"RADEON {product}"),
             "memMax": number(read(self.dev / "mem_info_vram_total"), 2**30),
             "cap": number(read(self.hw / "power1_cap"), 1e6),
+            "clockMax": max(map(int, clocks), default=3000),
             "amber": red - 10,
             "red": red,
             "tempName": "HOTSPOT",
@@ -175,6 +206,8 @@ class Amd:
             number(read(self.dev / "mem_info_vram_used"), 2**30),
             number(read(self.hw / "freq1_input"), 1e6),
             number(read(self.hw / "fan1_input")),
+            number(read(self.hw / "freq2_input"), 1e6),
+            number(read(self.dev / "mem_busy_percent")),
         ]
 
 
@@ -187,7 +220,9 @@ class Nvidia:
         query = ["nvidia-smi", "--format=csv,noheader,nounits"]
         try:
             static = subprocess.check_output(
-                query + ["--query-gpu=index,name,memory.total,power.limit"], text=True, timeout=20
+                query + ["--query-gpu=index,name,memory.total,power.limit,clocks.max.sm"],
+                text=True,
+                timeout=20,
             )
             detail = subprocess.check_output(
                 ["nvidia-smi", "-q", "-d", "TEMPERATURE"], text=True, timeout=20
@@ -197,7 +232,7 @@ class Nvidia:
         amber = re.findall(r"GPU Max Operating Temp\s*: (\d+)", detail)
         red = re.findall(r"GPU Slowdown Temp\s*: (\d+)", detail)
         for i, line in enumerate(static.strip().splitlines()):
-            index, name, memory, cap = line.split(", ")
+            index, name, memory, cap, clock = line.split(", ")
             self.metas.append(
                 {
                     "id": f"gpu{index}",
@@ -205,6 +240,7 @@ class Nvidia:
                     "name": name.replace("NVIDIA GeForce ", ""),
                     "memMax": number(memory, 1024),
                     "cap": number(cap),
+                    "clockMax": number(clock) or 2000,
                     "amber": int(amber[i]) if i < len(amber) else 90,
                     "red": int(red[i]) if i < len(red) else 95,
                     "tempName": "CORE",
@@ -223,16 +259,16 @@ class Nvidia:
 
     def parse(self, line):
         parts = line.strip().split(", ")
-        if len(parts) != 7:
+        if len(parts) != 9:
             return
-        index, load, temp, power, memory, clock, fan = parts
+        index, load, temp, power, memory, clock, *rest = parts
         row = [number(x) for x in (load, temp, power)]
-        row += [number(memory, 1024), number(clock), number(fan)]
+        row += [number(memory, 1024), number(clock), *map(number, rest)]
         self.latest[f"gpu{index}"] = (time.monotonic(), row)
 
     def sample(self, key):
         seen, row = self.latest.get(key, (0, None))
-        return row if row and time.monotonic() - seen < 5 else [None] * 6
+        return row if row and time.monotonic() - seen < 5 else [None] * 8
 
 
 def collect(store):
