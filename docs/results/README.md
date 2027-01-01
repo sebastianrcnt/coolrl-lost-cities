@@ -31,6 +31,7 @@
 ## 판단력 평가와 탐색
 
 - 2027-01-01 [점수를 비교해야 풀리는 국면으로 다시 노출하기, 노출을 멈춘 뒤](scratchpad/2027-01-01-bonus-balanced/README.md)
+- 2027-01-01 [LCSS v2.1 첫 채점과 대국 성적](scratchpad/2027-01-01-lcss-v21/README.md)
 - 2027-01-01 [LCSS v2 첫 버전](scratchpad/2027-01-01-lcss-v2/README.md)
 - 2026-12-31 [보너스 노출 실험](scratchpad/2026-12-31-bonus-exposure/README.md)
 - 2026-12-31 [F PPO3000은 어느 쪽을 먼저 여는가](scratchpad/2026-12-31-support/README.md)
