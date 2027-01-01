@@ -20,6 +20,7 @@ from lost_cities_jax.match_obs import (
 from lost_cities_jax.match_ppo import (
     MIN_MATCH_PLIES,
     create_match_train_state,
+    entropy_reward,
     gae_lambda,
     learning_rate_scale,
     load_starts,
@@ -490,3 +491,53 @@ def test_continued_training_equals_uninterrupted_training(tmp_path):
     half, first = train("half", 2)
     _, rest = train("rest", 4, continue_from=half / "latest")
     assert first + rest == whole
+
+
+def test_mirror_descent_terms_add_the_expected_gradient():
+    cfg = _cfg(rollout_steps=5, batch_games=4)
+    cfg.ppo.minibatches = cfg.ppo.epochs = 1
+    cfg.ppo.kl_coef, cfg.ppo.entropy_reward = 0.3, 0.02
+    init, reset, rollout, update = jax.random.split(jax.random.PRNGKey(42), 4)
+    state = create_match_train_state(cfg, init)
+    tx = optax.sgd(1.0)
+    state = state.replace(tx=tx, opt_state=tx.init(state.params))
+    env = jax.vmap(match_reset)(jax.random.split(reset, cfg.ppo.batch_games))
+    _, tr, _, _ = make_match_rollout_fn(cfg)(state, env, rollout)
+    # Learn from a policy other than the one that played, so that the KL has a slope.
+    state = state.replace(params=jax.tree.map(lambda x: x * 1.5, state.params))
+    adv = jnp.linspace(-1, 1, tr.value.size).reshape(tr.value.shape)
+    got, metrics = match_ppo_update(state, tr, adv, tr.value, update, cfg, paired_seats=True)
+    cfg.ppo.kl_coef = cfg.ppo.entropy_reward = 0.0
+    plain, _ = match_ppo_update(state, tr, adv, tr.value, update, cfg, paired_seats=True)
+
+    def extra(params):
+        flat = tr.obs.reshape((-1, tr.obs.shape[-1]))
+        critic = tr.critic_obs.reshape((-1, tr.critic_obs.shape[-1]))
+        logits = state.apply_fn(params, flat, critic)[0].reshape(tr.logits.shape)
+        new, old = (
+            jax.nn.log_softmax(jnp.where(tr.legal_mask, x, -1e9)) for x in (logits, tr.logits)
+        )
+        p, mask = jnp.exp(new), tr.actor_mask
+        kl = jnp.where(tr.legal_mask, p * (new - old), 0).sum(-1)
+        entropy = -jnp.where(tr.legal_mask, p * new, 0).sum(-1)
+        spread = jnp.std(adv, where=mask)
+        return 0.3 * kl.mean(where=mask) - 0.02 / spread * entropy.mean(where=mask), kl.mean(
+            where=mask
+        )
+
+    grad, kl = jax.grad(extra, has_aux=True)(state.params)
+    assert kl > 1e-4
+    np.testing.assert_allclose(metrics["approx_kl"], kl, rtol=1e-3)
+    for a, b, g in zip(*(jax.tree.leaves(x) for x in (got.params, plain.params, grad))):
+        np.testing.assert_allclose(a - b, -g, atol=2e-6)
+
+
+def test_entropy_reward_is_zero_sum_and_pays_the_mover():
+    cfg = _cfg(rollout_steps=40, batch_games=4)
+    state = create_match_train_state(cfg, jax.random.PRNGKey(0))
+    env = jax.vmap(match_reset)(jax.random.split(jax.random.PRNGKey(1), 4))
+    _, tr, _, _ = make_match_rollout_fn(cfg)(state, env, jax.random.PRNGKey(2))
+    bonus = entropy_reward(tr, 0.1)
+    np.testing.assert_allclose(bonus[:, :4], -bonus[:, 4:])
+    np.testing.assert_allclose(bonus[tr.actor_mask], 0.1 * tr.entropy[tr.actor_mask])
+    assert (bonus[tr.actor_mask] > 0).any()

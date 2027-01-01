@@ -97,6 +97,7 @@ class MatchTransition(NamedTuple):
     entropy: jax.Array
     play_action: jax.Array
     search_target: jax.Array | None = None
+    logits: jax.Array | None = None  # kept only for kl_coef
 
 
 def color_shape(net) -> colors.Shape:
@@ -561,6 +562,7 @@ def make_match_rollout_fn(cfg: JaxPPOConfig):
             entropy=jnp.where(actor_mask, both(entropy), 0),
             play_action=both((actions % 12) // 6 == PLAY) & actor_mask,
             search_target=both(target) if target is not None else None,
+            logits=both(logits) if cfg.ppo.kl_coef else None,
         )
 
         metrics = match_episode_metrics(transitions, episodes)
@@ -574,6 +576,12 @@ def make_match_rollout_fn(cfg: JaxPPOConfig):
         return next_env, transitions, value[-1], metrics
 
     return rollout_fn
+
+
+def entropy_reward(transitions: MatchTransition, scale: float) -> jax.Array:
+    """Zero-sum bonus: the mover earns its policy's entropy and the other seat pays it."""
+    own = scale * transitions.entropy
+    return own - jnp.roll(own, own.shape[1] // N_SEATS, axis=1)
 
 
 def match_ppo_update(
@@ -601,6 +609,10 @@ def match_ppo_update(
     adv_mean = masked_mean(flat_advantages, actor_mask)
     adv_std = jnp.sqrt(masked_mean((flat_advantages - adv_mean) ** 2, actor_mask) + 1.0e-8)
     flat_advantages = (flat_advantages - adv_mean) / adv_std
+    entropy_coef = cfg.ppo.entropy_coef
+    if cfg.ppo.entropy_reward:
+        # Advantages are divided by their deviation, so the same price needs the same division.
+        entropy_coef = entropy_coef + cfg.ppo.entropy_reward / adv_std
 
     def loss_fn(params, mb, mb_adv, critic_idx):
         logits, value = state.apply_fn(params, mb.obs, flat.critic_obs[critic_idx])
@@ -622,9 +634,16 @@ def match_ppo_update(
             cross_entropy = -(mb.search_target * log_policy).sum(-1)
             actor_loss = masked_mean(cross_entropy, actor_weight)
             kl = cross_entropy + jax.scipy.special.xlogy(mb.search_target, mb.search_target).sum(-1)
+        if cfg.ppo.kl_coef:
+            new, old = (
+                jax.nn.log_softmax(x)
+                for x in (masked_logits, mask_logits(mb.logits, mb.legal_mask))
+            )
+            kl = jnp.where(mb.legal_mask, jnp.exp(new) * (new - old), 0).sum(-1)
+            actor_loss = actor_loss + cfg.ppo.kl_coef * masked_mean(kl, actor_weight)
         value_loss = masked_mean((mb_returns - value) ** 2, active_weight)
         entropy_loss = masked_mean(entropy, actor_weight)
-        loss = actor_loss + cfg.ppo.value_coef * value_loss - cfg.ppo.entropy_coef * entropy_loss
+        loss = actor_loss + cfg.ppo.value_coef * value_loss - entropy_coef * entropy_loss
         return loss, {
             "loss": loss,
             "actor_loss": actor_loss,
@@ -699,7 +718,8 @@ def match_ppo_update(
         is_leaf=is_params,
     )
     state = state.replace(params=unravel(state.params), opt_state=opt_state)
-    return state, dict(zip(LOSS_METRICS, jnp.mean(metrics, axis=0)))
+    metrics = dict(zip(LOSS_METRICS, jnp.mean(metrics, axis=0)))
+    return state, metrics | {"advantage_std": adv_std}
 
 
 _metric_words = jax.jit(lambda tree: _pack(jax.tree_util.tree_map(lambda x: x[None], tree))[0])
@@ -723,6 +743,9 @@ def make_match_train_iteration(cfg: JaxPPOConfig):
     def train_iteration(state: TrainState, env: MatchState, rng: jax.Array):
         rng, rollout_key, update_key = jax.random.split(rng, 3)
         env, transitions, last_value, stats = rollout_fn(state, env, rollout_key)
+        if cfg.ppo.entropy_reward:
+            bonus = entropy_reward(transitions, cfg.ppo.entropy_reward)
+            transitions = transitions._replace(reward=transitions.reward + bonus)
         advantages, returns = compute_gae(
             transitions.reward,
             transitions.value,

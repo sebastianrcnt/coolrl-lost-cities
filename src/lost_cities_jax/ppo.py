@@ -60,6 +60,11 @@ class PPOHyperConfig:
     gae_lambda_to: int = 0
     clip_epsilon: float = 0.2
     entropy_coef: float = 0.01
+    # Magnetic mirror descent: weight of KL(new policy, policy that played) in the loss.
+    kl_coef: float = 0.0
+    # Pay each move's policy entropy, times this, to the mover and charge it to the rival. In
+    # units of the reward. The entropy of the current move joins the loss at the same price.
+    entropy_reward: float = 0.0
     value_coef: float = 0.5
     max_grad_norm: float = 0.5
     learning_rate: float = 3.0e-4
