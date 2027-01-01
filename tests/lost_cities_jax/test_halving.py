@@ -107,3 +107,17 @@ def test_finds_the_winning_last_play():
         _batch(board), np.array([True]), jax.random.PRNGKey(0), "strict", 2000, chunk=4096
     )
     assert move[0] // N_DRAW_SOURCES == 0  # slot 0, play
+
+
+def test_allowed_restricts_the_candidates():
+    boards = jax.vmap(reset)(jax.random.split(jax.random.PRNGKey(2), 2))
+    legal = np.asarray(halving.candidates(boards))
+    allowed = np.zeros_like(legal)
+    for b in range(2):
+        allowed[b, np.flatnonzero(legal[b])[[1, 4, 7]]] = True
+    args = np.array([True, True]), jax.random.PRNGKey(0), "strict", 600, 4096
+    moves, _ = halving.choose(boards, *args, allowed=allowed)
+    assert allowed[np.arange(2), moves].all()
+    full, _ = halving.choose(boards, *args)
+    same, _ = halving.choose(boards, *args, allowed=np.ones_like(legal))
+    np.testing.assert_array_equal(full, same)

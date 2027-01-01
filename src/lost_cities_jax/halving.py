@@ -172,14 +172,17 @@ def _jax_sums(boards, ids, actions, each, key, rule, chunk):
     return totals
 
 
-def choose(boards, active, key, rule, budget, chunk=CHUNK, kernel=None):
+def choose(boards, active, key, rule, budget, chunk=CHUNK, kernel=None, allowed=None):
     """Sequential Halving for every active board. Returns moves and the playouts used.
 
-    ``kernel`` is a ``halving_native.Kernel`` that replaces the JAX playouts.
+    ``kernel`` is a ``halving_native.Kernel`` that replaces the JAX playouts. ``allowed``
+    restricts the candidates to a (board, action) mask.
     """
     if kernel is not None and rule not in ("strict", "expert"):
         raise ValueError("The native kernel only implements strict and expert playouts")
     legal = np.asarray(candidates(boards)) & np.asarray(active)[:, None]
+    if allowed is not None:
+        legal &= allowed
     size = legal.sum(1)
     order = np.argsort(~legal, axis=1, kind="stable")  # survivors first
     stages = np.ceil(np.log2(np.maximum(size, 1))).astype(int)

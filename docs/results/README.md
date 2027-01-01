@@ -30,6 +30,7 @@
 
 ## 판단력 평가와 탐색
 
+- 2027-01-02 [대국에서 지는 탐색이 계산 문제는 더 잘 푼다](2027-01-02-halving-lcss/README.md)
 - 2027-01-02 [자가대국 PPO와 Sequential Halving 탐색의 대전](2027-01-02-sequential-halving/README.md)
 - 2027-01-01 [점수를 비교해야 풀리는 국면으로 다시 노출하기, 노출을 멈춘 뒤](scratchpad/2027-01-01-bonus-balanced/README.md)
 - 2027-01-01 [LCSS v2.1 첫 채점과 대국 성적](scratchpad/2027-01-01-lcss-v21/README.md)
