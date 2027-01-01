@@ -2,12 +2,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 
-import { Board } from "../components/Board";
-import { Card } from "../components/Card";
-import { cardColor, cardValue } from "../game/cards";
-import { currentHandSorted } from "../game/engine";
 import { matchAdvanceRound, matchFromOrders, matchLegalActionMask, matchStep } from "../game/match";
 import type { GameState } from "../game/types";
+import { Diagram } from "./Diagram";
 import { grade, subset, type Question, type Tally } from "./grade";
 import data from "./questions.json";
 import "../styles.css";
@@ -15,7 +12,6 @@ import "./exam.css";
 
 const { sha256, questions } = data as unknown as { sha256: string; questions: Question[] };
 const KEY = `lcss-exam-${sha256.slice(0, 12)}`;
-const COLORS = ["빨강", "파랑", "초록", "노랑", "보라"];
 const AREAS = [
   ["score", "점수 계산"], ["opening", "원정 개설"], ["timing", "카드 운영"],
   ["denial", "상대 견제"], ["finish", "마무리"],
@@ -51,7 +47,7 @@ function Rules() {
     <summary>규칙 보기</summary>
     <ul>
       <li>내 차례에는 카드 한 장을 <b>내 원정에 내거나 버리고</b>, 한 장을 뽑습니다.</li>
-      <li>원정에는 같은 색을 <b>점점 큰 숫자</b>로만 낼 수 있습니다. 투자(H)는 숫자보다 먼저 냅니다.</li>
+      <li>원정에는 같은 색을 <b>점점 큰 숫자</b>로만 낼 수 있습니다. 투자(투)는 숫자보다 먼저 냅니다.</li>
       <li>원정 점수는 <b>숫자 합 − 20</b>입니다. 시작하지 않은 색은 0점입니다.</li>
       <li>투자 카드 1·2·3장이면 그 점수가 <b>2·3·4배</b>가 됩니다. 손해도 배가 됩니다.</li>
       <li>투자까지 세어 <b>8장 이상</b>이면 20점을 더 받습니다. 이 20점은 배로 늘지 않습니다.</li>
@@ -62,25 +58,7 @@ function Rules() {
 }
 
 function Table({ q }: { q: Question }) {
-  const state = useMemo(() => position(q), [q]);
-  return <div className="exam-table">
-    <div className="exam-side">상대</div>
-    <div className="exam-board">
-      <Board state={state} selectedColor={null} selectedPlace={null} canPlay={false} canDraw={() => false}
-        cardRef={() => () => {}} onChoosePlace={() => {}} onCancelPlace={() => {}} onDraw={() => {}} />
-    </div>
-    <div className="exam-side">나</div>
-    <div className="exam-hand" aria-label="내 손패">
-      {currentHandSorted(state, 0).map(card => <Card compact card={card} key={card} />)}
-    </div>
-    <dl className="exam-piles">
-      <dt>버린 카드 전체</dt>
-      {state.piles.map((pile, color) => pile.length > 0 && <dd key={color}>
-        <b style={{ color: `var(--exam-${color})` }}>{COLORS[color]}</b>{" "}
-        {[...pile].sort((a, b) => a - b).map(card => cardValue(card)).join(" ")}
-      </dd>)}
-    </dl>
-  </div>;
+  return <Diagram state={useMemo(() => position(q), [q])} />;
 }
 
 function Facts({ q }: { q: Question }) {
@@ -99,6 +77,23 @@ function ask(q: Question) {
 }
 
 const points = (x: number, digits: number) => (x > 0 ? "+" : "") + x.toFixed(digits).replace("-", "−");
+/** The values of all four options and where they come from. */
+function Answer({ q, picked }: { q: Question; picked: number | null }) {
+  return <>
+    <ul className="exam-values">
+      {q.options.map((o, k) => <li key={k} className={k === q.answer ? "is-answer" : k === picked ? "is-picked" : ""}>
+        <b>{LETTERS[k]}. {o.text}</b>
+        <span className="exam-value">{points(o.value, q.grade === "A" ? 0 : 1)}점</span>
+        <small>{[k === q.answer ? "정답" : "", k === picked ? "내 답" : "", o.why].filter(Boolean).join(" · ")}</small>
+      </li>)}
+    </ul>
+    <p>{q.note}</p>
+    <p className="exam-source">{q.grade === "A"
+      ? "점수는 이 수로 늘거나 줄어드는 내 점수입니다. 규칙대로 계산했습니다."
+      : `점수는 라운드가 끝났을 때 내 점수에서 상대 점수를 뺀 값의 평균입니다. 증명된 정답은 아니고, 기준 플레이어 ${q.area === "finish" ? "셋" : "둘"}이 안 보이는 카드를 1,024번씩 다르게 섞어 끝까지 둔 추정치입니다. 모두 같은 답을 고른 문제만 냈습니다.`}</p>
+  </>;
+}
+
 const percent = (a: number, b: number) => (b ? `${Math.round((100 * a) / b)}%` : "–");
 
 function Row({ name, t }: { name: string; t: Tally }) {
@@ -115,7 +110,7 @@ function Result({ saved, reset }: { saved: Saved; reset: () => void }) {
 
   function download() {
     const result = {
-      exam: sha256, submitted: saved.submitted, total,
+      exam: sha256, feedback: "immediate", submitted: saved.submitted, total,
       areas: Object.fromEntries(AREAS.map(([key]) => [key, subset(questions, answers, q => q.area === key)])),
       answers: questions.map((q, i) => ({
         id: q.id, set: q.set, area: q.area, grade: q.grade,
@@ -173,17 +168,7 @@ function Result({ saved, reset }: { saved: Saved; reset: () => void }) {
             <div className="exam-panel">
               <Facts q={q} />
               <h3>{ask(q)}</h3>
-              <ul className="exam-values">
-                {q.options.map((o, k) => <li key={k} className={k === q.answer ? "is-answer" : ""}>
-                  <b>{LETTERS[k]}. {o.text}</b>
-                  <span className="exam-value">{points(o.value, q.grade === "A" ? 0 : 1)}점</span>
-                  <small>{[k === q.answer ? "정답" : "", k === answers[i] ? "내 답" : "", o.why].filter(Boolean).join(" · ")}</small>
-                </li>)}
-              </ul>
-              <p>{q.note}</p>
-              <p className="exam-source">{q.grade === "A"
-                ? "점수는 이 수로 늘거나 줄어드는 내 점수입니다. 규칙대로 계산했습니다."
-                : `점수는 라운드가 끝났을 때 내 점수에서 상대 점수를 뺀 값의 평균입니다. 증명된 정답은 아니고, 기준 플레이어 ${q.area === "finish" ? "셋" : "둘"}이 안 보이는 카드를 1,024번씩 다르게 섞어 끝까지 둔 추정치입니다. 모두 같은 답을 고른 문제만 냈습니다.`}</p>
+              <Answer q={q} picked={answers[i]} />
               {twin >= 0 && <button onClick={() => {
                 setOnlyWrong(false); setOpen(twin);
                 setTimeout(() => document.getElementById(`q${twin + 1}`)?.scrollIntoView({ block: "start" }));
@@ -213,7 +198,7 @@ function Exam() {
       <li>목표는 이번 라운드가 끝났을 때 <b>내 점수 − 상대 점수</b>를 가장 크게 만드는 것입니다.</li>
       <li>보기 네 개 중 정답은 하나입니다. 보기에 없는 수는 생각하지 않아도 됩니다.</li>
       <li>상대 손패와 덱은 보이지 않습니다. 버린 카드는 전부 볼 수 있습니다.</li>
-      <li>답은 제출하기 전까지 바꿀 수 있고, 이 브라우저에 저장됩니다.</li>
+      <li>고르면 바로 정답과 풀이가 나오고, 답은 바꿀 수 없습니다. 푼 답은 이 브라우저에 저장됩니다.</li>
     </ul>
     <Rules />
     <button className="exam-primary" onClick={() => change({ started: true })}>시작하기</button>
@@ -233,12 +218,18 @@ function Exam() {
       <div className="exam-panel">
         <Facts q={q} />
         <h2>{ask(q)}</h2>
-        <div className="exam-options" role="radiogroup" aria-label="보기">
-          {q.options.map((o, k) => <button key={`${q.id}-${k}`} role="radio" aria-checked={answers[at] === k}
-            onClick={() => change({ answers: answers.map((a, i) => (i === at ? k : a)) })}>
-            <b>{LETTERS[k]}</b>{o.text}
-          </button>)}
-        </div>
+        {answers[at] === null
+          ? <div className="exam-options" aria-label="보기">
+            {q.options.map((o, k) => <button key={`${q.id}-${k}`}
+              onClick={() => change({ answers: answers.map((a, i) => (i === at ? k : a)) })}>
+              <b>{LETTERS[k]}</b>{o.text}
+            </button>)}
+          </div>
+          : <div role="status">
+            <p className={`exam-verdict ${answers[at] === q.answer ? "is-right" : "is-wrong"}`}>
+              {answers[at] === q.answer ? "✓ 정답입니다" : `✗ 오답입니다. 정답은 ${LETTERS[q.answer]}입니다`}</p>
+            <Answer q={q} picked={answers[at]} />
+          </div>}
         <div className="exam-actions">
           <button disabled={at === 0} onClick={() => change({ at: at - 1 })}>이전</button>
           <button className="exam-primary" disabled={at === questions.length - 1}
@@ -246,13 +237,14 @@ function Exam() {
         </div>
         <nav className="exam-nav" aria-label="문제 번호">
           {questions.map((other, i) => <button key={other.id} aria-current={i === at}
-            className={answers[i] === null ? "" : "is-done"} onClick={() => change({ at: i })}>{i + 1}</button>)}
+            className={answers[i] === null ? "" : answers[i] === other.answer ? "was-right" : "was-wrong"}
+            aria-label={`${i + 1}번${answers[i] === null ? "" : answers[i] === other.answer ? " 정답" : " 오답"}`} onClick={() => change({ at: i })}>{i + 1}</button>)}
         </nav>
         {asked && left > 0
           ? <p className="exam-warn">아직 {left}문제가 남았습니다. 안 푼 문제는 틀린 것으로 셉니다.{" "}
-            <button onClick={() => change({ submitted: new Date().toISOString() })}>그래도 제출</button></p>
+            <button onClick={() => change({ submitted: new Date().toISOString() })}>그래도 끝내기</button></p>
           : <button className="exam-submit" onClick={() =>
-            left ? setAsked(true) : change({ submitted: new Date().toISOString() })}>제출하고 채점하기</button>}
+            left ? setAsked(true) : change({ submitted: new Date().toISOString() })}>결과 보기</button>}
         <Rules />
       </div>
     </div>
