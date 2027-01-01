@@ -1,5 +1,5 @@
 # ruff: noqa: E501
-"""LCSS v3: multiple-choice questions whose answers no player decided.
+"""LCSS v2.1 (planned as v3): multiple-choice questions whose answers no player decided.
 
     python -m scripts.lcss3 build dev SETS   runs/tmp/lcss-v3/dev.json
     python -m scripts.lcss3 exam human       questions.json of the web exam
@@ -22,6 +22,8 @@ from scripts import lcss as L
 from scripts.lcss import NAMES, H, M, P, Pos, R, U, gain, points, rank
 
 OUT = Path(__file__).resolve().parents[1] / "runs" / "tmp" / "lcss-v3"
+BANKS = Path(__file__).resolve().parents[1] / "configs" / "lcss-v2.1"
+VERSION = "lcss-v2.1"
 SEEDS = {"dev": 91101, "test": 91202, "human": 91303}
 
 
@@ -360,7 +362,8 @@ def can_pay(rng):
     keys |= {card(s, r): H for r in (lo, mid, hi)}
     # No wager is left to wait for. Otherwise a turn of patience could be worth it.
     keys |= {card(s, -1 - i): R for i in range(3)}
-    p = compose(rng, int(rng.integers(14, 25)), keys, closed=(s,))
+    # Four turns are guaranteed and four cards are to be played, so there is no time to wait.
+    p = compose(rng, int(rng.integers(7, 9)), keys, closed=(s,))
     if p is None or most(p, s, least=1) > -3:
         return None
     spare = [c for c in p.cards(H) if useless(p, c) and c // 12 != s]
@@ -578,14 +581,77 @@ def exam(split="human"):
     print(path, len(questions))
 
 
+def freeze(split, *answers):
+    """Keep the principle pairs that every blind solver answered right and called obvious."""
+    bank = json.loads((OUT / f"{split}.json").read_text())
+    solved = [json.loads(Path(a).read_text()) for a in answers]
+    bad = {
+        i["set"]
+        for i in bank["items"]
+        if i["grade"] == "R"
+        and not all(
+            a[i["id"]]["clear"] and "ABCD".index(a[i["id"]]["answer"]) == i["answer"]
+            for a in solved
+        )
+    }
+    total, lost = {}, {}
+    for i in bank["items"]:
+        total.setdefault(i["type"], set()).add(i["set"])
+        if i["set"] in bad:
+            lost.setdefault(i["type"], set()).add(i["set"])
+    gone = {t for t in total if len(lost.get(t, ())) > 0.2 * len(total[t])}
+    items = [i for i in bank["items"] if i["set"] not in bad and i["type"] not in gone]
+    print(
+        {t: f"{len(total[t]) - len(lost.get(t, ()))}/{len(total[t])}" for t in total},
+        "dropped",
+        gone,
+    )
+    bank = dict(version=VERSION, split=split, sha256=L.digest(items), items=items)
+    BANKS.mkdir(parents=True, exist_ok=True)
+    (BANKS / f"{split}.json").write_text(json.dumps(bank, ensure_ascii=False) + "\n")
+    print(len(items), "items", bank["sha256"])
+
+
+def score(split, models, output):
+    """Right answers of each model. It picks the most probable of the four options."""
+    bank = json.loads((BANKS / f"{split}.json").read_text())
+    items = bank["items"]
+    if L.digest(items) != bank["sha256"]:
+        raise ValueError("The bank does not match its hash")
+    positions = [L.rebuild(i) for i in items]
+    states = L.stack(positions)
+    menus = np.zeros((len(items), 4, 96), bool)
+    for i, (item, pos) in enumerate(zip(items, positions)):
+        for k, o in enumerate(item["options"]):
+            menus[i, k, L.equivalents(pos, o)] = True
+    out = {}
+    for model in models:
+        name, _, path = model.partition("=")
+        if name in ("v4", "v5"):
+            forced = (
+                L.v4_choice(states, menus.any(1)) if name == "v4" else L.v5_choice(states, menus)
+            )[0]
+            picks = menus[np.arange(len(items)), :, forced].argmax(1)
+        else:
+            picks = (L.model_probs(path, states)[:, None] * menus).sum(-1).argmax(1)
+        out[name] = picks.tolist()
+        print(name, int((picks == [i["answer"] for i in items]).sum()), "/", len(items), flush=True)
+    Path(output).write_text(json.dumps(dict(sha256=bank["sha256"], picks=out)) + "\n")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    parser.add_argument("command", choices=("build", "sheet", "exam"))
+    parser.add_argument("command", choices=("build", "sheet", "exam", "freeze", "score"))
     parser.add_argument("split", choices=SEEDS)
-    parser.add_argument("sets", type=int, nargs="?", default=8)
+    parser.add_argument("rest", nargs="*", help="sets, blind answer files or NAME=CHECKPOINT")
+    parser.add_argument("--output", type=Path)
     args = parser.parse_args()
     if args.command == "build":
-        build(args.split, args.sets)
+        build(args.split, int(args.rest[0]) if args.rest else 8)
+    elif args.command == "freeze":
+        freeze(args.split, *args.rest)
+    elif args.command == "score":
+        score(args.split, args.rest, args.output)
     elif args.command == "sheet":
         sheet(args.split)
     else:
