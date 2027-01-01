@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ECAM 머신 부하</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' rx='3' fill='%2314181e'/><path d='M3 12A6 6 0 1 1 14 9M8 9l4-5' fill='none' stroke='%23a6dfb4' stroke-width='2'/></svg>">
+<style>
+@font-face { font-family: "B612 Mono"; src: url(b612-mono.woff2) format("woff2"); }
+:root {
+  color-scheme: dark;
+  --panel: #57687a; --bezel: #333e4a; --du: #14181e; --line: #2b333d; --scale: #8d98a4;
+  --white: #e9ecef; --green: #a6dfb4; --cyan: #9fd8ea; --amber: #f5c78e; --red: #f4a0a0;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; padding: 12px; min-height: 100vh; background: var(--panel); color: var(--white);
+  font: 13px/1.35 "B612 Mono", monospace;
+  display: flex; flex-direction: column; gap: 12px;
+}
+.du { background: var(--du); border: 7px solid var(--bezel); border-radius: 14px; }
+#hosts { flex: 1; display: flex; gap: 12px; }
+.host { display: flex; flex-direction: column; padding: 8px 12px 10px; min-width: 0; }
+.host h1 { margin: 0 0 6px; font-size: 14px; font-weight: 400; display: flex; justify-content: space-between; gap: 12px; }
+.host h1 span:last-child { color: var(--green); }
+.units { flex: 1; display: grid; gap: 22px; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); }
+.unit { display: flex; flex-direction: column; min-width: 0; }
+.unit h2 { margin: 0; font-size: 16px; font-weight: 400; border-bottom: 1px solid var(--scale); padding-bottom: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gauges { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding-top: 8px; }
+.gauges svg { display: block; width: 100%; max-width: 190px; margin: auto; }
+.gauges text { font: 11px "B612 Mono", monospace; fill: var(--white); }
+.gauges text.big { font-size: 23px; fill: var(--tone); }
+.gauges text.unit-name { fill: var(--cyan); }
+.needle { transition: transform .8s ease-out; }
+.extra { height: 58px; margin: 4px 0 6px; display: flex; gap: 14px; align-items: flex-end; }
+.extra dl { margin: 0; flex: 1; display: grid; grid-template-columns: auto 1fr auto; gap: 0 8px; }
+.extra dd { margin: 0; text-align: right; color: var(--green); }
+i { font-style: normal; color: var(--cyan); }
+.cores { flex: 2; height: 42px; display: flex; gap: 2px; align-items: flex-end; border-bottom: 1px solid var(--scale); }
+.cores b { flex: 1; height: 100%; display: flex; align-items: flex-end; }
+.cores b::after { content: ""; width: 100%; height: max(1px, var(--v)); background: var(--green); border-radius: 2px 2px 0 0; }
+.chart { flex: 1; min-height: 80px; display: flex; flex-direction: column; margin-top: 6px; outline: 0; }
+.chart header { display: flex; justify-content: space-between; white-space: nowrap; }
+.chart header span:last-child { color: var(--green); }
+.chart canvas { flex: 1; width: 100%; height: 0; min-height: 0; contain: size; touch-action: pan-y; cursor: crosshair; }
+.chart:focus-visible header { outline: 1px solid var(--cyan); }
+.axis { display: flex; justify-content: space-between; color: var(--scale); font-size: 11px; padding-left: 30px; }
+.bad, .bad span:last-child { color: var(--amber) !important; }
+#ewd { display: flex; gap: 24px; padding: 8px 14px; align-items: center; min-height: 62px; }
+#alerts { flex: 1; display: flex; flex-wrap: wrap; gap: 2px 28px; color: var(--green); }
+#alerts .amber { color: var(--amber); } #alerts .red { color: var(--red); }
+#range { border: 0; margin: 0; padding: 0; display: flex; gap: 6px; }
+#range label { cursor: pointer; }
+#range input { position: absolute; opacity: 0; }
+#range span { display: block; padding: 7px 11px; border: 1px solid var(--bezel); border-radius: 5px; background: #222932; color: var(--scale); }
+#range label:hover span { color: var(--white); }
+#range input:checked + span { color: var(--cyan); border-color: var(--cyan); }
+#range input:focus-visible + span { outline: 2px solid var(--white); }
+#clock { text-align: right; white-space: nowrap; }
+#clock.past { color: var(--cyan); }
+.none { color: var(--amber); padding: 40px 10px; }
+@media (max-width: 1250px) { #hosts { flex-direction: column; } .chart { min-height: 105px; } }
+@media (max-width: 720px) {
+  .units { grid-template-columns: minmax(0, 1fr); }
+  #ewd { flex-wrap: wrap; gap: 10px; } #alerts { flex-basis: 100%; }
+}
+@media (prefers-reduced-motion: reduce) { .needle { transition: none; } }
+</style>
+<div id="ewd" class="du">
+  <div id="alerts" role="status">연결 중</div>
+  <fieldset id="range" aria-label="그래프 시간 범위"></fieldset>
+  <div id="clock"></div>
+</div>
+<main id="hosts"></main>
+<script type="module">
+const $ = id => document.getElementById(id);
+const css = getComputedStyle(document.documentElement);
+const color = Object.fromEntries(["line", "scale", "green", "cyan", "amber", "red"]
+  .map(k => [k, css.getPropertyValue("--" + k)]));
+const STALE = 5, KEEP = 6 * 3600;
+// GPU 표본: 부하, 온도, 전력, VRAM, 클럭, 팬 / CPU 표본: 부하, 온도, 클럭, 메모리, 평균 부하
+const CHARTS = {
+  gpu: [["LOAD", "%", 0], ["TEMP", "°C", 0], ["PWR", "W", 0], ["VRAM", "GB", 1]],
+  cpu: [["LOAD", "%", 0], ["TEMP", "°C", 0], ["CLK", "GHZ", 2], ["RAM", "GB", 1]],
+};
+const hosts = new Map();
+let range = 300, cursor = null, heard = 0, signature = "";
+
+function el(tag, parent, cls, text) {
+  const node = document.createElement(tag);
+  if (cls) node.className = cls;
+  if (text != null) node.textContent = text;
+  parent?.append(node);
+  return node;
+}
+const fmt = (v, digits) => v == null ? "XX" : v.toFixed(digits);
+const top = (u, i) => i === 0 ? 100 : i === 1 ? Math.max(u.red, 100) + 10
+  : i === 3 ? u.memMax : u.kind === "gpu" ? Math.ceil(u.cap * 1.2 / 50) * 50 : Math.ceil(u.clockMax);
+
+/* 계기: 왼쪽 아래에서 시계 방향으로 225도 */
+const polar = (f, r) => {
+  const a = (135 + 225 * f) * Math.PI / 180;
+  return [70 + r * Math.cos(a), 66 + r * Math.sin(a)];
+};
+const arc = (a, b, r) => `M${polar(a, r)}A${r} ${r} 0 ${225 * (b - a) > 180 ? 1 : 0} 1 ${polar(b, r)}`;
+function gauge(parent, label, unit, max, step, amber, red) {
+  const end = amber ? amber / max : 1;
+  let svg = `<path d="${arc(0, end, 54)}" stroke="#e9ecef"/>`;
+  if (amber) svg += `<path d="${arc(end, red / max, 54)}" stroke="${color.amber}" stroke-width="4"/>
+    <path d="${arc(red / max, 1, 54)}" stroke="${color.red}" stroke-width="4"/>`;
+  for (let v = 0; v <= max; v += step) {
+    svg += `<path d="M${polar(v / max, 54)}L${polar(v / max, 48)}" stroke="#e9ecef"/>`;
+    if (v % 50 === 0) {
+      const [x, y] = polar(v / max, 38);
+      svg += `<text x="${x}" y="${y + (v === max ? -4 : 4)}" text-anchor="middle">${v / 10}</text>`;
+    }
+  }
+  const box = el("div", parent);
+  box.innerHTML = `<svg viewBox="0 0 140 128" role="img" fill="none" stroke-width="2">${svg}
+    <g class="needle" style="transform-origin:70px 66px"><path d="M70 66H128" stroke-width="3"/></g>
+    <rect x="72" y="76" width="62" height="28" stroke="#8d98a4" stroke-width="1" fill="#14181e"/>
+    <text class="big" x="129" y="98" text-anchor="end"></text>
+    <text x="64" y="121"></text><text class="unit-name" x="134" y="121" text-anchor="end"></text></svg>`;
+  const svgNode = box.firstChild, [name, unitName] = [...svgNode.querySelectorAll("text")].slice(-2);
+  name.textContent = label; unitName.textContent = unit;
+  const needle = box.querySelector(".needle"), big = box.querySelector(".big");
+  return v => {
+    const tone = v == null ? "amber" : red && v >= red ? "red" : amber && v >= amber ? "amber" : "green";
+    svgNode.style.setProperty("--tone", color[tone]);
+    needle.style.display = v == null ? "none" : "";
+    needle.style.transform = `rotate(${135 + 225 * Math.min(1, Math.max(0, (v ?? 0) / max))}deg)`;
+    needle.firstChild.setAttribute("stroke", color[tone]);
+    big.textContent = fmt(v, 0);
+    svgNode.setAttribute("aria-label", `${label} ${fmt(v, 0)} ${unit}`);
+  };
+}
+
+function build() {
+  $("hosts").replaceChildren();
+  let gpu = 0;
+  for (const h of hosts.values()) {
+    const units = h.meta ?? [], box = el("section", $("hosts"), "du host");
+    box.style.cssText = `--n:${units.length || 1};flex:${units.length || 1}`;
+    const title = el("h1", box);
+    el("span", title, "", h.name.toUpperCase());
+    h.link = el("span", title);
+    const grid = el("div", box, "units");
+    if (!units.length) el("div", grid, "none", "NO DATA");
+    h.views = units.map(u => {
+      const col = el("div", grid, "unit");
+      u.label = u.kind === "gpu" ? `GPU ${++gpu}` : "CPU";
+      const head = el("h2", col, "", u.label + " ");
+      el("i", head, "", u.name);
+      const pair = el("div", col, "gauges");
+      const view = { u, load: gauge(pair, "LOAD", "%", 100, 10),
+        temp: gauge(pair, u.tempName, "°C", top(u, 1), 10, u.amber, u.red) };
+      const extra = el("div", col, "extra");
+      if (u.kind === "cpu") {
+        view.cores = el("div", extra, "cores");
+        view.cores.setAttribute("role", "img");
+      }
+      const list = el("dl", extra), pairs = u.kind === "gpu"
+        ? [["CLK", "MHZ", 4], ["FAN", u.fanUnit, 5]] : [["AVG", "", 4, 1]];
+      view.extra = pairs.map(([name, unit, i, digits = 0]) => {
+        el("dt", list, "", name);
+        const value = el("dd", list);
+        el("i", list, "", unit);
+        return [value, i, digits];
+      });
+      if (u.cap) { el("dt", list, "", "LIMIT"); el("dd", list, "", u.cap.toFixed(0)); el("i", list, "", "W"); }
+      view.charts = CHARTS[u.kind].map(([name, unit, digits], i) => {
+        const chart = el("div", col, "chart"), header = el("header", chart);
+        chart.tabIndex = 0;
+        const left = el("span", header, "", name + " ");
+        el("i", left, "", unit);
+        const value = el("span", header), canvas = el("canvas", chart);
+        canvas.onpointermove = e => {
+          const r = canvas.getBoundingClientRect(), f = (e.clientX - r.left - 30) / (r.width - 31);
+          cursor = Math.min(1, Math.max(0, f)); draw();
+        };
+        canvas.onpointerleave = chart.onblur = () => { cursor = null; draw(); };
+        chart.onkeydown = e => {
+          const step = { ArrowLeft: -.02, ArrowRight: .02 }[e.key];
+          if (!step) return;
+          e.preventDefault();
+          cursor = Math.min(1, Math.max(0, (cursor ?? 1) + step)); draw();
+        };
+        return { value, canvas, name, i, digits, max: top(u, i) };
+      });
+      const axis = el("div", col, "axis");
+      view.from = el("span", axis); el("span", axis, "", "NOW");
+      return view;
+    });
+  }
+}
+
+const lower = (rows, t) => {
+  let a = 0, b = rows.length;
+  while (a < b) { const m = (a + b) >> 1; rows[m][0] < t ? a = m + 1 : b = m; }
+  return a;
+};
+
+/* 픽셀보다 촘촘한 표본은 묶어서 평균선과 최소~최대 띠로 그린다 */
+function plot(chart, h, u, now) {
+  const { canvas, i, max } = chart, dpr = devicePixelRatio || 1;
+  const w = canvas.clientWidth, H = canvas.clientHeight, x0 = 30, y0 = 5, y1 = H - 5;
+  if (!w || !H) return;
+  if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(H * dpr)) {
+    canvas.width = Math.round(w * dpr); canvas.height = Math.round(H * dpr);
+  }
+  const c = canvas.getContext("2d");
+  c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  c.clearRect(0, 0, w, H);
+  const X = t => x0 + (t - now + range) / range * (w - x0 - 1), Y = v => y1 - Math.min(v, max) / max * (y1 - y0);
+  const rule = (v, stroke) => {
+    c.strokeStyle = stroke; c.beginPath(); c.moveTo(x0, Math.round(Y(v)) + .5); c.lineTo(w, Math.round(Y(v)) + .5); c.stroke();
+  };
+  c.lineWidth = 1;
+  rule(max, color.line); rule(max / 2, color.line); rule(0, color.scale);
+  if (i === 1) { rule(u.amber, color.amber); rule(u.red, color.red); }
+  if (i === 2 && u.cap) rule(u.cap, color.cyan);
+  c.fillStyle = color.scale; c.font = '10px "B612 Mono"'; c.textAlign = "right"; c.textBaseline = "middle";
+  c.fillText(max.toFixed(0), x0 - 5, y0 + 2); c.fillText("0", x0 - 5, y1 - 2);
+
+  const size = Math.max(1, Math.ceil(range / (w - x0) * 1.5)), runs = [];
+  let bucket = null;
+  for (let k = lower(h.rows, now - range); k < h.rows.length; k++) {
+    const [t, units] = h.rows[k], v = units[u.id]?.[i];
+    if (v == null) continue;
+    const key = Math.floor(t / size);
+    if (bucket?.key === key) {
+      bucket.n++; bucket.sum += v; bucket.t = t; bucket.lo = Math.min(bucket.lo, v); bucket.hi = Math.max(bucket.hi, v);
+    } else {
+      const gap = !bucket || t - bucket.t > Math.max(3.5, size * 2);
+      bucket = { key, t, n: 1, sum: v, lo: v, hi: v };
+      gap ? runs.push([bucket]) : runs.at(-1).push(bucket);
+    }
+  }
+  for (const run of runs) {
+    if (size > 1) {
+      c.fillStyle = color.green; c.globalAlpha = .22; c.beginPath();
+      run.forEach(b => c.lineTo(X(b.t), Y(b.hi)));
+      [...run].reverse().forEach(b => c.lineTo(X(b.t), Y(b.lo)));
+      c.fill(); c.globalAlpha = 1;
+    }
+    c.strokeStyle = color.green; c.lineWidth = 1.75; c.lineJoin = "round"; c.beginPath();
+    run.forEach(b => c.lineTo(X(b.t), Y(b.sum / b.n)));
+    if (run.length === 1) c.lineTo(X(run[0].t) + 1.5, Y(run[0].sum / run[0].n));
+    c.stroke();
+  }
+  if (cursor != null) {
+    const x = x0 + cursor * (w - x0 - 1);
+    c.strokeStyle = color.cyan; c.lineWidth = 1; c.beginPath(); c.moveTo(x, 0); c.lineTo(x, H); c.stroke();
+  }
+}
+
+function draw() {
+  const now = Date.now() / 1000, dead = performance.now() - heard > STALE * 1000;
+  const at = cursor == null ? null : now - range * (1 - cursor);
+  const alerts = [];
+  if (dead) alerts.push(["amber", "DASHBOARD SERVER LINK LOST"]);
+  for (const h of hosts.values()) {
+    const age = dead || h.age == null ? null : h.age, live = age != null && age < STALE;
+    if (!live && !dead) alerts.push(["amber", `${h.name.toUpperCase()} DATA LINK LOST`]);
+    h.link.parentNode.classList.toggle("bad", !live);
+    const since = h.rows.at(-1)?.[0];
+    h.link.textContent = live ? "LINK OK" : since ? `LINK LOST ${Math.round(now - since)} S` : "LINK LOST";
+    const last = live ? h.rows.at(-1)?.[1] : null;
+    let past = null;
+    if (at != null) {
+      const k = lower(h.rows, at), near = [h.rows[k - 1], h.rows[k]].filter(Boolean)
+        .sort((a, b) => Math.abs(a[0] - at) - Math.abs(b[0] - at))[0];
+      if (near && Math.abs(near[0] - at) < 3.5) past = near[1];
+    }
+    for (const view of h.views) {
+      const { u } = view, row = last?.[u.id] ?? [], shown = at == null ? row : past?.[u.id] ?? [];
+      view.load(row[0]); view.temp(row[1]);
+      for (const [node, i, digits] of view.extra) {
+        node.textContent = fmt(row[i], digits); node.classList.toggle("bad", row[i] == null);
+      }
+      if (view.cores) {
+        const cores = live ? h.cores : [];
+        while (view.cores.children.length < cores.length) el("b", view.cores);
+        [...view.cores.children].forEach((b, i) => {
+          b.style.setProperty("--v", (cores[i] ?? 0) + "%"); b.title = `THREAD ${i}  ${fmt(cores[i], 0)} %`;
+        });
+        view.cores.setAttribute("aria-label", "스레드별 부하 " + cores.map(Math.round).join(", "));
+      }
+      for (const chart of view.charts) {
+        const v = shown[chart.i];
+        chart.value.textContent = fmt(v, chart.digits);
+        chart.value.style.color = v == null ? color.amber : at == null ? color.green : color.cyan;
+        chart.canvas.setAttribute("aria-label", `${u.label} ${chart.name} 추이`);
+        plot(chart, h, u, now);
+      }
+      view.from.textContent = range < 3600 ? `-${range / 60} MIN` : `-${range / 3600} H`;
+      const where = `${h.name.toUpperCase()} ${u.label}`;
+      if (live && row[1] == null) alerts.push(["amber", `${where} SENSOR FAULT`]);
+      if (row[1] >= u.red) alerts.push(["red", `${where} OVERHEAT`]);
+      else if (row[1] >= u.amber) alerts.push(["amber", `${where} TEMP HI`]);
+      if (row[3] >= u.memMax * .95) alerts.push(["amber", `${where} MEMORY HI`]);
+    }
+  }
+  alerts.sort((a, b) => (b[0] === "red") - (a[0] === "red"));
+  const text = JSON.stringify(alerts);
+  if ($("alerts").dataset.now !== text) {
+    $("alerts").dataset.now = text;
+    $("alerts").replaceChildren();
+    if (!alerts.length) el("span", $("alerts"), "", "NORMAL");
+    for (const [tone, message] of alerts) el("span", $("alerts"), tone, message);
+  }
+  $("clock").className = at == null ? "" : "past";
+  $("clock").textContent = new Date((at ?? now) * 1000).toLocaleTimeString("en-GB");
+}
+
+function connect() {
+  const source = new EventSource("stream");
+  let first = true;
+  source.onmessage = e => {
+    heard = performance.now();
+    for (const next of JSON.parse(e.data)) {
+      const h = hosts.get(next.name) ?? { rows: [] };
+      // 새 연결의 첫 메시지는 전체 기록이다
+      const rows = first ? next.rows : h.rows.concat(next.rows);
+      hosts.set(next.name, Object.assign(h, next, { rows: rows.slice(-KEEP), meta: next.meta ?? h.meta }));
+    }
+    first = false;
+    const now = JSON.stringify([...hosts.values()].map(h => [h.name, h.meta?.map(({ label, ...m }) => m)]));
+    if (now !== signature) { signature = now; build(); }
+    draw();
+  };
+  source.onerror = () => { source.close(); setTimeout(connect, 2000); };
+}
+
+for (const [seconds, name] of [[300, "5 MIN"], [1800, "30 MIN"], [3600, "1 H"], [21600, "6 H"]]) {
+  const label = el("label", $("range")), input = el("input", label);
+  Object.assign(input, { type: "radio", name: "range", checked: seconds === range });
+  input.onchange = () => { range = seconds; draw(); };
+  el("span", label, "", name);
+}
+addEventListener("resize", draw);
+setInterval(() => { if (performance.now() - heard > 2000) draw(); }, 1000);
+document.fonts.load('10px "B612 Mono"').then(draw);
+connect();
+</script>
+</html>
