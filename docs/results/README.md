@@ -58,6 +58,7 @@
 
 ## λ, γ와 학습 설정
 
+- 2027-01-02 [엔트로피 스윕, MMD, 제로섬 엔트로피 보상](2027-01-02-entropy-mmd/README.md)
 - 2026-12-31 [Pure MLP D에서 γ를 1보다 높인 결과](scratchpad/2026-12-31-gamma-above/README.md)
 - 2026-12-30 [주요 스윕의 학습 시드 현황](scratchpad/2026-12-30-seed-coverage.md)
 - 2026-12-30 [최소 관측 PPO의 학습 시드 0~4 비교](scratchpad/2026-12-30-pure-five-seeds/README.md)
