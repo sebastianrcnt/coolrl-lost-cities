@@ -32,6 +32,7 @@
 
 ## 판단력 평가와 탐색
 
+- 2027-01-03 [LCSC v1 · Basic 02~04에서 어텐션 없는 PPO3000 다섯 시드가 고른 카드](scratchpad/2027-01-03-basic-noattn3000.md)
 - 2027-01-03 [LCSC v1 · Basic 02~04에서 Pure MLP PPO3000이 고른 카드](scratchpad/2027-01-03-basic-pure3000.md)
 - 2027-01-03 [LCSC v1 · Card Ordering 한 쌍에서 Pure MLP PPO1000과 PPO3000이 고른 카드](scratchpad/2027-01-03-card-ordering/README.md)
 - 2027-01-02 [LCSS v2.2: 누가 상대여도 정답인 문제만 남겼다](2027-01-02-lcss-v2.2/README.md)
