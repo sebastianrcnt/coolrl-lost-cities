@@ -614,9 +614,9 @@ def match_ppo_update(
         done = state.step / (cfg.run.total_updates * cfg.ppo.epochs * cfg.ppo.minibatches)
         change = cfg.ppo.entropy_coef_end - entropy_coef
         entropy_coef = entropy_coef + change * jnp.minimum(done, 1.0)
-    if cfg.ppo.entropy_reward:
+    if price := cfg.ppo.entropy_reward + cfg.ppo.entropy_price:
         # Advantages are divided by their deviation, so the same price needs the same division.
-        entropy_coef = entropy_coef + cfg.ppo.entropy_reward / adv_std
+        entropy_coef = entropy_coef + price / adv_std
 
     def loss_fn(params, mb, mb_adv, critic_idx):
         logits, value = state.apply_fn(params, mb.obs, flat.critic_obs[critic_idx])

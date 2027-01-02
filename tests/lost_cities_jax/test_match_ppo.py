@@ -507,7 +507,12 @@ def test_mirror_descent_terms_add_the_expected_gradient():
     state = state.replace(params=jax.tree.map(lambda x: x * 1.5, state.params))
     adv = jnp.linspace(-1, 1, tr.value.size).reshape(tr.value.shape)
     got, metrics = match_ppo_update(state, tr, adv, tr.value, update, cfg, paired_seats=True)
-    cfg.ppo.kl_coef = cfg.ppo.entropy_reward = 0.0
+    # The price in the loss alone gives the same step for given advantages.
+    cfg.ppo.entropy_reward, cfg.ppo.entropy_price = 0.0, 0.02
+    priced, _ = match_ppo_update(state, tr, adv, tr.value, update, cfg, paired_seats=True)
+    for a, b in zip(*(jax.tree.leaves(x.params) for x in (got, priced)), strict=True):
+        np.testing.assert_array_equal(a, b)
+    cfg.ppo.kl_coef = cfg.ppo.entropy_price = 0.0
     plain, _ = match_ppo_update(state, tr, adv, tr.value, update, cfg, paired_seats=True)
 
     def extra(params):

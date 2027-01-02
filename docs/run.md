@@ -23,6 +23,25 @@ bash cuda/colors.sh JAX_INCLUDE_DIR /절대경로/uniform.so -DUNIFORM
 UNIFORM=1 bash rocm/run.sh scripts/train.py --config 설정.yaml
 ```
 
+## 이름을 붙여 실행하고 남길 것 표시하기
+
+새 GPU 실행은 [runs.py](../scripts/runs.py)로 Pueue에 넣는다. 이름과 목적이 없으면 시작하지 않는다. 설정, 명령, 커밋, 시각, 성공 여부는 `runs/tmp/이름/run.json`에 남고 출력은 `log`에 쌓인다. `{config}`는 `artifact_root`를 그 폴더로 바꾼 설정 사본이다.
+
+```bash
+# 라데온
+uv run python scripts/runs.py start price-s11 --why "미래 엔트로피 없이도 보상형만큼 빠른가" --gpu radeon --config 설정.yaml -- \
+  bash rocm/run.sh scripts/train.py --config {config} --snapshots 300 1000
+# NVIDIA 서버. 그룹 이름은 3090과 3060이다
+COLORS_CUDA=runs/tmp/colors.so uv run python scripts/runs.py start price-s13 --why "..." --gpu 3090 --config 설정.yaml -- \
+  bash cuda/jax.sh 3090 scripts/train.py --config {config} --snapshots 300 1000
+pueue status          # 대기열. pueue log 번호, pueue restart 번호
+# 남길 실행: runs/keep으로 옮기고 docs/kept-runs.md에 적는다. 중간 모델은 --updates로 고른 것만 옮긴다
+uv run python scripts/runs.py keep price-s11 --why "논문 표 3"
+uv run python scripts/runs.py stale   # 2주 넘은 폴더 목록. 지우지 않는다
+```
+
+코드는 작업을 넣을 때가 아니라 시작할 때의 것을 쓴다. 대기 중에 `src/`를 바꾸면 결과에 영향을 준다. 지울 폴더는 목록을 보고 사람이 정한다.
+
 임시 실행은 `runs/tmp/`에 두고 실험 결과는 `docs/results/`에 날짜별로 기록한다. `runs/archive/`에는 새 결과를 쓰지 않는다.
 
 탐색 실험은 `docs/results/scratchpad/`에 기록한다. 네이티브 CUDA 학습 실험은 매번 비트 재현성도 확인한다. 같은 학습 조건과 시드의 기준 파일이 있으면 `cmp`로 최종 `state.bin` 전체를 비교한다. 기준이 없으면 [네이티브 실행 가이드](../cuda/README.md)의 `REPEAT=1`로 독립 재실행한다. 재개 실험에서는 시작 체크포인트와 추가 학습 횟수도 맞춘다. 시간과 처리량은 비교 대상에서 제외하고, 1회 시간과 검증까지 걸린 시간을 구분한다.

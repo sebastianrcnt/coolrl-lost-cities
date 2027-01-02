@@ -8,7 +8,10 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 [[ $# -gt 0 ]] || { echo "usage: bash rocm/run.sh script.py [args]" >&2; exit 2; }
 exec 9>.compute.lock
-flock -n 9 || { echo "GPU is busy" >&2; exit 1; }
+# A queued run waits for a run started outside the queue.
+if [[ -n ${PUEUE_GROUP:-} ]]; then flock 9; else
+  flock -n 9 || { echo "GPU is busy" >&2; exit 1; }
+fi
 mkdir -p runs/tmp
 
 if [[ -c /dev/dxg ]]; then

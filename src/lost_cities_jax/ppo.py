@@ -66,6 +66,8 @@ class PPOHyperConfig:
     # Pay each move's policy entropy, times this, to the mover and charge it to the rival. In
     # units of the reward. The entropy of the current move joins the loss at the same price.
     entropy_reward: float = 0.0
+    # The same price in the loss alone, so that values ignore later entropy
+    entropy_price: float = 0.0
     value_coef: float = 0.5
     max_grad_norm: float = 0.5
     learning_rate: float = 3.0e-4
