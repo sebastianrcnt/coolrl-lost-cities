@@ -1,0 +1,3121 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Lost Cities 자가대국으로 끝장내는 PPO — 수식부터 숫자 계산, 수도코드까지</title>
+<style>
+  :root {
+    --bg: #faf8f4;
+    --bg-card: #ffffff;
+    --bg-soft: #f3efe7;
+    --bg-callout: #f6f3ec;
+    --ink: #1e2430;
+    --ink-soft: #4b5568;
+    --ink-muted: #727c8f;
+    --border: #e3ddd0;
+    --border-strong: #cfc7b5;
+
+    /* Lost Cities expedition palette */
+    --lc-red: #c8423a;
+    --lc-red-bg: #fdf0ef;
+    --lc-green: #257d4d;
+    --lc-green-bg: #edf8f1;
+    --lc-blue: #235fa8;
+    --lc-blue-bg: #eef4fc;
+    --lc-yellow: #b87c0a;
+    --lc-yellow-bg: #fef7e6;
+    --lc-white: #526075;
+    --lc-white-bg: #f1f4f8;
+
+    /* Semantic math colors */
+    --c-pi: #235fa8;      /* policy pi, logits */
+    --c-val: #257d4d;     /* value V, critic */
+    --c-adv: #b85c0a;     /* advantage A, delta */
+    --c-ratio: #8b3aa8;   /* ratio r_t */
+    --c-loss: #c8423a;    /* loss, clip */
+    --c-ent: #0e7c86;     /* entropy */
+
+    --shadow-sm: 0 1px 3px rgba(30, 36, 48, 0.05);
+    --shadow-md: 0 6px 22px rgba(30, 36, 48, 0.07);
+    --radius: 14px;
+    --radius-sm: 8px;
+    --font-sans: "Pretendard Variable", "Pretendard", -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
+    --font-serif: "Source Serif 4", "Noto Serif KR", Georgia, "Times New Roman", serif;
+    --font-mono: "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    --font-math: "STIX Two Math", "Cambria Math", Georgia, "Times New Roman", serif;
+  }
+
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: 16.5px;
+    line-height: 1.82;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* Top Reading Progress Bar */
+  #progress-bar {
+    position: fixed;
+    top: 0;
+    left: 0;
+    height: 3.5px;
+    width: 0%;
+    background: linear-gradient(90deg, var(--lc-blue), var(--lc-green), var(--lc-yellow), var(--lc-red));
+    z-index: 1000;
+    transition: width 0.08s linear;
+  }
+
+  /* Layout */
+  .layout {
+    max-width: 1240px;
+    margin: 0 auto;
+    display: grid;
+    grid-template-columns: 260px minmax(0, 820px);
+    gap: 44px;
+    padding: 36px 24px 120px;
+    align-items: start;
+  }
+
+  @media (max-width: 1060px) {
+    .layout {
+      grid-template-columns: 1fr;
+      padding: 20px 18px 90px;
+    }
+    .sidebar {
+      position: static !important;
+      max-height: none !important;
+      margin-bottom: 12px;
+    }
+  }
+
+  /* Sidebar TOC */
+  .sidebar {
+    position: sticky;
+    top: 28px;
+    max-height: calc(100vh - 56px);
+    overflow-y: auto;
+    padding: 20px 18px;
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow-sm);
+    font-size: 13.5px;
+  }
+  .sidebar-title {
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--ink-muted);
+    margin: 0 0 12px;
+  }
+  .toc-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+  .toc-list a {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    padding: 6px 9px;
+    border-radius: 7px;
+    color: var(--ink-soft);
+    text-decoration: none;
+    line-height: 1.4;
+    transition: background 0.15s, color 0.15s;
+  }
+  .toc-list a:hover {
+    background: var(--bg-soft);
+    color: var(--ink);
+  }
+  .toc-list a.active {
+    background: var(--lc-blue-bg);
+    color: var(--lc-blue);
+    font-weight: 650;
+  }
+  .toc-num {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    color: var(--ink-muted);
+    flex-shrink: 0;
+  }
+  .toc-list a.active .toc-num { color: var(--lc-blue); }
+
+  .sidebar-score {
+    margin-top: 18px;
+    padding-top: 14px;
+    border-top: 1px solid var(--border);
+  }
+  .score-pill {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: var(--bg-soft);
+    padding: 8px 11px;
+    border-radius: 8px;
+    font-size: 12.5px;
+    font-weight: 600;
+  }
+  .score-pill strong {
+    font-family: var(--font-mono);
+    color: var(--lc-green);
+  }
+  .legend-mini {
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px solid var(--border);
+    font-size: 12px;
+    color: var(--ink-muted);
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 5px 8px;
+  }
+  .legend-dot {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    margin-right: 5px;
+    vertical-align: middle;
+  }
+
+  /* Main Article */
+  main { min-width: 0; }
+
+  .hero {
+    background: linear-gradient(135deg, #ffffff 0%, #f6f2e8 100%);
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    padding: 38px 36px 34px;
+    box-shadow: var(--shadow-md);
+    margin-bottom: 42px;
+    position: relative;
+    overflow: hidden;
+  }
+  .hero::before {
+    content: "";
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 5px;
+    background: linear-gradient(90deg, var(--lc-red) 0% 20%, var(--lc-green) 20% 40%, var(--lc-white) 40% 60%, var(--lc-blue) 60% 80%, var(--lc-yellow) 80% 100%);
+  }
+  .hero-kicker {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12.5px;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    color: var(--lc-blue);
+    background: var(--lc-blue-bg);
+    padding: 4px 11px;
+    border-radius: 999px;
+    margin-bottom: 14px;
+  }
+  .hero h1 {
+    margin: 0 0 14px;
+    font-size: clamp(27px, 4vw, 37px);
+    line-height: 1.28;
+    letter-spacing: -0.025em;
+    color: var(--ink);
+  }
+  .hero-sub {
+    margin: 0 0 22px;
+    font-size: 17px;
+    color: var(--ink-soft);
+    line-height: 1.7;
+  }
+  .hero-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    font-size: 13px;
+    color: var(--ink-muted);
+  }
+  .hero-tag {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    padding: 4px 10px;
+    border-radius: 7px;
+  }
+
+  /* Headings & Prose */
+  section.chapter {
+    margin-bottom: 64px;
+    scroll-margin-top: 24px;
+  }
+  .chapter-label {
+    font-family: var(--font-mono);
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--lc-blue);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    margin-bottom: 4px;
+  }
+  h2 {
+    margin: 0 0 18px;
+    font-size: 26px;
+    line-height: 1.32;
+    letter-spacing: -0.02em;
+    padding-bottom: 12px;
+    border-bottom: 2px solid var(--border);
+  }
+  h3 {
+    margin: 32px 0 12px;
+    font-size: 19.5px;
+    line-height: 1.4;
+    letter-spacing: -0.015em;
+    color: var(--ink);
+  }
+  h4 {
+    margin: 22px 0 8px;
+    font-size: 16.5px;
+    color: var(--ink);
+  }
+  p { margin: 0 0 16px; }
+  ul, ol { margin: 0 0 18px; padding-left: 24px; }
+  li { margin-bottom: 7px; }
+  strong { font-weight: 700; color: #121722; }
+  code {
+    font-family: var(--font-mono);
+    font-size: 0.87em;
+    background: var(--bg-soft);
+    border: 1px solid var(--border);
+    padding: 1.5px 5.5px;
+    border-radius: 5px;
+    color: #2c3445;
+  }
+
+  /* Callouts */
+  .callout {
+    background: var(--bg-callout);
+    border: 1px solid var(--border);
+    border-left: 4px solid var(--lc-blue);
+    border-radius: var(--radius-sm);
+    padding: 16px 20px;
+    margin: 22px 0;
+  }
+  .callout.tip { border-left-color: var(--lc-green); background: #f2f9f5; }
+  .callout.warn { border-left-color: var(--lc-yellow); background: #fefaf0; }
+  .callout.danger { border-left-color: var(--lc-red); background: #fdf3f2; }
+  .callout-title {
+    font-weight: 750;
+    font-size: 14.5px;
+    margin-bottom: 6px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .callout p:last-child { margin-bottom: 0; }
+
+  /* Lost Cities Mini Cards */
+  .lc-card {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-family: var(--font-mono);
+    font-size: 0.84em;
+    font-weight: 700;
+    padding: 1.5px 7.5px;
+    border-radius: 6px;
+    border: 1.5px solid currentColor;
+    vertical-align: 1px;
+    white-space: nowrap;
+  }
+  .lc-red    { color: var(--lc-red);    background: var(--lc-red-bg); }
+  .lc-green  { color: var(--lc-green);  background: var(--lc-green-bg); }
+  .lc-blue   { color: var(--lc-blue);   background: var(--lc-blue-bg); }
+  .lc-yellow { color: var(--lc-yellow); background: var(--lc-yellow-bg); }
+  .lc-white  { color: var(--lc-white);  background: var(--lc-white-bg); }
+
+  /* Mathematical Typography */
+  .math {
+    font-family: var(--font-math);
+    font-size: 1.07em;
+    white-space: nowrap;
+  }
+  .math i, .var {
+    font-style: italic;
+  }
+  .v-pi    { color: var(--c-pi); font-weight: 600; }
+  .v-val   { color: var(--c-val); font-weight: 600; }
+  .v-adv   { color: var(--c-adv); font-weight: 600; }
+  .v-ratio { color: var(--c-ratio); font-weight: 600; }
+  .v-loss  { color: var(--c-loss); font-weight: 600; }
+  .v-ent   { color: var(--c-ent); font-weight: 600; }
+
+  .eq-box {
+    background: #ffffff;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 20px 24px;
+    margin: 24px 0;
+    box-shadow: var(--shadow-sm);
+    overflow-x: auto;
+  }
+  .eq-label {
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--ink-muted);
+    margin-bottom: 10px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .eq-main {
+    font-family: var(--font-math);
+    font-size: 20px;
+    line-height: 1.75;
+    text-align: center;
+    padding: 6px 4px;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: center;
+    gap: 6px;
+  }
+  .eq-note {
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px dashed var(--border);
+    font-size: 14px;
+    color: var(--ink-soft);
+    line-height: 1.65;
+  }
+  .frac {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    vertical-align: middle;
+    margin: 0 3px;
+    font-size: 0.9em;
+    line-height: 1.25;
+  }
+  .frac .num {
+    border-bottom: 1.5px solid currentColor;
+    padding: 0 5px 2px;
+    text-align: center;
+  }
+  .frac .den {
+    padding: 2px 5px 0;
+    text-align: center;
+  }
+  .big-op {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    vertical-align: middle;
+    line-height: 1;
+    margin: 0 3px;
+  }
+  .big-op .op-top, .big-op .op-bot {
+    font-size: 0.56em;
+    line-height: 1.1;
+  }
+  .big-op .op-sym {
+    font-size: 1.45em;
+    line-height: 1;
+  }
+  .hat {
+    position: relative;
+    display: inline-block;
+  }
+  .hat::before {
+    content: "ˆ";
+    position: absolute;
+    top: -0.45em;
+    left: 50%;
+    transform: translateX(-50%);
+    font-style: normal;
+  }
+
+  /* Worked Calculation Box */
+  .calc-box {
+    background: #fffdf9;
+    border: 1.5px solid #dfd5c2;
+    border-radius: var(--radius);
+    padding: 20px 22px;
+    margin: 22px 0;
+  }
+  .calc-header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: 750;
+    font-size: 15px;
+    color: #5b431c;
+    margin-bottom: 12px;
+  }
+  .calc-step {
+    font-family: var(--font-mono);
+    font-size: 13.5px;
+    background: var(--bg-soft);
+    border-radius: 8px;
+    padding: 11px 14px;
+    margin: 8px 0;
+    line-height: 1.7;
+    overflow-x: auto;
+  }
+
+  /* Tables */
+  .data-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 14px;
+    margin: 16px 0;
+    background: #fff;
+    border-radius: 10px;
+    overflow: hidden;
+    border: 1px solid var(--border);
+  }
+  .data-table th {
+    background: var(--bg-soft);
+    text-align: left;
+    padding: 9px 11px;
+    font-weight: 700;
+    font-size: 12.5px;
+    color: var(--ink-soft);
+    border-bottom: 1px solid var(--border);
+    white-space: nowrap;
+  }
+  .data-table td {
+    padding: 8px 11px;
+    border-bottom: 1px solid #eeeae0;
+    vertical-align: middle;
+  }
+  .data-table tr:last-child td { border-bottom: none; }
+  .data-table td.num, .data-table th.num {
+    text-align: right;
+    font-family: var(--font-mono);
+    font-size: 13px;
+  }
+  .table-wrap { overflow-x: auto; }
+
+  /* Interactive Lab Containers */
+  .lab {
+    background: var(--bg-card);
+    border: 1.5px solid #d4dceb;
+    border-radius: 16px;
+    padding: 24px;
+    margin: 28px 0;
+    box-shadow: var(--shadow-md);
+  }
+  .lab-head {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 14px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--border);
+  }
+  .lab-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    font-weight: 750;
+    letter-spacing: 0.04em;
+    color: var(--lc-blue);
+    background: var(--lc-blue-bg);
+    padding: 4px 10px;
+    border-radius: 999px;
+  }
+  .lab-title {
+    margin: 0;
+    font-size: 17.5px;
+    font-weight: 750;
+  }
+  .lab-desc {
+    font-size: 14.5px;
+    color: var(--ink-soft);
+    margin: 0 0 16px;
+  }
+  .preset-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 7px;
+    margin-bottom: 16px;
+  }
+  .btn {
+    appearance: none;
+    border: 1px solid var(--border-strong);
+    background: var(--bg-soft);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: 13px;
+    font-weight: 600;
+    padding: 6px 12px;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: all 0.14s ease;
+  }
+  .btn:hover {
+    background: #e9e3d5;
+    border-color: #b7ae9a;
+  }
+  .btn.active, .btn.primary {
+    background: var(--lc-blue);
+    border-color: var(--lc-blue);
+    color: #fff;
+  }
+  .btn.primary:hover { background: #1c4e8c; }
+
+  .control-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 14px;
+    margin-bottom: 16px;
+  }
+  .control {
+    background: var(--bg-soft);
+    padding: 11px 13px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+  }
+  .control label {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 13px;
+    font-weight: 650;
+    margin-bottom: 6px;
+    color: var(--ink);
+  }
+  .control .val-tag {
+    font-family: var(--font-mono);
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--lc-blue);
+    background: #fff;
+    padding: 1px 7px;
+    border-radius: 5px;
+    border: 1px solid var(--border);
+  }
+  input[type="range"] {
+    width: 100%;
+    accent-color: var(--lc-blue);
+    cursor: pointer;
+    margin: 2px 0;
+  }
+  input[type="number"].mini-num {
+    width: 72px;
+    font-family: var(--font-mono);
+    font-size: 13px;
+    padding: 4px 6px;
+    border: 1px solid var(--border-strong);
+    border-radius: 6px;
+    text-align: right;
+    background: #fff;
+  }
+
+  .kpi-row {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
+    gap: 10px;
+    margin: 14px 0;
+  }
+  .kpi {
+    background: var(--bg-soft);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 10px 12px;
+  }
+  .kpi-label {
+    font-size: 11.5px;
+    color: var(--ink-muted);
+    font-weight: 650;
+    margin-bottom: 3px;
+  }
+  .kpi-val {
+    font-family: var(--font-mono);
+    font-size: 18px;
+    font-weight: 750;
+    color: var(--ink);
+  }
+
+  .bar-track {
+    width: 100%;
+    height: 11px;
+    background: #ebe6db;
+    border-radius: 999px;
+    overflow: hidden;
+  }
+  .bar-fill {
+    height: 100%;
+    border-radius: 999px;
+    transition: width 0.2s ease;
+  }
+
+  .svg-stage {
+    width: 100%;
+    background: #fcfbf8;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 10px;
+    margin: 14px 0;
+    overflow: hidden;
+  }
+  .svg-stage svg {
+    width: 100%;
+    height: auto;
+    display: block;
+  }
+
+  /* Quiz Cards */
+  .quiz {
+    background: #ffffff;
+    border: 1.5px solid #d7e5dc;
+    border-radius: 16px;
+    padding: 22px 24px;
+    margin: 30px 0;
+    box-shadow: var(--shadow-sm);
+  }
+  .quiz-badge {
+    display: inline-block;
+    font-size: 11.5px;
+    font-weight: 750;
+    color: var(--lc-green);
+    background: var(--lc-green-bg);
+    padding: 3px 9px;
+    border-radius: 999px;
+    margin-bottom: 8px;
+  }
+  .quiz-q {
+    font-weight: 700;
+    font-size: 16px;
+    margin: 0 0 14px;
+    line-height: 1.6;
+  }
+  .quiz-opts {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .quiz-opt {
+    text-align: left;
+    padding: 11px 14px;
+    border: 1.5px solid var(--border);
+    border-radius: 10px;
+    background: var(--bg);
+    font-family: var(--font-sans);
+    font-size: 14.5px;
+    color: var(--ink);
+    cursor: pointer;
+    transition: all 0.14s ease;
+    line-height: 1.5;
+  }
+  .quiz-opt:hover:not(:disabled) {
+    border-color: var(--lc-blue);
+    background: var(--lc-blue-bg);
+  }
+  .quiz-opt.correct {
+    border-color: var(--lc-green);
+    background: var(--lc-green-bg);
+    color: #154e2f;
+    font-weight: 650;
+  }
+  .quiz-opt.wrong {
+    border-color: var(--lc-red);
+    background: var(--lc-red-bg);
+    color: #7d201a;
+  }
+  .quiz-fb {
+    margin-top: 13px;
+    padding: 12px 15px;
+    border-radius: 10px;
+    font-size: 14.5px;
+    line-height: 1.65;
+    display: none;
+  }
+  .quiz-fb.show { display: block; }
+  .quiz-fb.ok { background: var(--lc-green-bg); border: 1px solid #b5dec6; color: #17492c; }
+  .quiz-fb.no { background: var(--lc-red-bg); border: 1px solid #efc0bd; color: #6e1e19; }
+
+  /* Pseudocode Viewer */
+  .code-shell {
+    background: #1a202c;
+    color: #e6edf7;
+    border-radius: 14px;
+    overflow: hidden;
+    margin: 22px 0;
+    box-shadow: var(--shadow-md);
+    border: 1px solid #2d3748;
+  }
+  .code-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background: #131822;
+    padding: 10px 16px;
+    border-bottom: 1px solid #2b3547;
+    font-family: var(--font-mono);
+    font-size: 12.5px;
+    color: #9fb0c7;
+  }
+  .code-lines {
+    padding: 14px 0;
+    font-family: var(--font-mono);
+    font-size: 13px;
+    line-height: 1.72;
+    overflow-x: auto;
+  }
+  .code-line {
+    display: flex;
+    padding: 1px 16px;
+    cursor: pointer;
+    transition: background 0.12s;
+  }
+  .code-line:hover, .code-line.hl {
+    background: rgba(88, 155, 255, 0.16);
+  }
+  .ln {
+    width: 34px;
+    flex-shrink: 0;
+    color: #5e6f87;
+    user-select: none;
+  }
+  .code-txt { white-space: pre; }
+  .kw { color: #c792ea; font-weight: 600; }
+  .fn { color: #82aaff; }
+  .cm { color: #7f8fa6; font-style: italic; }
+  .nu { color: #f78c6c; }
+  .st { color: #c3e88d; }
+  .code-explain {
+    background: #232b3a;
+    border-top: 1px solid #323e52;
+    padding: 13px 18px;
+    font-size: 14px;
+    color: #dce6f5;
+    line-height: 1.65;
+  }
+  .code-explain strong { color: #90c2ff; }
+
+  /* Stepper */
+  .step-tabs {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(115px, 1fr));
+    gap: 7px;
+    margin-bottom: 16px;
+  }
+  .step-tab {
+    border: 1.5px solid var(--border);
+    background: var(--bg-soft);
+    border-radius: 10px;
+    padding: 9px 10px;
+    font-size: 12.5px;
+    font-weight: 700;
+    text-align: left;
+    cursor: pointer;
+    color: var(--ink-soft);
+    transition: all 0.15s;
+  }
+  .step-tab span {
+    display: block;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--ink-muted);
+    margin-bottom: 2px;
+  }
+  .step-tab.active {
+    background: var(--lc-blue);
+    border-color: var(--lc-blue);
+    color: #fff;
+  }
+  .step-tab.active span { color: #cfe2ff; }
+  .step-panel {
+    background: var(--bg-soft);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 18px 20px;
+  }
+  .tensor-pill {
+    display: inline-block;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    background: #fff;
+    border: 1px solid var(--border-strong);
+    padding: 3px 9px;
+    border-radius: 6px;
+    margin: 3px 4px 3px 0;
+  }
+
+  /* Collapsible details */
+  details.cheat {
+    background: #fff;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 14px 20px;
+    margin: 22px 0;
+  }
+  details.cheat summary {
+    font-weight: 750;
+    cursor: pointer;
+    font-size: 15.5px;
+    color: var(--lc-blue);
+  }
+  details.cheat[open] summary { margin-bottom: 14px; }
+
+  .pill-pos { color: var(--lc-green); font-weight: 700; }
+  .pill-neg { color: var(--lc-red); font-weight: 700; }
+  .pill-clip {
+    display: inline-block;
+    font-size: 11.5px;
+    font-weight: 700;
+    padding: 2px 7px;
+    border-radius: 999px;
+  }
+  .pill-clip.yes { background: var(--lc-red-bg); color: var(--lc-red); }
+  .pill-clip.no  { background: var(--lc-green-bg); color: var(--lc-green); }
+
+  .two-col {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+  }
+  @media (max-width: 720px) {
+    .two-col { grid-template-columns: 1fr; }
+  }
+  .mini-card {
+    background: var(--bg-soft);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 14px 16px;
+  }
+  .mini-card h4 { margin-top: 0; }
+</style>
+</head>
+<body>
+<div id="progress-bar"></div>
+
+<div class="layout">
+  <!-- Sticky Sidebar TOC -->
+  <aside class="sidebar">
+    <div class="sidebar-title">목차 · PPO 완벽 가이드</div>
+    <ul class="toc-list" id="toc">
+      <li><a href="#ch0"><span class="toc-num">00</span> Lost Cities와 Actor-Critic</a></li>
+      <li><a href="#ch1"><span class="toc-num">01</span> 정책 경사와 로그 미분 트릭</a></li>
+      <li><a href="#ch2"><span class="toc-num">02</span> V · Q · Advantage 분해</a></li>
+      <li><a href="#ch3"><span class="toc-num">03</span> TD 오차와 GAE 역방향 계산</a></li>
+      <li><a href="#ch4"><span class="toc-num">04</span> 중요도 샘플링과 PPO 클리핑</a></li>
+      <li><a href="#ch5"><span class="toc-num">05</span> 전체 손실 함수와 미니배치</a></li>
+      <li><a href="#ch6"><span class="toc-num">06</span> 자가대국 루프와 수도코드</a></li>
+      <li><a href="#ch7"><span class="toc-num">07</span> 종합 점검 &amp; 치트시트</a></li>
+    </ul>
+
+    <div class="sidebar-score">
+      <div class="score-pill">
+        <span>퀴즈 정답</span>
+        <strong id="quiz-score">0 / 7</strong>
+      </div>
+    </div>
+
+    <div class="legend-mini">
+      <div><span class="legend-dot" style="background:var(--c-pi)"></span>정책 <span class="math">π<sub>θ</sub></span></div>
+      <div><span class="legend-dot" style="background:var(--c-val)"></span>가치 <span class="math">V<sub>φ</sub></span></div>
+      <div><span class="legend-dot" style="background:var(--c-adv)"></span>어드밴티지 <span class="math">A</span></div>
+      <div><span class="legend-dot" style="background:var(--c-ratio)"></span>비율 <span class="math">r<sub>t</sub></span></div>
+      <div><span class="legend-dot" style="background:var(--c-loss)"></span>클립/손실</div>
+      <div><span class="legend-dot" style="background:var(--c-ent)"></span>엔트로피 <span class="math">H</span></div>
+    </div>
+  </aside>
+
+  <!-- Main Content -->
+  <main>
+    <header class="hero">
+      <div class="hero-kicker">INTERACTIVE DEEP DIVE · LOST CITIES SELF-PLAY</div>
+      <h1>수식부터 숫자 계산까지,<br/>Lost Cities 자가대국으로 배우는 PPO</h1>
+      <p class="hero-sub">
+        트랜스포머, MLP, Softmax, 경사하강법은 이미 아시죠? 그렇다면 이제 딱 한 걸음 남았습니다.<br/>
+        정답 라벨이 없는 카드 게임 <strong>Lost Cities</strong>를 AI가 자기 자신과 수백만 판 두면서 배우는 과정을 따라가며,
+        <strong>정책 경사 → Q·V·Advantage → GAE → PPO 클리핑 → 전체 손실 → 수도코드</strong>까지
+        실제 숫자를 하나씩 손으로 두드려 보고 그래프를 직접 움직이며 완전히 내 것으로 만들어 봅시다.
+      </p>
+      <div class="hero-meta">
+        <span class="hero-tag">🎮 예제: Lost Cities 3라운드 자가대국</span>
+        <span class="hero-tag">🧮 인터랙티브 계산기 &amp; 그래프 7개</span>
+        <span class="hero-tag">✅ 이해도 퀴즈 7문제</span>
+        <span class="hero-tag">📐 실제 모델 설정값 기반</span>
+      </div>
+    </header>
+
+    <!-- ============================================================ -->
+    <!-- CHAPTER 0 -->
+    <!-- ============================================================ -->
+    <section class="chapter" id="ch0">
+      <div class="chapter-label">Chapter 00</div>
+      <h2>무대 세팅: Lost Cities 자가대국과 신경망의 입출력</h2>
+
+      <p>
+        PPO 수식을 교과서처럼 추상적인 기호 <span class="math">s, a, r</span>로만 보면 머릿속에 그림이 잘 안 그려집니다.
+        대신 우리가 잘 아는 2인 카드 게임 <strong>Lost Cities(로스트 시티)</strong>를 자가대국으로 배우는 AI를 통째로 해부해 보겠습니다.
+        실제로 이 저장소의 기준 모델(<code>borealis-colors</code>)이 쓰는 규칙과 숫자를 그대로 가져왔습니다.
+      </p>
+
+      <h3>Lost Cities 규칙 딱 30초 요약 (수식에 필요한 것만!)</h3>
+      <ul>
+        <li><strong>카드 구성</strong>: 5가지 색(<span class="lc-red">빨강</span> <span class="lc-green">초록</span> <span class="lc-white">하양</span> <span class="lc-blue">파랑</span> <span class="lc-yellow">노랑</span>) × 각 12장 = 총 <strong>60장</strong>. 색마다 <strong>악수(투자, Wager) 카드 3장</strong>과 숫자 카드 <strong>2~10</strong>이 있습니다.</li>
+        <li><strong>매 턴(1 ply)에 하는 일</strong>: 손패 8장 중 1장을 골라 <strong>① 내 탐험대에 내려놓거나(Play)</strong> <strong>② 그 색 버림더미에 버린 뒤(Discard)</strong>, 이어서 <strong>③ 덱 또는 5개 버림더미 맨 위 중 한 곳에서 1장을 뽑습니다(Draw)</strong>. 단, 방금 버린 그 카드를 바로 다시 집어올 수는 없습니다.</li>
+        <li><strong>오름차순 제약</strong>: 탐험대에는 악수 카드를 먼저 내고, 그 뒤엔 반드시 <strong>더 큰 숫자</strong>만 올릴 수 있습니다. (<span class="lc-blue">파랑 5</span>를 낸 뒤엔 <span class="lc-blue">파랑 3</span>이나 <span class="lc-blue">파랑 악수</span>는 못 냅니다.)</li>
+        <li><strong>점수 계산의 마법 (여기가 강화학습의 핵심!)</strong>:
+          아직 안 연 색은 <strong>0점</strong>입니다. 하지만 한 장이라도 탐험대에 올리는 순간 <strong>기본 비용 −20점</strong>이 붙습니다!
+          악수 카드를 <span class="math">h</span>장 냈다면 그 색 점수가 <span class="math">(1 + h)</span>배가 됩니다. 그리고 8장 이상 모으면 보너스 <strong>+20점</strong>을 받습니다.
+        </li>
+      </ul>
+
+      <div class="eq-box">
+        <div class="eq-label"><span>Lost Cities 한 색깔 탐험대 점수 공식</span><span>opened color</span></div>
+        <div class="eq-main">
+          <span>Score<sub>c</sub> = (</span>
+          <span>∑ 숫자 − 20</span>
+          <span>) × (1 + 악수 장수) + 20 · <b>1</b>[장수 ≥ 8]</span>
+        </div>
+        <div class="eq-note">
+          예컨대 <span class="lc-blue">파랑 악수</span> 1장을 딱 내면 그 순간 파랑 탐험대 점수는 <code>(0 − 20) × 2 = −40점</code>으로 뚝 떨어집니다!
+          하지만 몇 턴 뒤에 <span class="lc-blue">파랑 5</span>, <span class="lc-blue">파랑 7</span>, <span class="lc-blue">파랑 9</span>, <span class="lc-blue">파랑 10</span>을 순서대로 올리면
+          <code>(31 − 20) × 2 = +22점</code>으로 대역전하죠.
+          <strong>“당장은 −40점 손해처럼 보이는데, 4턴 뒤에는 대박이 나는 수”</strong> — 이게 바로 강화학습과 GAE가 해결해야 하는 전형적인 <strong>지연 보상(delayed reward)</strong> 문제입니다.
+        </div>
+      </div>
+
+      <h3>트랜스포머/MLP가 뱉는 딱 두 가지: Actor와 Critic</h3>
+      <p>
+        신경망 내부가 색 토큰 트랜스포머(5개 색 토큰 + 1개 전역 토큰)든 3층 MLP든 상관없습니다.
+        PPO 관점에서 신경망은 현재 게임 국면 <span class="math">s<sub>t</sub></span>를 받아서 <strong>두 가지 숫자</strong>만 뽑아내면 끝입니다.
+      </p>
+
+      <div class="two-col">
+        <div class="mini-card">
+          <h4 style="color:var(--c-pi)">1. 액터 (Actor, 정책망 <span class="math">π<sub>θ</sub></span>)</h4>
+          <p style="margin-bottom:8px;">
+            “지금 손패에서 어떤 수를 둘까?”를 결정합니다. Lost Cities의 행동 개수는 정확히
+            <code>8(손패 칸) × 2(내기/버리기) × 6(덱+버림더미 5개) = 96개</code>입니다.
+          </p>
+          <p style="margin-bottom:0; font-size:14px; color:var(--ink-soft);">
+            신경망이 96개의 점수(<strong>로짓 <span class="math">z</span></strong>)를 출력하면, 규칙상 둘 수 없는 불법 수의 로짓을 <code>−10<sup>9</sup></code>(사실상 <code>−∞</code>)으로 덮어쓴 뒤 <strong>Softmax</strong>를 통과시켜 합법 수 확률분포 <span class="math">π<sub>θ</sub>(a|s)</span>를 만듭니다.
+          </p>
+        </div>
+        <div class="mini-card">
+          <h4 style="color:var(--c-val)">2. 크리틱 (Critic, 가치망 <span class="math">V<sub>φ</sub></span>)</h4>
+          <p style="margin-bottom:8px;">
+            “지금 이 국면이 나한테 평균 몇 점이나 유리할까?”를 예측하는 <strong>스칼라 숫자 1개</strong> <span class="math">V<sub>φ</sub>(s)</span>를 뱉습니다.
+          </p>
+          <p style="margin-bottom:0; font-size:14px; color:var(--ink-soft);">
+            우리 모델은 3라운드 경기의 최종 점수 차 <code>(내 점수 − 상대 점수)</code>를 <code>50.0</code>으로 나눈 단위를 보상으로 씁니다.
+            그러니 <span class="math">V<sub>φ</sub>(s) = +0.60</span>이면 “이 판 끝까지 두면 평균 +30점 차로 이길 국면이네!”라는 뜻입니다.
+          </p>
+        </div>
+      </div>
+
+      <div class="callout tip">
+        <div class="callout-title">💡 실전 자가대국의 꿀팁: 비대칭 Actor-Critic (Asymmetric Actor-Critic)</div>
+        <p>
+          실제 게임에서 <strong>액터</strong>는 당연히 내 손패와 공개된 보드만 볼 수 있습니다(상대 손패를 보면 반칙이니까요).
+          하지만 <strong>크리틱</strong>은 학습 중에만 쓰이고 실전 대국 때는 버립니다!
+          그래서 학습할 때 크리틱에게는 <em>상대 손패와 덱 순서까지 숨은 정보 전부</em>를 보여줘도 정책 경사가 편향(bias)되지 않으면서 카드 운 노이즈만 확 줄일 수 있습니다.
+          이 원리는 2장에서 수식으로 깔끔하게 증명할게요.
+        </p>
+      </div>
+
+      <!-- WIDGET 1: Legal Masking + Softmax + Log Prob + Entropy -->
+      <div class="lab" id="lab1">
+        <div class="lab-head">
+          <div>
+            <div class="lab-badge">INTERACTIVE LAB 01</div>
+            <h3 class="lab-title">로짓 → 불법 수 마스킹 → Softmax 확률과 엔트로피</h3>
+          </div>
+        </div>
+        <p class="lab-desc">
+          96개 행동 중 대표적인 5개만 확대해 보았습니다. 슬라이더로 액터가 출력한 로짓 <span class="math">z</span>를 바꿔 보세요.
+          불법 수(5번)는 로짓이 아무리 커도 <code>−10<sup>9</sup></code>으로 마스킹되어 확률이 정확히 <code>0</code>이 되고,
+          확률이 한 수에 몰릴수록 <strong>엔트로피 <span class="math">H(π)</span></strong>가 떨어지는 걸 바로 확인할 수 있습니다.
+        </p>
+        <div class="preset-row">
+          <button class="btn" onclick="lab1Preset('early')">초반 학습 (확률 고름)</button>
+          <button class="btn" onclick="lab1Preset('confident')">중반 학습 (파랑 악수 선호)</button>
+          <button class="btn" onclick="lab1Preset('collapsed')">과도한 확신 (엔트로피 붕괴)</button>
+        </div>
+        <div class="control-grid" id="lab1-controls"></div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>후보 행동 <span class="math">a</span></th>
+                <th>합법 여부</th>
+                <th class="num">원래 로짓 <span class="math">z</span></th>
+                <th class="num">마스크 후 <span class="math">z̃</span></th>
+                <th class="num">확률 <span class="math">π(a|s)</span></th>
+                <th style="width:150px;">확률 분포</th>
+                <th class="num"><span class="math">log π(a|s)</span></th>
+              </tr>
+            </thead>
+            <tbody id="lab1-tbody"></tbody>
+          </table>
+        </div>
+        <div class="kpi-row">
+          <div class="kpi">
+            <div class="kpi-label">합법 수 확률 합</div>
+            <div class="kpi-val" id="lab1-sum">1.0000</div>
+          </div>
+          <div class="kpi">
+            <div class="kpi-label">엔트로피 <span class="math">H(π) = −∑ π log π</span></div>
+            <div class="kpi-val" style="color:var(--c-ent)" id="lab1-ent">1.386</div>
+          </div>
+          <div class="kpi">
+            <div class="kpi-label">최대 가능 엔트로피 (합법 4개)</div>
+            <div class="kpi-val" style="color:var(--ink-muted)">ln(4) = 1.386</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================================================ -->
+    <!-- CHAPTER 1 -->
+    <!-- ============================================================ -->
+    <section class="chapter" id="ch1">
+      <div class="chapter-label">Chapter 01</div>
+      <h2>왜 지도학습처럼 못 배우나? — 정책 경사와 로그 미분 트릭</h2>
+
+      <p>
+        지도학습이라면 쉬웠을 겁니다. “이 국면의 정답은 <span class="lc-blue">파랑 악수 내고 덱 뽑기</span>야!”라고 정답 라벨 <span class="math">y<sup>*</sup></span>가 주어지면,
+        교차 엔트로피 손실 <span class="math">−log π<sub>θ</sub>(y<sup>*</sup>|s)</span>를 미분해서 경사하강법만 돌리면 되니까요.
+      </p>
+      <p>
+        그런데 자가대국에는 <strong>정답 라벨이 없습니다</strong>.
+        우리가 할 수 있는 건 현재 정책 <span class="math">π<sub>θ</sub></span>의 확률대로 주사위를 굴려 행동 <span class="math">a<sub>t</sub></span>를 <strong>샘플링</strong>하고,
+        게임이 끝날 때까지 쭉 진행해 본 다음 <strong>“오, 이 판은 총 보상 <span class="math">G<sub>t</sub></span>가 높았네(또는 낮았네)!”</strong>라는 결과만 받아보는 것뿐입니다.
+      </p>
+      <p>
+        여기서 첫 번째 벽에 부딪힙니다. 우리가 최대화하고 싶은 목표 함수는 “이 정책으로 게임을 굴렸을 때 얻는 <strong>평균 총 보상(기댓값)</strong>”입니다:
+      </p>
+
+      <div class="eq-box">
+        <div class="eq-label"><span>강화학습의 목표 함수</span><span>Expected Return</span></div>
+        <div class="eq-main">
+          <span>J(<span class="v-pi">θ</span>) = 𝔼<sub>τ ~ <span class="v-pi">π<sub>θ</sub></span></sub>[ R(τ) ] = </span>
+          <span class="big-op"><span class="op-sym">∑</span><span class="op-bot">τ</span></span>
+          <span class="v-pi">P<sub>θ</sub>(τ)</span>
+          <span> · R(τ)</span>
+        </div>
+        <div class="eq-note">
+          여기서 <span class="math">τ = (s<sub>0</sub>, a<sub>0</sub>, r<sub>0</sub>, s<sub>1</sub>, a<sub>1</sub>, r<sub>1</sub>, …)</span>는 한 판의 전체 궤적(trajectory),
+          <span class="math">P<sub>θ</sub>(τ)</span>는 정책 <span class="math">π<sub>θ</sub></span>가 그 궤적을 만들어낼 확률,
+          <span class="math">R(τ)</span>는 그 판의 총 보상입니다.
+        </div>
+      </div>
+
+      <p>
+        문제는 <strong>“샘플링 과정은 미분이 안 된다”</strong>는 점입니다.
+        그리고 게임 환경이 다음 카드를 덱에서 어떻게 뽑아 줄지(<span class="math">P(s<sub>t+1</sub>|s<sub>t</sub>, a<sub>t</sub>)</span>)도 우리가 미분할 수 있는 수식이 아닙니다.
+        그런데 여기서 강화학습 역사상 가장 우아한 트릭 하나가 모든 걸 뚫어 줍니다. 바로 <strong>로그 미분 트릭(Log-Derivative Trick)</strong>입니다!
+      </p>
+
+      <h3>딱 3줄로 끝내는 정책 경사 정리(Policy Gradient Theorem) 유도</h3>
+      <p>
+        고등학교 미적분에서 <span class="math">d/dx (ln f(x)) = f'(x) / f(x)</span>였죠? 양변에 <span class="math">f(x)</span>만 곱해 봅시다.
+      </p>
+      <div class="eq-box">
+        <div class="eq-label"><span>마법의 1줄 항등식</span><span>Log-Derivative Trick</span></div>
+        <div class="eq-main">
+          <span>∇<sub>θ</sub> <span class="v-pi">P<sub>θ</sub>(τ)</span> = <span class="v-pi">P<sub>θ</sub>(τ)</span> · ∇<sub>θ</sub> log <span class="v-pi">P<sub>θ</sub>(τ)</span></span>
+        </div>
+      </div>
+
+      <p>이걸 <span class="math">∇<sub>θ</sub> J(θ)</span>에 그대로 꽂아 넣으면 놀라운 일이 벌어집니다:</p>
+
+      <div class="eq-box">
+        <div class="eq-label"><span>Step-by-step 유도</span><span>REINFORCE Policy Gradient</span></div>
+        <div class="eq-main" style="flex-direction:column; gap:10px; font-size:18.5px;">
+          <div>
+            ∇<sub>θ</sub> J(θ) =
+            <span class="big-op"><span class="op-sym">∑</span><span class="op-bot">τ</span></span>
+            (∇<sub>θ</sub> P<sub>θ</sub>(τ)) · R(τ)
+            =
+            <span class="big-op"><span class="op-sym">∑</span><span class="op-bot">τ</span></span>
+            P<sub>θ</sub>(τ) · (∇<sub>θ</sub> log P<sub>θ</sub>(τ)) · R(τ)
+            = 𝔼<sub>τ ~ π<sub>θ</sub></sub> [ ∇<sub>θ</sub> log P<sub>θ</sub>(τ) · R(τ) ]
+          </div>
+          <div style="font-size:15.5px; color:var(--ink-soft);">
+            그런데 한 판의 확률 P<sub>θ</sub>(τ) = P(s<sub>0</sub>) ∏<sub>t</sub> <span class="v-pi">π<sub>θ</sub>(a<sub>t</sub>|s<sub>t</sub>)</span> · P(s<sub>t+1</sub>|s<sub>t</sub>, a<sub>t</sub>) 에 log를 취하면 곱셈이 덧셈이 되고, θ와 무관한 환경 확률 P(s<sub>0</sub>), P(s<sub>t+1</sub>|…)는 미분할 때 전부 <strong>0</strong>으로 사라집니다!
+          </div>
+          <div style="font-size:20px; padding-top:4px;">
+            ∇<sub>θ</sub> J(θ) = 𝔼<sub>τ ~ π<sub>θ</sub></sub>
+            <span>[</span>
+            <span class="big-op"><span class="op-top">T−1</span><span class="op-sym">∑</span><span class="op-bot">t=0</span></span>
+            <span class="v-pi">∇<sub>θ</sub> log π<sub>θ</sub>(a<sub>t</sub>|s<sub>t</sub>)</span> · <span class="v-adv">G<sub>t</sub></span>
+            <span>]</span>
+          </div>
+        </div>
+        <div class="eq-note">
+          (인과성: 시점 <span class="math">t</span>에 둔 수는 그 이전 보상에는 영향을 못 주므로 전체 보상 <span class="math">R(τ)</span> 대신 시점 <span class="math">t</span> <em>이후</em>의 보상 합 <span class="math">G<sub>t</sub> = ∑<sub>k≥t</sub> γ<sup>k−t</sup> r<sub>k</sub></span>를 곱해도 기댓값이 같고 분산은 훨씬 줄어듭니다.)
+        </div>
+      </div>
+
+      <p>
+        잠깐, 이 식을 가만히 보세요! <strong>지도학습의 Cross-Entropy 미분과 소름 돋게 똑같습니다!</strong>
+      </p>
+      <ul>
+        <li>지도학습에서는 정답 <span class="math">y<sup>*</sup></span>의 로그확률 <span class="math">log π<sub>θ</sub>(y<sup>*</sup>|s)</span>를 무조건 <code>+1</code>의 힘으로 끌어올립니다.</li>
+        <li>정책 경사에서는 내가 <strong>실제로 둬 본 수 <span class="math">a<sub>t</sub></span></strong>의 로그확률 <span class="math">log π<sub>θ</sub>(a<sub>t</sub>|s<sub>t</sub>)</span>에, 그 결과가 좋았는지 나빴는지를 나타내는 <strong>점수표 <span class="math">G<sub>t</sub></span></strong>를 곱해서 끌어올립니다!
+          <span class="math">G<sub>t</sub> &gt; 0</span>이면 그 수의 확률을 높이고, <span class="math">G<sub>t</sub> &lt; 0</span>이면 그 수의 확률을 깎아 내리는 거죠.
+        </li>
+      </ul>
+
+      <h3>손으로 직접 계산해 보자: 로짓이 실제로 어떻게 움직일까?</h3>
+      <div class="calc-box">
+        <div class="calc-header">🧮 실전 숫자 계산 #1 — Lost Cities 한 턴에서의 경사상승 1스텝</div>
+        <p style="margin-bottom:10px; font-size:15px;">
+          합법 수가 3개뿐인 간단한 국면을 상상해 봅시다. 현재 액터가 뱉은 로짓이 아래와 같습니다:
+          <br/>• 행동 0 (<span class="lc-blue">파랑 악수 내기</span>): <code>z<sub>0</sub> = 0.0</code>
+          <br/>• 행동 1 (<span class="lc-red">빨강 4 버리기</span>): <code>z<sub>1</sub> = 0.0</code>
+          <br/>• 행동 2 (<span class="lc-yellow">노랑 9 버리기</span>): <code>z<sub>2</sub> = 0.0</code>
+        </p>
+        <div class="calc-step">
+1) Softmax 확률:  π = [1/3, 1/3, 1/3] ≈ [0.3333, 0.3333, 0.3333]
+2) 샘플링:        행동 0 (파랑 악수 내기)을 선택했고, 이 판 최종 보상 G_t = +0.60 (+30점 차 승리!)
+3) log π(a=0)의 로짓 미분 공식:  ∂ log π(a) / ∂ z_k = 1[k = a] − π_k
+   • k=0 (선택한 수):  1 − 0.3333 = +0.6667
+   • k=1 (안 고른 수): 0 − 0.3333 = −0.3333
+   • k=2 (안 고른 수): 0 − 0.3333 = −0.3333
+4) 점수 G_t = +0.60 곱하기 (정책 경사 ∇_z):
+   • ∇z_0 = +0.6667 × 0.60 = +0.4000
+   • ∇z_1 = −0.3333 × 0.60 = −0.2000
+   • ∇z_2 = −0.3333 × 0.60 = −0.2000
+5) 학습률 α = 0.5로 경사상승 (z_new = z_old + α · ∇z):
+   • z_new = [+0.200, −0.100, −0.100]
+   • 새 확률 π_new = softmax([+0.2, −0.1, −0.1]) ≈ [0.4029, 0.2986, 0.2986]
+        </div>
+        <p style="margin-bottom:0; font-size:14.5px; color:var(--ink-soft);">
+          보셨나요? <span class="lc-blue">파랑 악수 내기</span> 확률이 <strong>33.3% → 40.3%</strong>로 껑충 뛰었고, 나머지 두 수의 확률은 정확히 그만큼 나눠 줄었습니다.
+          반대로 만약 <span class="math">G<sub>t</sub> = −0.60</span>이었다면, 부호가 통째로 뒤집혀서 선택한 수의 확률이 <strong>33.3% → 27.0%</strong>로 떨어집니다!
+        </p>
+      </div>
+
+      <!-- WIDGET 2: REINFORCE 1-Step Simulator -->
+      <div class="lab" id="lab2">
+        <div class="lab-head">
+          <div>
+            <div class="lab-badge">INTERACTIVE LAB 02</div>
+            <h3 class="lab-title">REINFORCE 1스텝 업데이트 시뮬레이터</h3>
+          </div>
+        </div>
+        <p class="lab-desc">
+          어떤 수를 실제로 뒀는지 선택하고, 보상 <span class="math">G<sub>t</sub></span>와 기준선(Baseline) <span class="math">b</span>를 조절해 보세요.
+          <strong>“이미 +1.0으로 이기고 있던 판에서 실수해서 최종 보상이 +0.3이 된 경우”</strong>에 기준선이 없으면 무슨 참사가 벌어지는지 직접 확인해 볼 수 있습니다!
+        </p>
+        <div class="preset-row">
+          <button class="btn" onclick="lab2Preset('good')">잘 둔 수 (G=+0.6, b=0)</button>
+          <button class="btn" onclick="lab2Preset('blunder_nobase')">⚠️ 이기는 판의 대실수 (b 없음!)</button>
+          <button class="btn" onclick="lab2Preset('blunder_base')">✅ 같은 대실수 (b=+0.8 적용)</button>
+        </div>
+        <div class="control-grid">
+          <div class="control">
+            <label>샘플링된 행동 <span class="math">a<sub>t</sub></span></label>
+            <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:4px;">
+              <button class="btn" id="lab2-a0" onclick="lab2SetAction(0)">파랑 악수</button>
+              <button class="btn" id="lab2-a1" onclick="lab2SetAction(1)">빨강 4 버림</button>
+              <button class="btn" id="lab2-a2" onclick="lab2SetAction(2)">파랑 10 버림</button>
+            </div>
+          </div>
+          <div class="control">
+            <label>관측된 총 보상 <span class="math">G<sub>t</sub></span> <span class="val-tag" id="lab2-g-val">+0.60</span></label>
+            <input type="range" id="lab2-g" min="-1.5" max="1.5" step="0.05" value="0.60" oninput="renderLab2()" />
+          </div>
+          <div class="control">
+            <label>기준선 <span class="math">b</span> (빼는 값) <span class="val-tag" id="lab2-b-val">0.00</span></label>
+            <input type="range" id="lab2-b" min="-1.0" max="1.2" step="0.05" value="0.00" oninput="renderLab2()" />
+          </div>
+          <div class="control">
+            <label>학습률 <span class="math">α</span> <span class="val-tag" id="lab2-lr-val">0.50</span></label>
+            <input type="range" id="lab2-lr" min="0.05" max="1.2" step="0.05" value="0.50" oninput="renderLab2()" />
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>행동</th>
+                <th class="num">이전 <span class="math">π<sub>old</sub></span></th>
+                <th class="num"><span class="math">∂ log π / ∂z</span></th>
+                <th class="num">경사 <span class="math">(G−b)·∇</span></th>
+                <th class="num">이후 <span class="math">π<sub>new</sub></span></th>
+                <th class="num">변화량 <span class="math">Δπ</span></th>
+              </tr>
+            </thead>
+            <tbody id="lab2-tbody"></tbody>
+          </table>
+        </div>
+        <div id="lab2-msg" class="callout" style="margin-top:12px; margin-bottom:0;"></div>
+      </div>
+
+      <!-- QUIZ 1 -->
+      <div class="quiz" data-quiz="q1" data-answer="1">
+        <div class="quiz-badge">QUIZ 01 · 정책 경사</div>
+        <p class="quiz-q">
+          현재 국면에서 <span class="lc-blue">파랑 10</span>을 실수로 버리는 행동을 골랐고, 이 행동의 확률은 <span class="math">π(a|s) = 0.20</span>이었습니다.
+          그런데 원래 워낙 크게 이기고 있던 판이라 최종 보상은 여전히 <span class="math">G<sub>t</sub> = +0.40</span>(양수)이었습니다.
+          기준선(Baseline) 없는 순수 REINFORCE 업데이트를 하면 <span class="lc-blue">파랑 10 버리기</span>의 로짓은 어떻게 변할까요?
+        </p>
+        <div class="quiz-opts">
+          <button class="quiz-opt" data-idx="0">실수였으므로 로짓이 자동으로 감소한다.</button>
+          <button class="quiz-opt" data-idx="1"><code>(1 − 0.20) × (+0.40) = +0.32</code>만큼 양의 경사가 생겨, 오히려 그 실수의 확률이 <strong>올라간다</strong>.</button>
+          <button class="quiz-opt" data-idx="2">환경의 상태 전이 확률이 미분되지 않으므로 로짓 변화가 0이다.</button>
+          <button class="quiz-opt" data-idx="3">확률이 0.5 미만이므로 음의 경사가 생긴다.</button>
+        </div>
+        <div class="quiz-fb"></div>
+      </div>
+    </section>
+
+    <!-- ============================================================ -->
+    <!-- CHAPTER 2 -->
+    <!-- ============================================================ -->
+    <section class="chapter" id="ch2">
+      <div class="chapter-label">Chapter 02</div>
+      <h2>V(s), Q(s,a), 그리고 Advantage — “잘 둔 수”와 “운 좋은 판” 가르기</h2>
+
+      <p>
+        방금 Quiz 01에서 순수 REINFORCE의 치명적인 약점을 목격했습니다.
+        <strong>이미 +40점이나 앞서고 있던 판에서 <span class="lc-blue">파랑 10</span>을 버리는 대실수를 했는데도</strong>,
+        최종 점수가 +20점(<code>+0.40</code>)으로 끝났다는 이유만으로 REINFORCE는 “오, 양수네! 파랑 10 버리는 거 좋은 수인가 봐!” 하고 확률을 올려 버립니다.
+      </p>
+      <p>
+        사람이라면 절대 그렇게 생각하지 않죠.
+        “이 국면은 원래 평균적으로 <strong>+40점(<code>+0.80</code>)</strong>은 이길 자리였는데, 방금 그 수 때문에 <strong>+17.5점(<code>+0.35</code>)</strong>으로 떨어졌잖아! 즉 <strong>−22.5점(<code>−0.45</code>) 손해</strong> 본 수야!”라고 평가합니다.
+      </p>
+      <p>
+        이 직관을 정확히 3개의 함수로 옮겨 놓은 것이 바로 <span class="math v-val">V</span>, <span class="math">Q</span>, <span class="math v-adv">A</span>입니다.
+      </p>
+
+      <div class="eq-box">
+        <div class="eq-label"><span>세 가지 핵심 가치 함수의 정의</span><span>V, Q, Advantage</span></div>
+        <div class="eq-main" style="flex-direction:column; gap:12px; font-size:18.5px; text-align:left; align-items:flex-start; padding-left:12px;">
+          <div>
+            <strong>① 상태 가치 (State Value):</strong>&nbsp;&nbsp;
+            <span class="v-val">V<sup>π</sup>(s)</span> = 𝔼<sub>π</sub>[ G<sub>t</sub> | s<sub>t</sub> = s ]
+            &nbsp;<span style="font-family:var(--font-sans); font-size:14px; color:var(--ink-soft);">— “이 국면의 평균 기대 점수”</span>
+          </div>
+          <div>
+            <strong>② 행동 가치 (Action Value):</strong>&nbsp;&nbsp;
+            <span style="color:#1b4d89; font-weight:600;">Q<sup>π</sup>(s, a)</span> = 𝔼<sub>π</sub>[ G<sub>t</sub> | s<sub>t</sub> = s, a<sub>t</sub> = a ]
+            &nbsp;<span style="font-family:var(--font-sans); font-size:14px; color:var(--ink-soft);">— “여기서 딱 a를 먼저 둔 뒤의 평균 기대 점수”</span>
+          </div>
+          <div>
+            <strong>③ 어드밴티지 (Advantage):</strong>&nbsp;&nbsp;
+            <span class="v-adv">A<sup>π</sup>(s, a)</span> = Q<sup>π</sup>(s, a) − <span class="v-val">V<sup>π</sup>(s)</span>
+            &nbsp;<span style="font-family:var(--font-sans); font-size:14px; color:var(--ink-soft);">— “평균보다 이 수가 <strong>얼마나 더 잘 둔 수</strong>인가?”</span>
+          </div>
+        </div>
+        <div class="eq-note">
+          이 셋 사이에는 아주 예쁜 두 가지 항등식이 항상 성립합니다:<br/>
+          1) <span class="math"><span class="v-val">V<sup>π</sup>(s)</span> = ∑<sub>a</sub> <span class="v-pi">π(a|s)</span> Q<sup>π</sup>(s, a)</span> &nbsp;(상태 가치는 각 행동 가치의 확률 가중평균!)<br/>
+          2) <span class="math">∑<sub>a</sub> <span class="v-pi">π(a|s)</span> <span class="v-adv">A<sup>π</sup>(s, a)</span> = 0</span> &nbsp;(어드밴티지의 평균은 언제나 <strong>정확히 0</strong>!)
+        </div>
+      </div>
+
+      <h3>수학적 확인: V(s)를 빼도 정말 편향(Bias)이 0일까?</h3>
+      <p>
+        혹시 “마음대로 <span class="math">V(s<sub>t</sub>)</span>를 빼 버리면 원래 우리가 최대화하려던 <span class="math">∇<sub>θ</sub> J(θ)</span> 방향이 틀어지지 않을까?”라는 의심이 드셨나요?
+        아주 날카로운 질문입니다. 그런데 놀랍게도, <strong>행동 <span class="math">a</span>에만 의존하지 않는 함수 <span class="math">b(s)</span>라면 무엇을 빼도 기댓값은 0만큼 변합니다!</strong>
+      </p>
+
+      <div class="eq-box">
+        <div class="eq-label"><span>무편향 증명 (딱 2줄!)</span><span>Zero-Bias Baseline Proof</span></div>
+        <div class="eq-main" style="font-size:18px;">
+          <span>𝔼<sub>a ~ π</sub>[ ∇<sub>θ</sub> log π<sub>θ</sub>(a|s) · b(s) ]</span>
+          <span>= b(s)</span>
+          <span class="big-op"><span class="op-sym">∑</span><span class="op-bot">a</span></span>
+          <span>π<sub>θ</sub>(a|s) ·</span>
+          <span class="frac"><span class="num">∇<sub>θ</sub> π<sub>θ</sub>(a|s)</span><span class="den">π<sub>θ</sub>(a|s)</span></span>
+          <span>= b(s) · ∇<sub>θ</sub></span>
+          <span>(</span>
+          <span class="big-op"><span class="op-sym">∑</span><span class="op-bot">a</span></span>
+          <span>π<sub>θ</sub>(a|s) )</span>
+          <span>= b(s) · ∇<sub>θ</sub>(1) = <strong>0</strong></span>
+        </div>
+        <div class="eq-note">
+          확률의 합은 θ가 어떻게 바뀌든 항상 <code>1</code>이고, 상수 <code>1</code>을 미분하면 <code>0</code>이기 때문입니다!
+          <br/>바로 이 증명 덕분에 우리 Lost Cities 모델의 <strong>비대칭 크리틱(Asymmetric Critic)</strong>도 수학적으로 완벽히 정당화됩니다.
+          상대 손패나 덱 순서는 <em>내 행동 <span class="math">a</span>를 고르기 전에 이미 정해져 있는 상태 정보</em>이므로, <span class="math">b(s<sub>full</sub>) = V<sub>φ</sub>(s<sub>full</sub>)</span>을 기준선으로 빼더라도 기댓값 편향은 <strong>정확히 0</strong>이고, 카드 운에 의한 분산만 확 줄어들게 됩니다!
+        </div>
+      </div>
+
+      <div class="calc-box">
+        <div class="calc-header">🧮 실전 숫자 계산 #2 — 이미 유리한 Lost Cities 국면의 V · Q · A</div>
+        <p style="margin-bottom:10px; font-size:15px;">
+          당신 손에 <span class="lc-blue">파랑 악수</span>, <span class="lc-blue">파랑 6</span>, <span class="lc-blue">파랑 8</span>, <span class="lc-blue">파랑 10</span>이 있고 이미 앞선 라운드 덕분에 유리한 상황입니다.
+          현재 정책 <span class="math">π</span>가 세 후보 수에 준 확률과 각 수의 참 행동가치 <span class="math">Q</span>가 다음과 같다고 합시다(1.0 = +50점 차):
+        </p>
+        <div class="calc-step">
+후보 A [파랑 악수 내기]  :  π = 0.40,   Q = +1.05 (+52.5점)
+후보 B [노랑 3 버리기]   :  π = 0.40,   Q = +0.75 (+37.5점)
+후보 C [파랑 10 버리기]  :  π = 0.20,   Q = +0.35 (+17.5점)
+
+1) 상태 가치 V(s) = ∑ π(a|s) · Q(s, a)
+   V(s) = 0.40 × 1.05 + 0.40 × 0.75 + 0.20 × 0.35
+        = 0.42 + 0.30 + 0.07 = +0.79  (이 국면의 평균 기대치: +39.5점)
+
+2) 각 행동의 Advantage A(s, a) = Q(s, a) − V(s)
+   • A(파랑 악수 내기) = +1.05 − 0.79 = +0.26  → 평균보다 +13점 좋음! (확률 ↑)
+   • A(노랑 3 버리기)  = +0.75 − 0.79 = −0.04  → 평균보다 약간 못함   (확률 살짝 ↓)
+   • A(파랑 10 버리기) = +0.35 − 0.79 = −0.44  → 평균보다 −22점 손해! (확률 강하게 ↓)
+
+3) 검산: 확률 가중평균 ∑ π · A = 0.40(+0.26) + 0.40(−0.04) + 0.20(−0.44)
+                               = +0.104 − 0.016 − 0.088 = 0.000 ✓
+        </div>
+      </div>
+
+      <!-- WIDGET 3: V, Q, A Decomposer -->
+      <div class="lab" id="lab3">
+        <div class="lab-head">
+          <div>
+            <div class="lab-badge">INTERACTIVE LAB 03</div>
+            <h3 class="lab-title">Lost Cities 국면 V · Q · Advantage 분해기</h3>
+          </div>
+        </div>
+        <p class="lab-desc">
+          세 행동의 확률 <span class="math">π</span>와 행동가치 <span class="math">Q</span>를 직접 조절해 보세요.
+          오른쪽에서 <strong>“Q 그대로 쓰기(기준선 없음)”</strong>와 <strong>“Advantage 쓰기(Q − V)”</strong>의 업데이트 방향이 어떻게 정반대로 갈리는지 비교할 수 있습니다.
+        </p>
+        <div class="preset-row">
+          <button class="btn" onclick="lab3Preset('winning')">유리한 판 (Q 전부 양수)</button>
+          <button class="btn" onclick="lab3Preset('losing')">불리한 판 (Q 전부 음수 — 그래도 최선 찾기!)</button>
+          <button class="btn" onclick="lab3Preset('balanced')">팽팽한 판 (V ≈ 0)</button>
+        </div>
+        <div class="control-grid" id="lab3-controls"></div>
+        <div class="kpi-row">
+          <div class="kpi">
+            <div class="kpi-label">상태 가치 <span class="math">V(s) = ∑ π·Q</span></div>
+            <div class="kpi-val" style="color:var(--c-val)" id="lab3-v">+0.790</div>
+          </div>
+          <div class="kpi">
+            <div class="kpi-label">어드밴티지 평균 <span class="math">∑ π·A</span></div>
+            <div class="kpi-val" style="color:var(--ink-muted)" id="lab3-asum">0.000</div>
+          </div>
+          <div class="kpi">
+            <div class="kpi-label">점수 환산 (× 50점)</div>
+            <div class="kpi-val" id="lab3-pts">+39.5점</div>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>행동</th>
+                <th class="num">확률 <span class="math">π</span></th>
+                <th class="num"><span class="math">Q(s,a)</span></th>
+                <th class="num"><span class="math">A = Q − V</span></th>
+                <th>기준선 없을 때 (Q 부호)</th>
+                <th>Advantage 쓸 때 (A 부호)</th>
+              </tr>
+            </thead>
+            <tbody id="lab3-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- QUIZ 2 -->
+      <div class="quiz" data-quiz="q2" data-answer="2">
+        <div class="quiz-badge">QUIZ 02 · V, Q, Advantage</div>
+        <p class="quiz-q">
+          이번엔 <strong>크게 지고 있는 판</strong>입니다. 어떤 수를 둬도 패배가 유력해서
+          세 합법 수의 행동 가치가 <span class="math">Q = [−0.20, −0.60, −1.00]</span>이고, 현재 확률이 <span class="math">π = [0.25, 0.50, 0.25]</span>입니다.
+          이때 첫 번째 수(<code>Q = −0.20</code>, 그나마 손해를 최소화하는 최선의 방어 수)의 Advantage <span class="math">A</span>는 얼마이며, 확률은 어떻게 변해야 할까요?
+        </p>
+        <div class="quiz-opts">
+          <button class="quiz-opt" data-idx="0"><code>V = −0.60</code>이므로 <code>A = −0.80</code>, 지는 수이므로 확률을 낮춘다.</button>
+          <button class="quiz-opt" data-idx="1"><code>Q = −0.20</code>이 음수이므로 Advantage도 음수이고 확률을 낮춘다.</button>
+          <button class="quiz-opt" data-idx="2"><code>V = −0.60</code>이므로 <code>A = (−0.20) − (−0.60) = +0.40</code>, 지는 판이라도 평균보다 훨씬 잘 막은 수이므로 확률을 <strong>높인다</strong>.</button>
+          <button class="quiz-opt" data-idx="3">모든 행동의 Q가 음수이면 Advantage의 가중평균도 음수가 된다.</button>
+        </div>
+        <div class="quiz-fb"></div>
+      </div>
+    </section>
+
+    <!-- ============================================================ -->
+    <!-- CHAPTER 3 -->
+    <!-- ============================================================ -->
+    <section class="chapter" id="ch3">
+      <div class="chapter-label">Chapter 03</div>
+      <h2>TD 오차 δ<sub>t</sub>와 GAE — “−40점 악수 투자”의 공로를 계산하는 법</h2>
+
+      <p>
+        좋습니다. 이제 <span class="math v-adv">A(s<sub>t</sub>, a<sub>t</sub>) = Q(s<sub>t</sub>, a<sub>t</sub>) − V(s<sub>t</sub>)</span>를 곱하면 완벽하다는 걸 알았습니다.
+        그런데 현실적인 문제가 딱 하나 남아 있습니다.
+        <strong>우리는 참값 <span class="math">Q(s<sub>t</sub>, a<sub>t</sub>)</span>를 모릅니다!</strong>
+        우리가 실제로 손에 쥔 건 크리틱 신경망의 예측 <span class="math v-val">V<sub>φ</sub>(s<sub>t</sub>)</span>와, 자가대국을 굴려 얻은 실제 보상 시퀀스 <span class="math">r<sub>0</sub>, r<sub>1</sub>, …, r<sub>T−1</sub></span>뿐입니다.
+      </p>
+      <p>
+        그럼 이 재료만으로 <span class="math v-adv">A<sub>t</sub></span>를 어떻게 추정할까요? 크게 두 극단이 있습니다.
+      </p>
+
+      <h3>극단 1: 1-step TD 오차 δ<sub>t</sub> (한 턴 앞만 보기)</h3>
+      <p>
+        시점 <span class="math">t</span>에 행동 <span class="math">a<sub>t</sub></span>를 뒀더니 즉시 보상 <span class="math">r<sub>t</sub></span>를 받았고, 다음 국면 <span class="math">s<sub>t+1</sub></span>로 넘어갔습니다.
+        그럼 1턴 뒤의 크리틱 예측 <span class="math">V(s<sub>t+1</sub>)</span>을 빌려와서 <span class="math">Q(s<sub>t</sub>, a<sub>t</sub>) ≈ r<sub>t</sub> + γ V(s<sub>t+1</sub>)</span>로 근사할 수 있겠죠!
+        여기서 원래 기대치 <span class="math">V(s<sub>t</sub>)</span>를 뺀 값이 바로 유명한 <strong>TD 오차(Temporal-Difference residual) <span class="math v-adv">δ<sub>t</sub></span></strong>입니다.
+      </p>
+
+      <div class="eq-box">
+        <div class="eq-label"><span>1-step TD 오차 (Temporal-Difference Error)</span><span>TD Residual</span></div>
+        <div class="eq-main">
+          <span class="v-adv">δ<sub>t</sub></span>
+          <span>= r<sub>t</sub> + γ · (1 − d<sub>t</sub>) · <span class="v-val">V(s<sub>t+1</sub>)</span> − <span class="v-val">V(s<sub>t</sub>)</span></span>
+        </div>
+        <div class="eq-note">
+          • <span class="math">d<sub>t</sub> ∈ {0, 1}</span>은 시점 <span class="math">t</span>의 행동으로 게임이 끝났는지(<code>done</code>) 표시입니다. 게임이 끝났으면 <code>1 − d<sub>t</sub> = 0</code>이므로 다음 상태 가치는 더하지 않습니다.<br/>
+          • <strong>부트스트래핑(Bootstrapping)</strong>: 롤아웃이 256스텝에 도달해 게임 도중에 잘렸다면, 마지막 상태 <span class="math">s<sub>T</sub></span>는 <code>done = 0</code>이므로 <code>V(s<sub>T</sub>)</code>를 그대로 이어받아 계산합니다. 이걸 0으로 놔두면 잘린 모든 판이 0점짜리처럼 잘못 학습됩니다!<br/>
+          • <strong>장단점</strong>: 한 턴만 보므로 카드 운 노이즈(<strong>분산, Variance</strong>)가 매우 작습니다. 하지만 크리틱 <span class="math">V</span>가 아직 덜 배워서 틀렸다면 그 오차가 그대로 들어옵니다(<strong>편향, Bias</strong>가 큼).
+        </div>
+      </div>
+
+      <h3>극단 2: Monte Carlo (게임 끝까지 다 보기)</h3>
+      <p>
+        반대로 게임 끝까지 실제 보상 <span class="math">G<sub>t</sub> = r<sub>t</sub> + γ r<sub>t+1</sub> + γ<sup>2</sup> r<sub>t+2</sub> + …</span>를 전부 다 더한 뒤 <span class="math">V(s<sub>t</sub>)</span>를 빼는 방법입니다:
+        <span class="math">Â<sub>t</sub><sup>(∞)</sup> = G<sub>t</sub> − V(s<sub>t</sub>)</span>.
+        놀랍게도 이걸 망원급수(telescoping sum)로 풀어 써 보면, <strong>미래의 모든 TD 오차 <span class="math">δ</span>의 합</strong>과 정확히 같습니다!
+      </p>
+      <div class="calc-step">
+δ_t + γ δ_{t+1} + γ² δ_{t+2} + ...
+= [r_t + γ V(s_{t+1}) − V(s_t)] + γ [r_{t+1} + γ V(s_{t+2}) − V(s_{t+1})] + γ² [r_{t+2} + ... − V(s_{t+2})]
+= r_t + γ r_{t+1} + γ² r_{t+2} + ... − V(s_t)     (중간의 γ V(s_{t+1}), γ² V(s_{t+2})가 전부 상쇄!)
+= G_t − V(s_t)
+      </div>
+      <p>
+        이 방식은 크리틱이 좀 틀려도 실제 점수를 끝까지 보니 <strong>편향이 적지만</strong>,
+        그 사이에 상대가 덱에서 무슨 카드를 뽑을지, 30턴 뒤 내 운이 어떨지 온갖 랜덤성이 섞여 <strong>분산이 폭발</strong>합니다.
+      </p>
+
+      <h3>해결책: 둘을 λ로 부드럽게 섞는 GAE (Generalized Advantage Estimation)</h3>
+      <p>
+        1-step TD(<span class="math">Â<sup>(1)</sup> = δ<sub>t</sub></span>), 2-step(<span class="math">Â<sup>(2)</sup> = δ<sub>t</sub> + γ δ<sub>t+1</sub></span>), 3-step, … 을
+        지수 가중치 <span class="math">(1 − λ) λ<sup>k−1</sup></span>로 평균 내면 마법처럼 깔끔한 식이 나옵니다!
+      </p>
+
+      <div class="eq-box">
+        <div class="eq-label"><span>GAE 공식과 코드용 역방향 점화식</span><span>Schulman et al., 2016</span></div>
+        <div class="eq-main" style="flex-direction:column; gap:10px;">
+          <div>
+            <span class="v-adv">Â<sub>t</sub><sup>GAE(γ, λ)</sup></span>
+            <span>=</span>
+            <span class="big-op"><span class="op-top">T−1−t</span><span class="op-sym">∑</span><span class="op-bot">l=0</span></span>
+            <span>(γ λ)<sup>l</sup> · <span class="v-adv">δ<sub>t+l</sub></span></span>
+          </div>
+          <div style="font-size:16px; color:var(--ink-soft);">▼ 실제 JAX / PyTorch 코드에서는 뒤에서 앞으로(<code>t = T−1 → 0</code>) 딱 한 줄 점화식으로 계산합니다:</div>
+          <div style="background:var(--bg-soft); padding:8px 18px; border-radius:10px; border:1px solid var(--border);">
+            <span class="v-adv">Â<sub>t</sub></span>
+            <span>= <span class="v-adv">δ<sub>t</sub></span> + γ · λ · (1 − d<sub>t</sub>) · <span class="v-adv">Â<sub>t+1</sub></span></span>
+            &nbsp;&nbsp;&nbsp;
+            <span style="color:var(--ink-muted); font-size:15px;">(그리고 크리틱 학습 목표값: <span class="v-val">R̂<sub>t</sub> = Â<sub>t</sub> + V(s<sub>t</sub>)</span>)</span>
+          </div>
+        </div>
+        <div class="eq-note">
+          • <strong>λ = 0</strong>: <span class="math">Â<sub>t</sub> = δ<sub>t</sub></span> (완전 1-step TD. 분산 최소, 편향 최대)<br/>
+          • <strong>λ = 1</strong>: <span class="math">Â<sub>t</sub> = ∑ γ<sup>l</sup> δ<sub>t+l</sub> = G<sub>t</sub> − V(s<sub>t</sub>)</span> (완전 Monte Carlo. 편향 최소, 분산 최대)<br/>
+          • <strong>왜 Lost Cities(<code>borealis-colors.yaml</code>)는 <code>γ = 1.0, λ = 0.60</code>을 쓸까?</strong><br/>
+          &nbsp;&nbsp;① Lost Cities 3라운드 경기는 유한한 턴 안에 반드시 끝나고, 초반 1점과 막판 1점의 가치가 완전히 똑같으므로 할인율 <strong><code>γ = 1.0</code></strong>이 자연스럽습니다.<br/>
+          &nbsp;&nbsp;② <code>λ = 0.60</code>이면 <span class="math">0.6<sup>1</sup> = 0.60, 0.6<sup>2</sup> = 0.36, 0.6<sup>3</sup> = 0.22, 0.6<sup>5</sup> = 0.08</span>로,
+          <strong>앞으로 3~5턴의 전개(악수 → 고숫자 연결)</strong>는 충분히 끌어오면서도 20턴 뒤의 덱 뽑기 운(분산)은 깔끔하게 잘라냅니다!
+        </div>
+      </div>
+
+      <h3>손으로 직접 계산해 보자: 파랑 탐험대 5턴 대역전극!</h3>
+      <div class="calc-box">
+        <div class="calc-header">🧮 실전 숫자 계산 #3 — 역방향 GAE로 −40점 악수 투자에 공로 돌리기 (γ = 1.0, λ = 0.60)</div>
+        <p style="margin-bottom:10px; font-size:15px;">
+          라운드 막판 5턴 동안 당신이 파랑 탐험대를 열어 대박을 냈습니다.
+          보상은 매 턴 점수 변화량 <code>(after − before) / 50.0</code>(dense margin)입니다.
+          아직 학습 중반인 크리틱이 <span class="lc-blue">파랑 악수</span>의 잠재력을 살짝 과소평가해서 <code>V(s<sub>1</sub>) = +0.60</code>만 줬다고 해 봅시다.
+        </p>
+        <div class="calc-step">
+턴 t=0: [파랑 악수] 내기 → 즉시 −40점 (r_0 = −0.80) | V(s_0)=0.00 → V(s_1)=+0.60
+턴 t=1: [파랑 5]   내기 → +10점 (2배!) (r_1 = +0.20) | V(s_1)=+0.60 → V(s_2)=+0.55
+턴 t=2: [파랑 7]   내기 → +14점 (2배!) (r_2 = +0.28) | V(s_2)=+0.55 → V(s_3)=+0.42
+턴 t=3: [파랑 9]   내기 → +18점 (2배!) (r_3 = +0.36) | V(s_3)=+0.42 → V(s_4)=+0.25
+턴 t=4: [파랑 10]  내기 → +20점 (2배!) (r_4 = +0.40) | V(s_4)=+0.25 → 라운드 종료 (done=1)
+(실제 총합 r_0+…+r_4 = −0.80 + 0.20 + 0.28 + 0.36 + 0.40 = +0.44 = +22점!)
+
+[1단계] 각 턴의 1-step TD 오차 δ_t = r_t + γ(1−d_t)V(s_{t+1}) − V(s_t) 계산:
+  • δ_0 = −0.80 + 1.0(0.60) − 0.00 = −0.20   ← 어?! 1-step만 보면 악수 투자가 나쁜 수(−0.20)처럼 보임!
+  • δ_1 = +0.20 + 1.0(0.55) − 0.60 = +0.15
+  • δ_2 = +0.28 + 1.0(0.42) − 0.55 = +0.15
+  • δ_3 = +0.36 + 1.0(0.25) − 0.42 = +0.19
+  • δ_4 = +0.40 + 0         − 0.25 = +0.15   (done=1 이므로 다음 V 없음)
+
+[2단계] 뒤에서 앞으로(t = 4 → 0) GAE 점화식 Â_t = δ_t + (1.0 × 0.60) × Â_{t+1}:
+  • Â_4 = +0.15
+  • Â_3 = +0.19 + 0.60 × (+0.1500) = +0.2800
+  • Â_2 = +0.15 + 0.60 × (+0.2800) = +0.3180
+  • Â_1 = +0.15 + 0.60 × (+0.3180) = +0.3408
+  • Â_0 = −0.20 + 0.60 × (+0.3408) = +0.0045  → λ=0.60에서 이미 양수 반전!
+  (만약 λ=0.90이면? Â_0 = −0.20 + 0.9(0.15) + 0.81(0.15) + 0.729(0.19) + 0.656(0.15) = +0.2935!)
+        </div>
+        <p style="margin-bottom:0; font-size:14.5px; color:var(--ink-soft);">
+          이 숫자 흐름을 꼭 음미해 보세요!
+          <code>λ = 0</code>이었다면 크리틱의 초기 착각 때문에 <code>Â<sub>0</sub> = −0.20</code>으로 <span class="lc-blue">파랑 악수</span> 투자가 억울하게 벌점을 받았을 겁니다.
+          하지만 GAE가 미래 턴들의 긍정적인 놀라움(<code>δ<sub>1..4</sub></code>)을 뒤로 끌어와 준 덕분에, 악수 투자의 진짜 가치를 되찾고 크리틱 목표값 <code>R̂<sub>0</sub> = Â<sub>0</sub> + V(s<sub>0</sub>)</code>도 함께 교정됩니다!
+        </p>
+      </div>
+
+      <!-- WIDGET 4: Interactive GAE Backward Calculator & Decay Chart -->
+      <div class="lab" id="lab4">
+        <div class="lab-head">
+          <div>
+            <div class="lab-badge">INTERACTIVE LAB 04</div>
+            <h3 class="lab-title">GAE 역방향 계산기 &amp; (γλ)<sup>l</sup> 가중치 곡선</h3>
+          </div>
+        </div>
+        <p class="lab-desc">
+          <span class="math">γ</span>와 <span class="math">λ</span> 슬라이더를 좌우로 밀어 보세요!
+          표 안의 보상 <span class="math">r<sub>t</sub></span>나 크리틱 예측 <span class="math">V(s<sub>t</sub>)</span> 숫자도 직접 고칠 수 있습니다.
+          <code>λ = 0</code>일 때 <code>t=0</code>(파랑 악수)의 Advantage가 음수였다가, <code>λ</code>를 올리면 어떻게 양수로 뒤집히는지 실시간으로 확인해 보세요.
+        </p>
+        <div class="preset-row">
+          <button class="btn" onclick="lab4Preset('blue_arc')">파랑 악수 대역전 (λ=0.60)</button>
+          <button class="btn" onclick="lab4Preset('td0')">1-step TD 극단 (λ=0.00)</button>
+          <button class="btn" onclick="lab4Preset('mc')">Monte Carlo 극단 (λ=1.00)</button>
+          <button class="btn" onclick="lab4Preset('trap')">⚠️ 악수 망함 (높은 카드 못 뽑음)</button>
+        </div>
+        <div class="control-grid">
+          <div class="control">
+            <label>할인율 <span class="math">γ</span> <span class="val-tag" id="lab4-gamma-val">1.00</span></label>
+            <input type="range" id="lab4-gamma" min="0.80" max="1.00" step="0.01" value="1.00" oninput="renderLab4()" />
+          </div>
+          <div class="control">
+            <label>GAE 감쇠 <span class="math">λ</span> <span class="val-tag" id="lab4-lam-val">0.60</span></label>
+            <input type="range" id="lab4-lam" min="0.00" max="1.00" step="0.02" value="0.60" oninput="renderLab4()" />
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>턴 <span class="math">t</span></th>
+                <th>행동</th>
+                <th class="num">보상 <span class="math">r<sub>t</sub></span></th>
+                <th class="num">크리틱 <span class="math">V(s<sub>t</sub>)</span></th>
+                <th class="num">TD 오차 <span class="math">δ<sub>t</sub></span></th>
+                <th class="num">GAE <span class="math">Â<sub>t</sub></span></th>
+                <th class="num">목표 리턴 <span class="math">R̂<sub>t</sub>=Â+V</span></th>
+              </tr>
+            </thead>
+            <tbody id="lab4-tbody"></tbody>
+          </table>
+        </div>
+        <div class="two-col" style="margin-top:14px;">
+          <div class="svg-stage">
+            <div style="font-size:12.5px; font-weight:700; color:var(--ink-soft); margin-bottom:4px;">턴별 TD 오차 δ<sub>t</sub> vs GAE Â<sub>t</sub> 비교</div>
+            <svg id="lab4-svg-adv" viewBox="0 0 380 185"></svg>
+          </div>
+          <div class="svg-stage">
+            <div style="font-size:12.5px; font-weight:700; color:var(--ink-soft); margin-bottom:4px;">미래 l턴 뒤 δ에 곱해지는 가중치 (γλ)<sup>l</sup></div>
+            <svg id="lab4-svg-decay" viewBox="0 0 380 185"></svg>
+          </div>
+        </div>
+      </div>
+
+      <!-- QUIZ 3 -->
+      <div class="quiz" data-quiz="q3" data-answer="0">
+        <div class="quiz-badge">QUIZ 03 · TD 오차와 GAE</div>
+        <p class="quiz-q">
+          어떤 Lost Cities 롤아웃에서 <code>t = 10</code>과 <code>t = 11</code>의 TD 오차가 각각 <code>δ<sub>10</sub> = −0.10</code>, <code>δ<sub>11</sub> = +0.50</code>이고
+          <code>t = 11</code>에서 게임이 끝났습니다(<code>d<sub>10</sub> = 0, d<sub>11</sub> = 1</code>).
+          <code>γ = 1.0, λ = 0.60</code>일 때, <code>Â<sub>10</sub></code>은 얼마일까요?
+        </p>
+        <div class="quiz-opts">
+          <button class="quiz-opt" data-idx="0"><code>−0.10 + (1.0 × 0.60) × (+0.50) = +0.20</code></button>
+          <button class="quiz-opt" data-idx="1"><code>−0.10 + 0.50 = +0.40</code></button>
+          <button class="quiz-opt" data-idx="2"><code>d<sub>11</sub> = 1</code>이므로 <code>Â<sub>10</sub> = −0.10</code></button>
+          <button class="quiz-opt" data-idx="3"><code>0.60 × (−0.10) + 0.50 = +0.44</code></button>
+        </div>
+        <div class="quiz-fb"></div>
+      </div>
+    </section>
+
+    <!-- ============================================================ -->
+    <!-- CHAPTER 4 -->
+    <!-- ============================================================ -->
+    <section class="chapter" id="ch4">
+      <div class="chapter-label">Chapter 04</div>
+      <h2>같은 판으로 여러 번 배우기 — 중요도 샘플링과 PPO 클리핑</h2>
+
+      <p>
+        지금까지 만든 Actor-Critic + GAE만으로도 이론상 학습은 됩니다. 그런데 엄청난 비효율이 숨어 있습니다.
+        자가대국으로 어렵게 512게임 × 256스텝 = <strong>131,072수</strong>를 수집했는데,
+        경사하강법을 <strong>딱 1번</strong> 돌리고 나면 파라미터가 <span class="math">θ<sub>old</sub> → θ<sub>new</sub></span>로 바뀌어 버립니다.
+        그러면 방금 수집한 데이터는 더 이상 새 정책 <span class="math">π<sub>θ<sub>new</sub></sub></span>가 만든 데이터가 아니기 때문에, 순수 온폴리시(on-policy) 정책 경사에서는 전부 버리고 게임을 다시 돌려야 합니다!
+      </p>
+      <p>
+        “아깝잖아! 방금 모은 13만 수로 <strong>4 에폭(epochs) × 32 미니배치 = 128번</strong> 우려먹고 싶은데?”
+        <br/>바로 이걸 안전하게 해내는 아이디어가 <strong>중요도 샘플링(Importance Sampling)</strong>과 <strong>PPO 클리핑(Clipping)</strong>입니다.
+      </p>
+
+      <h3>1단계: 확률 비율 <span class="math v-ratio">r<sub>t</sub>(θ)</span>로 옛날 데이터 보정하기</h3>
+      <p>
+        옛날 정책 <span class="math">π<sub>θ<sub>old</sub></sub></span>로 뽑은 샘플에 대해 새 정책 <span class="math">π<sub>θ</sub></span>의 기댓값을 추정하려면,
+        <strong>“새 정책이 이 수를 얼마나 더(또는 덜) 좋아하게 됐는지”</strong>를 나타내는 확률 비율을 곱해 주면 됩니다:
+      </p>
+
+      <div class="eq-box">
+        <div class="eq-label"><span>확률 비율 (Importance Sampling Ratio)</span><span>Log-space Calculation</span></div>
+        <div class="eq-main">
+          <span class="v-ratio">r<sub>t</sub>(θ)</span>
+          <span>=</span>
+          <span class="frac">
+            <span class="num v-pi">π<sub>θ</sub>(a<sub>t</sub> | s<sub>t</sub>)</span>
+            <span class="den">π<sub>θ<sub>old</sub></sub>(a<sub>t</sub> | s<sub>t</sub>)</span>
+          </span>
+          <span>= exp( log <span class="v-pi">π<sub>θ</sub>(a<sub>t</sub>|s<sub>t</sub>)</span> − log π<sub>θ<sub>old</sub></sub>(a<sub>t</sub>|s<sub>t</sub>) )</span>
+        </div>
+        <div class="eq-note">
+          • <strong>왜 나눗셈 대신 <code>exp(log_new − log_old)</code>로 계산할까?</strong> 확률이 <code>0.00001</code>처럼 아주 작을 때 직접 나누면 부동소수점 언더플로가 나기 쉽고, 로그 공간에서 빼는 게 수치적으로 훨씬 안정적이기 때문입니다.<br/>
+          • <strong>재미있는 사실</strong>: 1번째 에폭의 첫 미니배치에서는 아직 <span class="math">θ = θ<sub>old</sub></span>이므로 <strong>모든 샘플에서 <span class="math v-ratio">r<sub>t</sub>(θ) = 1.0</span></strong>입니다!
+          그 순간 <span class="math">∇<sub>θ</sub>(r<sub>t</sub>(θ) Â<sub>t</sub>) = (∇<sub>θ</sub> π<sub>θ</sub> / π<sub>θ<sub>old</sub></sub>) Â<sub>t</sub> = ∇<sub>θ</sub> log π<sub>θ</sub> · Â<sub>t</sub></span>가 되어, 1장의 정책 경사 공식과 정확히 일치합니다!
+        </div>
+      </div>
+
+      <h3>2단계: 그냥 <span class="math">r<sub>t</sub>(θ) · Â<sub>t</sub></span>를 최대화하면 생기는 대참사</h3>
+      <p>
+        만약 아무 안전장치 없이 <span class="math">L<sup>CPI</sup>(θ) = 𝔼[ r<sub>t</sub>(θ) Â<sub>t</sub> ]</span>만 4 에폭 동안 계속 최대화하면 어떻게 될까요?
+      </p>
+      <ul>
+        <li>어떤 판에서 운 좋게 <span class="lc-green">초록 악수</span>가 <code>Â<sub>t</sub> = +1.5</code>를 받았다고 합시다. 원래 확률은 <code>0.05</code>였습니다.</li>
+        <li>1번째 업데이트로 새 확률이 <code>0.15</code>(<span class="math">r<sub>t</sub> = 3.0</span>), 2번째에 <code>0.45</code>(<span class="math">r<sub>t</sub> = 9.0</span>), 3번째에 <code>0.95</code>(<span class="math">r<sub>t</sub> = 19.0</span>)로 폭주합니다!</li>
+        <li>비율 <span class="math">r<sub>t</sub></span>가 1에서 멀어질수록 옛날 정책 데이터로 새 정책을 추정하는 근사가 완전히 깨지고, 결국 모델이 <strong>“무슨 패가 들어오든 초록 악수만 던지는”</strong> 망가진 정책으로 붕괴(policy collapse)해 버립니다.</li>
+      </ul>
+
+      <h3>3단계: PPO의 핵심 한 줄 — Clipped Surrogate Objective</h3>
+      <p>
+        John Schulman이 2017년에 내놓은 PPO(Proximal Policy Optimization)의 해결책은 믿기지 않을 만큼 단순하고 영리합니다.
+        <strong>“비율 <span class="math v-ratio">r<sub>t</sub>(θ)</span>가 <code>[1 − ε, 1 + ε]</code> (보통 <code>[0.8, 1.2]</code>) 바깥으로 너무 튀어나가서 이득을 더 챙기려 하면, 거기서 평평한 천장을 씌워 기울기를 0으로 꺼 버리자!”</strong>
+      </p>
+
+      <div class="eq-box">
+        <div class="eq-label"><span>PPO-Clip 목적함수 (최대화 대상) &amp; 액터 손실 (최소화 대상)</span><span>The Heart of PPO</span></div>
+        <div class="eq-main" style="flex-direction:column; gap:10px;">
+          <div>
+            L<sup>CLIP</sup>(θ) = 𝔼<sub>t</sub>
+            <span>[ min(</span>
+            <span class="v-ratio">r<sub>t</sub>(θ)</span> <span class="v-adv">Â<sub>t</sub></span>
+            <span>,&nbsp;</span>
+            <span class="v-loss">clip(</span><span class="v-ratio">r<sub>t</sub>(θ)</span>, 1−ε, 1+ε<span class="v-loss">)</span> <span class="v-adv">Â<sub>t</sub></span>
+            <span>) ]</span>
+          </div>
+          <div style="font-size:16.5px; color:var(--ink-soft);">
+            경사하강법(Adam)은 <strong>최소화</strong>를 하므로, 실제 코드의 액터 손실은 앞에 마이너스(−)를 붙입니다:
+            &nbsp;<span class="v-loss">ℒ<sub>actor</sub>(θ) = −L<sup>CLIP</sup>(θ)</span>
+          </div>
+        </div>
+      </div>
+
+      <h3>많은 사람이 놓치는 <code>min(·, ·)</code>의 천재성 — 4가지 경우 완전 해부!</h3>
+      <p>
+        단순히 <code>clip(r_t, 0.8, 1.2) · Â_t</code>만 쓰지 않고 왜 굳이 <strong><code>min(원래값, 클립값)</code></strong>을 씌웠을까요?
+        <code>ε = 0.2</code> (안전 구간 <code>[0.8, 1.2]</code>)로 두고 4가지 경우를 직접 숫자로 계산해 보면 “아하!!” 소리가 절로 나옵니다.
+      </p>
+
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>경우</th>
+              <th>상황 (예: ε = 0.2)</th>
+              <th class="num">원래 값 <code>r·Â</code></th>
+              <th class="num">클립 값 <code>clip(r)·Â</code></th>
+              <th class="num"><code>min</code> 결과</th>
+              <th>기울기 &amp; 직관적 의미</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>① 좋은 수, 너무 올림</strong></td>
+              <td><code>Â = +1.0</code>, <code>r = 1.35</code></td>
+              <td class="num">+1.35</td>
+              <td class="num">+1.20</td>
+              <td class="num"><strong>+1.20</strong> <span class="pill-clip yes">CLIP</span></td>
+              <td><strong>기울기 = 0</strong>. “이미 20% 넘게 올렸으니 욕심 그만! 여기서 멈춰!”</td>
+            </tr>
+            <tr>
+              <td><strong>② 좋은 수, 실수로 낮춤</strong></td>
+              <td><code>Â = +1.0</code>, <code>r = 0.65</code></td>
+              <td class="num">+0.65</td>
+              <td class="num">+0.80</td>
+              <td class="num"><strong>+0.65</strong> <span class="pill-clip no">NO CLIP</span></td>
+              <td><strong>기울기 = +1.0 (살아있음!)</strong>. 다른 미니배치 탓에 좋은 수 확률이 떨어졌다면, 끝까지 끌어올려 복구해야 함!</td>
+            </tr>
+            <tr>
+              <td><strong>③ 나쁜 수, 너무 낮춤</strong></td>
+              <td><code>Â = −1.0</code>, <code>r = 0.65</code></td>
+              <td class="num">−0.65</td>
+              <td class="num">−0.80</td>
+              <td class="num"><strong>−0.80</strong> <span class="pill-clip yes">CLIP</span></td>
+              <td><strong>기울기 = 0</strong>. “이미 20% 넘게 깎았으니 과잉 처벌 멈춰!” (음수라 −0.80이 −0.65보다 작음!)</td>
+            </tr>
+            <tr>
+              <td><strong>④ 나쁜 수, 실수로 올림</strong></td>
+              <td><code>Â = −1.0</code>, <code>r = 1.35</code></td>
+              <td class="num">−1.35</td>
+              <td class="num">−1.20</td>
+              <td class="num"><strong>−1.35</strong> <span class="pill-clip no">NO CLIP</span></td>
+              <td><strong>기울기 = −1.0 (살아있음!)</strong>. 나쁜 수 확률이 오히려 올라갔다면 가차 없이 다시 눌러 내려야 함!</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="callout tip">
+        <div class="callout-title">🎯 한 문장 요약: PPO의 <code>min</code>은 “비관적 하한(Pessimistic Lower Bound)”</div>
+        <p>
+          <strong>좋은 방향으로 너무 많이 갔을 때만</strong> 기울기를 0으로 잠가 브레이크를 걸고,
+          <strong>잘못된 방향으로 갔을 때는</strong> 브레이크를 풀어서 원래 자리로 힘껏 되돌려 놓습니다.
+          이게 바로 <code>min(r·Â, clip(r)·Â)</code> 단 한 줄에 담긴 완벽한 비대칭 설계입니다!
+        </p>
+      </div>
+
+      <!-- WIDGET 5: Interactive PPO-Clip Curve Explorer -->
+      <div class="lab" id="lab5">
+        <div class="lab-head">
+          <div>
+            <div class="lab-badge">INTERACTIVE LAB 05</div>
+            <h3 class="lab-title">PPO-Clip 목적함수 실시간 그래프 탐색기</h3>
+          </div>
+        </div>
+        <p class="lab-desc">
+          <span class="math">r<sub>t</sub>(θ)</span>, <span class="math">Â<sub>t</sub></span>, <span class="math">ε</span>를 움직여 보세요!
+          빨간 실선이 실제 PPO가 최대화하는 <code>L<sup>CLIP</sup>(r)</code>이고, 평평해진 빨간 구간이 <strong>기울기 = 0 (브레이크 작동 구간)</strong>입니다.
+          아래 4가지 케이스 버튼을 눌러 보며 ②번과 ④번에서 왜 클리핑이 안 걸리는지 눈으로 확인해 보세요.
+        </p>
+        <div class="preset-row">
+          <button class="btn" onclick="lab5Preset(1.35, 1.0, 0.2)">① 좋은 수 너무 올림 (CLIP)</button>
+          <button class="btn" onclick="lab5Preset(0.65, 1.0, 0.2)">② 좋은 수 실수로 낮춤 (복구!)</button>
+          <button class="btn" onclick="lab5Preset(0.65, -1.0, 0.2)">③ 나쁜 수 너무 낮춤 (CLIP)</button>
+          <button class="btn" onclick="lab5Preset(1.35, -1.0, 0.2)">④ 나쁜 수 실수로 올림 (응징!)</button>
+        </div>
+        <div class="control-grid">
+          <div class="control">
+            <label>확률 비율 <span class="math v-ratio">r<sub>t</sub> = π<sub>new</sub> / π<sub>old</sub></span> <span class="val-tag" id="lab5-r-val">1.35</span></label>
+            <input type="range" id="lab5-r" min="0.20" max="2.00" step="0.01" value="1.35" oninput="renderLab5()" />
+          </div>
+          <div class="control">
+            <label>어드밴티지 <span class="math v-adv">Â<sub>t</sub></span> <span class="val-tag" id="lab5-a-val">+1.00</span></label>
+            <input type="range" id="lab5-a" min="-2.00" max="2.00" step="0.05" value="1.00" oninput="renderLab5()" />
+          </div>
+          <div class="control">
+            <label>클립 범위 <span class="math">ε</span> <span class="val-tag" id="lab5-e-val">0.20</span></label>
+            <input type="range" id="lab5-e" min="0.05" max="0.45" step="0.01" value="0.20" oninput="renderLab5()" />
+          </div>
+        </div>
+
+        <div class="svg-stage">
+          <svg id="lab5-svg" viewBox="0 0 720 310"></svg>
+        </div>
+
+        <div class="kpi-row">
+          <div class="kpi">
+            <div class="kpi-label">원래 값 <code>r<sub>t</sub> · Â<sub>t</sub></code></div>
+            <div class="kpi-val" id="lab5-unclip">+1.350</div>
+          </div>
+          <div class="kpi">
+            <div class="kpi-label">클립 값 <code>clip(r<sub>t</sub>) · Â<sub>t</sub></code></div>
+            <div class="kpi-val" id="lab5-clip">+1.200</div>
+          </div>
+          <div class="kpi">
+            <div class="kpi-label">최종 <code>L<sup>CLIP</sup> = min(…)</code></div>
+            <div class="kpi-val" style="color:var(--c-loss)" id="lab5-min">+1.200</div>
+          </div>
+          <div class="kpi">
+            <div class="kpi-label">현재 기울기 <code>∂L<sup>CLIP</sup> / ∂r<sub>t</sub></code></div>
+            <div class="kpi-val" id="lab5-grad">0.000</div>
+          </div>
+        </div>
+        <div id="lab5-status" class="callout" style="margin:10px 0 0;"></div>
+      </div>
+
+      <!-- QUIZ 4 -->
+      <div class="quiz" data-quiz="q4" data-answer="3">
+        <div class="quiz-badge">QUIZ 04 · PPO 클리핑의 비대칭성</div>
+        <p class="quiz-q">
+          <code>ε = 0.2</code>인 PPO 업데이트 도중, <strong>나쁜 수(<code>Â<sub>t</sub> = −0.80</code>)</strong>였는데
+          이전 미니배치의 영향으로 오히려 이 수의 확률 비율이 <code>r<sub>t</sub>(θ) = 1.50</code>으로 뛰어올라 있었습니다.
+          이때 <code>L<sup>CLIP</sup></code>의 값과 비율 <code>r<sub>t</sub></code>에 대한 기울기 <code>∂L<sup>CLIP</sup>/∂r<sub>t</sub></code>는 어떻게 될까요?
+        </p>
+        <div class="quiz-opts">
+          <button class="quiz-opt" data-idx="0"><code>r<sub>t</sub> = 1.50 &gt; 1.20</code>이므로 클리핑되어 값은 <code>−0.96</code>, 기울기는 <code>0</code>이 된다.</button>
+          <button class="quiz-opt" data-idx="1">클리핑되어 값은 <code>−1.20</code>, 기울기는 <code>0</code>이 된다.</button>
+          <button class="quiz-opt" data-idx="2">값은 <code>−0.96</code>, 기울기는 <code>+0.80</code>이 되어 확률을 더 올린다.</button>
+          <button class="quiz-opt" data-idx="3"><code>min(1.50 × −0.80, 1.20 × −0.80) = min(−1.20, −0.96) = −1.20</code>으로 클리핑되지 않으며, 기울기는 <code>−0.80</code>이 살아 있어 확률을 강하게 낮춘다.</button>
+        </div>
+        <div class="quiz-fb"></div>
+      </div>
+    </section>
+
+    <!-- ============================================================ -->
+    <!-- CHAPTER 5 -->
+    <!-- ============================================================ -->
+    <section class="chapter" id="ch5">
+      <div class="chapter-label">Chapter 05</div>
+      <h2>전체 손실 함수 해부: Actor + Critic + Entropy + 실전 트릭들</h2>
+
+      <p>
+        이제 액터 손실 <span class="math v-loss">ℒ<sub>actor</sub></span>만 있으면 끝일까요? 두 조각이 더 필요합니다.
+        ① GAE가 정확해지려면 <strong>크리틱 <span class="math v-val">V<sub>φ</sub></span></strong>도 동시에 똑똑해져야 하고,
+        ② 액터가 너무 빨리 “하던 수만 두는 꼰대”가 되지 않도록 <strong>엔트로피 보너스 <span class="math v-ent">ℋ</span></strong>로 탐험심을 유지시켜 줘야 합니다.
+      </p>
+      <p>이 세 항을 하나로 합친 것이 바로 Adam 옵티마이저가 최소화하는 <strong>PPO 전체 손실 함수</strong>입니다:</p>
+
+      <div class="eq-box">
+        <div class="eq-label"><span>PPO 전체 손실 함수 (최소화 대상)</span><span>borealis-colors.yaml: c₁ = 0.5, c₂ = 0.01</span></div>
+        <div class="eq-main" style="font-size:21px;">
+          <span class="v-loss">ℒ<sub>total</sub>(θ, φ)</span>
+          <span>=</span>
+          <span class="v-loss">ℒ<sub>actor</sub>(θ)</span>
+          <span>+ c<sub>1</sub> ·</span>
+          <span class="v-val">ℒ<sub>value</sub>(φ)</span>
+          <span>− c<sub>2</sub> ·</span>
+          <span class="v-ent">ℋ(π<sub>θ</sub>)</span>
+        </div>
+        <div class="eq-note">
+          각 항의 정확한 수식 (미니배치 평균):<br/>
+          • <strong>액터 손실</strong>: <span class="math"><span class="v-loss">ℒ<sub>actor</sub></span> = −mean( min(r<sub>t</sub> Ã<sub>t</sub>, clip(r<sub>t</sub>, 1−ε, 1+ε) Ã<sub>t</sub>) )</span> &nbsp;(단, 실제로 수를 둔 좌석 <code>actor_mask</code>에서만 평균!)<br/>
+          • <strong>크리틱 손실</strong>: <span class="math"><span class="v-val">ℒ<sub>value</sub></span> = mean( (R̂<sub>t</sub> − V<sub>φ</sub>(s<sub>t</sub>))² )</span> &nbsp;(MSE! 여기서 목표값 <span class="math">R̂<sub>t</sub> = Â<sub>t</sub> + V<sub>old</sub>(s<sub>t</sub>)</span>는 stop-gradient 상수 취급)<br/>
+          • <strong>엔트로피 보너스</strong>: <span class="math"><span class="v-ent">ℋ(π<sub>θ</sub>)</span> = mean( −∑<sub>a ∈ legal</sub> π<sub>θ</sub>(a|s<sub>t</sub>) log π<sub>θ</sub>(a|s<sub>t</sub>) )</span>
+          &nbsp;← <strong>부호가 마이너스(−c<sub>2</sub>ℋ)인 이유!</strong> 엔트로피가 <em>클수록</em> 손실이 <em>작아지도록</em> 해야 경사하강법이 확률 분포를 적당히 넓게(탐험적으로) 유지해 줍니다!
+        </div>
+      </div>
+
+      <h3>실전에서 성패를 가르는 4가지 필수 디테일</h3>
+      <div class="two-col">
+        <div class="mini-card">
+          <h4>1. Advantage 정규화 (Normalization)</h4>
+          <p style="font-size:14.5px; margin-bottom:0;">
+            GAE로 구한 <span class="math">Â<sub>t</sub></span>를 그냥 쓰지 않고, 롤아웃 전체의 <strong>실제 행동 스텝(<code>actor_mask</code>)</strong>에 대해 평균 0, 표준편차 1로 표준화합니다:
+            <br/><code>Ã<sub>t</sub> = (Â<sub>t</sub> − μ<sub>A</sub>) / (σ<sub>A</sub> + 10<sup>−8</sup>)</code>.
+            <br/>보상 스케일이 바뀌어도 학습률 <code>3e-4</code>가 안정적으로 먹히게 하는 1등 공신입니다.
+          </p>
+        </div>
+        <div class="mini-card">
+          <h4>2. 양쪽 좌석(Seat 0 &amp; 1) 제로섬 활용</h4>
+          <p style="font-size:14.5px; margin-bottom:0;">
+            자가대국 1턴에는 Seat 0과 Seat 1 중 <strong>한 명만 행동</strong>합니다.
+            하지만 <strong>보상과 국면 가치는 양쪽 모두</strong>에 발생합니다(제로섬: Seat 1 보상 = <code>−r<sub>0</sub></code>).
+            그래서 <code>ℒ<sub>actor</sub></code>는 행동한 좌석(<code>actor_mask</code>)만 학습하고, <code>ℒ<sub>value</sub></code>는 <strong>양쪽 좌석 모두</strong>에서 학습해 데이터를 2배로 알뜰하게 씁니다!
+          </p>
+        </div>
+        <div class="mini-card">
+          <h4>3. Global Gradient Norm Clipping</h4>
+          <p style="font-size:14.5px; margin-bottom:0;">
+            <code>ℒ<sub>total</sub></code>을 역전파한 뒤, 전체 파라미터 기울기 벡터 <span class="math">g</span>의 L2 노름 <code>‖g‖<sub>2</sub></code>이 <code>max_grad_norm = 0.5</code>를 넘으면
+            방향은 유지한 채 크기만 <code>0.5</code>로 줄입니다: <code>g ← g · (0.5 / ‖g‖<sub>2</sub>)</code>.
+            가끔 튀는 미니배치 하나가 트랜스포머 가중치를 망가뜨리는 걸 막아 줍니다.
+          </p>
+        </div>
+        <div class="mini-card">
+          <h4>4. 건강검진 지표: Approx KL &amp; Clip Fraction</h4>
+          <p style="font-size:14.5px; margin-bottom:0;">
+            학습 로그를 볼 때 가장 중요한 계기판입니다:<br/>
+            • <code>approx_kl = mean(log π<sub>old</sub> − log π<sub>new</sub>)</code>: 보통 <code>0.005 ~ 0.03</code> 사이면 건강! <code>0.1</code> 넘게 튀면 학습률이 너무 큰 것.<br/>
+            • <code>clip_fraction</code>: 클리핑이 발동한 샘플 비율. <code>5% ~ 25%</code> 정도가 적당합니다.
+          </p>
+        </div>
+      </div>
+
+      <h3>손으로 직접 계산해 보자: 4-샘플 미니배치의 전체 손실 완성!</h3>
+      <div class="calc-box">
+        <div class="calc-header">🧮 실전 숫자 계산 #4 — 미니배치 4개 샘플로 ℒ<sub>total</sub> 끝까지 계산하기</div>
+        <p style="margin-bottom:10px; font-size:15px;">
+          설정: <code>ε = 0.2</code>, <code>c<sub>1</sub> = 0.5</code>, <code>c<sub>2</sub> = 0.01</code>.
+          에폭 2에서 미니배치 4개 샘플의 숫자들을 아래 표처럼 받아 왔다고 합시다:
+        </p>
+        <div class="calc-step">
+샘플 | 행동 요약      |  π_old |  π_new | 비율 r_t | 정규화 Ã_t |  V_φ  | 목표 R̂_t | 엔트로피 H
+-----+----------------+--------+--------+----------+------------+-------+----------+----------
+ #1  | 파랑 악수 내기 |  0.40  |  0.52  |  1.300   |   +1.20    | +0.15 |  +0.35   |   1.10
+ #2  | 노랑 3 버리기  |  0.50  |  0.45  |  0.900   |   −0.40    | +0.80 |  +0.70   |   1.00
+ #3  | 파랑 10 버리기 |  0.20  |  0.14  |  0.700   |   −1.30    | +0.50 |  +0.20   |   0.90
+ #4  | 초록 8 내기    |  0.60  |  0.66  |  1.100   |   +0.50    | −0.20 |  −0.10   |   0.80
+
+[1] 액터 손실 ℒ_actor = −mean( min(r_t·Ã_t, clip(r_t, 0.8, 1.2)·Ã_t) ):
+  • #1: min(1.300×1.20, 1.200×1.20) = min(+1.560, +1.440) = +1.440  (CLIP!)
+  • #2: min(0.900×−0.40, 0.900×−0.40) = −0.360
+  • #3: min(0.700×−1.30, 0.800×−1.30) = min(−0.910, −1.040) = −1.040 (CLIP!)
+  • #4: min(1.100×+0.50, 1.100×+0.50) = +0.550
+  평균 L^CLIP = (+1.440 − 0.360 − 1.040 + 0.550) / 4 = +0.590 / 4 = +0.1475
+  ⇒ ℒ_actor = −0.1475
+
+[2] 크리틱 손실 ℒ_value = mean( (R̂_t − V_φ)² ):
+  • #1: (0.35 − 0.15)² = 0.0400
+  • #2: (0.70 − 0.80)² = 0.0100
+  • #3: (0.20 − 0.50)² = 0.0900
+  • #4: (−0.10 − (−0.20))² = 0.0100
+  ⇒ ℒ_value = (0.04 + 0.01 + 0.09 + 0.01) / 4 = 0.0375
+
+[3] 평균 엔트로피 ℋ:
+  ⇒ ℋ = (1.10 + 1.00 + 0.90 + 0.80) / 4 = 0.9500
+
+[4] 최종 전체 손실 ℒ_total = ℒ_actor + c_1·ℒ_value − c_2·ℋ:
+  ℒ_total = −0.1475 + 0.5 × (0.0375) − 0.01 × (0.9500)
+          = −0.1475 + 0.01875 − 0.00950
+          = −0.13825   ← 이제 이 숫자 하나를 Adam으로 backprop!
+        </div>
+      </div>
+
+      <!-- WIDGET 6: Complete PPO Loss Assembly Lab -->
+      <div class="lab" id="lab6">
+        <div class="lab-head">
+          <div>
+            <div class="lab-badge">INTERACTIVE LAB 06</div>
+            <h3 class="lab-title">전체 PPO 손실 조립 실험실 (4-샘플 미니배치)</h3>
+          </div>
+        </div>
+        <p class="lab-desc">
+          각 샘플의 새 확률 <span class="math">π<sub>θ</sub></span>와 크리틱 예측 <span class="math">V<sub>φ</sub></span>, 그리고 계수 <code>c<sub>1</sub>, c<sub>2</sub>, ε</code>를 마음대로 바꿔 보세요.
+          Advantage 정규화 → 비율 <span class="math">r<sub>t</sub></span> → 클립 판정 → 세 항의 손실 합산과 <code>approx_kl</code>까지 전부 실시간 계산됩니다.
+        </p>
+        <div class="preset-row">
+          <button class="btn" onclick="lab6Preset('epoch1')">에폭 1 시작 (π_new = π_old, r=1)</button>
+          <button class="btn" onclick="lab6Preset('epoch2')">에폭 2 중반 (위 계산 예제)</button>
+          <button class="btn" onclick="lab6Preset('overstep')">⚠️ 학습률 과다 (KL 폭주 &amp; 클립 과다)</button>
+        </div>
+        <div class="control-grid">
+          <div class="control">
+            <label>가치 계수 <code>c<sub>1</sub></code> <span class="val-tag" id="lab6-c1-val">0.50</span></label>
+            <input type="range" id="lab6-c1" min="0.0" max="2.0" step="0.05" value="0.50" oninput="renderLab6()" />
+          </div>
+          <div class="control">
+            <label>엔트로피 계수 <code>c<sub>2</sub></code> <span class="val-tag" id="lab6-c2-val">0.010</span></label>
+            <input type="range" id="lab6-c2" min="0.0" max="0.10" step="0.005" value="0.01" oninput="renderLab6()" />
+          </div>
+          <div class="control">
+            <label>클립 범위 <code>ε</code> <span class="val-tag" id="lab6-eps-val">0.20</span></label>
+            <input type="range" id="lab6-eps" min="0.05" max="0.40" step="0.01" value="0.20" oninput="renderLab6()" />
+          </div>
+          <div class="control" style="display:flex; flex-direction:column; justify-content:center;">
+            <label style="margin-bottom:4px;">
+              <span>Advantage 정규화</span>
+              <input type="checkbox" id="lab6-norm" checked onchange="renderLab6()" style="width:18px; height:18px; accent-color:var(--lc-blue);" />
+            </label>
+            <span style="font-size:12px; color:var(--ink-muted);">체크 해제 시 원시 Â 그대로 사용</span>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>샘플</th>
+                <th class="num"><span class="math">π<sub>old</sub></span></th>
+                <th class="num">새 <span class="math">π<sub>θ</sub></span> (조절)</th>
+                <th class="num">비율 <span class="math">r<sub>t</sub></span></th>
+                <th class="num">사용 <span class="math">Ã<sub>t</sub></span></th>
+                <th class="num">클립</th>
+                <th class="num">크리틱 <span class="math">V<sub>φ</sub></span> (조절)</th>
+                <th class="num">목표 <span class="math">R̂<sub>t</sub></span></th>
+                <th class="num">MSE</th>
+              </tr>
+            </thead>
+            <tbody id="lab6-tbody"></tbody>
+          </table>
+        </div>
+        <div class="kpi-row">
+          <div class="kpi">
+            <div class="kpi-label"><span class="v-loss">ℒ<sub>actor</sub></span></div>
+            <div class="kpi-val" style="color:var(--c-loss)" id="lab6-l-act">-0.1475</div>
+          </div>
+          <div class="kpi">
+            <div class="kpi-label"><code>+ c₁ · ℒ<sub>value</sub></code></div>
+            <div class="kpi-val" style="color:var(--c-val)" id="lab6-l-val">+0.0188</div>
+          </div>
+          <div class="kpi">
+            <div class="kpi-label"><code>− c₂ · ℋ</code></div>
+            <div class="kpi-val" style="color:var(--c-ent)" id="lab6-l-ent">-0.0095</div>
+          </div>
+          <div class="kpi">
+            <div class="kpi-label"><strong>총 손실 ℒ<sub>total</sub></strong></div>
+            <div class="kpi-val" id="lab6-l-tot">-0.1383</div>
+          </div>
+          <div class="kpi">
+            <div class="kpi-label">Approx KL / Clip %</div>
+            <div class="kpi-val" style="font-size:15.5px;" id="lab6-kl">0.015 / 50%</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- QUIZ 5 -->
+      <div class="quiz" data-quiz="q5" data-answer="1">
+        <div class="quiz-badge">QUIZ 05 · 전체 손실과 엔트로피 부호</div>
+        <p class="quiz-q">
+          PPO의 전체 손실 함수 <code>ℒ<sub>total</sub> = ℒ<sub>actor</sub> + c<sub>1</sub>ℒ<sub>value</sub> − c<sub>2</sub>ℋ(π<sub>θ</sub>)</code>에서
+          실수로 엔트로피 항의 부호를 <code>+ c<sub>2</sub>ℋ(π<sub>θ</sub>)</code>로 잘못 적고 경사하강법(최소화)을 돌리면 어떤 일이 벌어질까요?
+        </p>
+        <div class="quiz-opts">
+          <button class="quiz-opt" data-idx="0">엔트로피가 커져서 모든 합법 수를 균등하게 뽑게 된다.</button>
+          <button class="quiz-opt" data-idx="1">경사하강법이 엔트로피 <code>ℋ</code>를 0으로 줄이려 하므로, 탐험을 아예 포기하고 한 수에만 100% 몰빵하는 정책으로 조기 붕괴한다.</button>
+          <button class="quiz-opt" data-idx="2">크리틱 손실과 상쇄되어 학습에 영향이 없다.</button>
+          <button class="quiz-opt" data-idx="3">불법 수의 확률이 양수로 올라간다.</button>
+        </div>
+        <div class="quiz-fb"></div>
+      </div>
+    </section>
+
+    <!-- ============================================================ -->
+    <!-- CHAPTER 6 -->
+    <!-- ============================================================ -->
+    <section class="chapter" id="ch6">
+      <div class="chapter-label">Chapter 06</div>
+      <h2>처음부터 끝까지: 자가대국 PPO 전체 루프와 수도코드</h2>
+
+      <p>
+        축하합니다! 이제 PPO를 이루는 모든 톱니바퀴를 수식과 숫자로 다 이해했습니다.
+        마지막으로 이 톱니바퀴들이 <strong>실제 GPU 위에서 어떤 순서와 텐서 모양(shape)으로 맞물려 돌아가는지</strong> 한눈에 조립해 봅시다.
+      </p>
+      <p>
+        우리 기준 모델(<code>configs/borealis-colors.yaml</code>)의 실제 규모를 그대로 대입해 보면 이렇습니다:
+      </p>
+      <ul>
+        <li>병렬 게임 수 <code>B = 512</code>판, 롤아웃 길이 <code>T = 256</code>스텝 → 1회 업데이트마다 <strong>131,072수</strong> 수집</li>
+        <li>양쪽 좌석(<code>2 seats</code>)을 배치 축으로 접으면(fold) <code>2B = 1,024</code>개의 독립적인 GAE 시퀀스 (총 <strong>262,144</strong> 가치 샘플)</li>
+        <li>수집한 데이터를 <code>epochs = 4</code>회 × <code>minibatches = 32</code>개 = <strong>128번의 Adam 스텝</strong>으로 업데이트 (미니배치당 4,096수)</li>
+        <li>이 전체 사이클을 <code>1,000</code>번 반복 → 총 <strong>1억 3,107만 수</strong> 자가대국 학습!</li>
+      </ul>
+
+      <!-- WIDGET 7: Step-by-Step PPO Loop Pipeline Tracer -->
+      <div class="lab" id="lab7">
+        <div class="lab-head">
+          <div>
+            <div class="lab-badge">INTERACTIVE LAB 07</div>
+            <h3 class="lab-title">PPO 1회 업데이트 파이프라인 트레이서 (실제 텐서 Shape 확인)</h3>
+          </div>
+        </div>
+        <p class="lab-desc">
+          아래 6단계를 순서대로 클릭해 보세요. 각 단계에서 어떤 텐서가 만들어지고, 어떤 수식이 실행되며, Lost Cities 자가대국 특유의 장치가 어디에 들어가는지 한눈에 추적할 수 있습니다.
+        </p>
+        <div class="step-tabs" id="lab7-tabs"></div>
+        <div class="step-panel" id="lab7-panel"></div>
+        <div style="display:flex; justify-content:space-between; margin-top:12px;">
+          <button class="btn" onclick="lab7Move(-1)">← 이전 단계</button>
+          <button class="btn primary" onclick="lab7Move(1)">다음 단계 →</button>
+        </div>
+      </div>
+
+      <h3>실제 코드와 1:1 대응하는 PPO 자가대국 수도코드</h3>
+      <p>
+        아래 수도코드는 이 저장소의 <code>src/lost_cities_jax/ppo.py</code>와 <code>match_ppo.py</code>의 핵심 로직을 불필요한 보일러플레이트 없이 가장 읽기 쉽게 정리한 것입니다.
+        <strong>아무 줄이나 클릭하면</strong> 하단 설명 창에 그 줄이 어떤 수식과 연결되는지 즉시 표시됩니다!
+      </p>
+
+      <div class="code-shell" id="pseudo-box">
+        <div class="code-bar">
+          <span>ppo_lost_cities_selfplay.py (각 줄을 클릭해 해설 보기)</span>
+          <span id="pseudo-tag">Line 1 선택됨</span>
+        </div>
+        <div class="code-lines" id="pseudo-lines"></div>
+        <div class="code-explain" id="pseudo-explain"></div>
+      </div>
+
+      <div class="callout warn">
+        <div class="callout-title">⚠️ 구현할 때 가장 자주 틀리는 버그 TOP 4</div>
+        <ol style="margin-bottom:0;">
+          <li><strong>롤아웃 끝 부트스트래핑 누락</strong>: <code>last_value = V(s_T)</code> 대신 0을 넣으면 롤아웃 경계에서 잘린 모든 게임이 0점짜리처럼 왜곡됩니다.</li>
+          <li><strong>불법 수 마스킹 누락</strong>: 롤아웃 때만 마스킹하고 업데이트 때 <code>log_prob</code>와 <code>entropy</code> 계산에서 마스킹을 빼먹으면, 불법 수로 확률이 새어 나가 <code>ratio</code>가 망가집니다.</li>
+          <li><strong><code>old_log_prob</code>와 <code>returns</code>, <code>advantages</code>에 stop_gradient 누락</strong>: 이것들은 고정된 타깃 상수입니다! 여기에 그래디언트가 흐르면 수학적으로 완전히 다른 알고리즘이 됩니다.</li>
+          <li><strong>엔트로피 부호 실수</strong>: 최소화 손실에서는 반드시 <code>− entropy_coef * entropy</code> (마이너스!)입니다.</li>
+        </ol>
+      </div>
+    </section>
+
+    <!-- ============================================================ -->
+    <!-- CHAPTER 7 -->
+    <!-- ============================================================ -->
+    <section class="chapter" id="ch7">
+      <div class="chapter-label">Chapter 07</div>
+      <h2>종합 점검 퀴즈 &amp; 한눈에 보는 수식 치트시트</h2>
+
+      <p>
+        여기까지 읽어 내신 것만으로도 대단합니다! 마지막 두 문제는 앞에서 배운 개념들을 한데 엮어 확인하는 종합 점검 퀴즈입니다.
+      </p>
+
+      <!-- QUIZ 6 -->
+      <div class="quiz" data-quiz="q6" data-answer="2">
+        <div class="quiz-badge">QUIZ 06 · 종합 — 자가대국 &amp; 비대칭 크리틱</div>
+        <p class="quiz-q">
+          Lost Cities 자가대국에서 <strong>크리틱 <span class="math">V<sub>φ</sub></span>에게만 상대 손패와 덱 순서를 보여 주는 비대칭 구조</strong>가
+          실전(평가)에서도 반칙이 아니면서 학습에 큰 도움을 주는 이유로 가장 정확한 것은?
+        </p>
+        <div class="quiz-opts">
+          <button class="quiz-opt" data-idx="0">실전에서도 크리틱이 상대 손패를 추론해서 액터 로짓에 더해 주기 때문이다.</button>
+          <button class="quiz-opt" data-idx="1">상대 손패를 보면 클리핑 범위 <code>ε</code>를 0.5 이상으로 키울 수 있기 때문이다.</button>
+          <button class="quiz-opt" data-idx="2">액터와 크리틱의 트렁크가 분리되어 있어 실전에서는 공개 정보만 보는 액터만 쓰며, 학습 중에는 행동과 무관한 상태 정보를 기준선 <code>V</code>에 써도 정책 경사의 편향이 0인 채 카드 운 분산만 줄일 수 있기 때문이다.</button>
+          <button class="quiz-opt" data-idx="3">크리틱의 출력을 Softmax로 바꿔 불법 수를 마스킹할 수 있기 때문이다.</button>
+        </div>
+        <div class="quiz-fb"></div>
+      </div>
+
+      <!-- QUIZ 7 -->
+      <div class="quiz" data-quiz="q7" data-answer="0">
+        <div class="quiz-badge">QUIZ 07 · 종합 — 에폭 1 첫 스텝의 수학</div>
+        <p class="quiz-q">
+          롤아웃을 막 끝내고 PPO 업데이트의 <strong>1번째 에폭, 1번째 미니배치</strong>(아직 파라미터를 한 번도 갱신하기 직전: <code>θ = θ<sub>old</sub></code>)에서
+          반드시 참이 되는 성질은 무엇일까요?
+        </p>
+        <div class="quiz-opts">
+          <button class="quiz-opt" data-idx="0">모든 샘플에서 <code>r<sub>t</sub>(θ) = 1.0</code>, <code>approx_kl = 0.0</code>, 클리핑 발동률 <code>0%</code>이며, 액터 경사는 정확히 일반 Advantage Policy Gradient와 일치한다.</button>
+          <button class="quiz-opt" data-idx="1">모든 샘플에서 <code>ℒ<sub>actor</sub> = 0</code>이므로 1번째 미니배치에서는 액터가 전혀 학습되지 않는다.</button>
+          <button class="quiz-opt" data-idx="2"><code>r<sub>t</sub>(θ) = 0</code>이므로 클리핑이 100% 발동한다.</button>
+          <button class="quiz-opt" data-idx="3">크리틱 손실 <code>ℒ<sub>value</sub></code>도 항상 0이 된다.</button>
+        </div>
+        <div class="quiz-fb"></div>
+      </div>
+
+      <details class="cheat" open>
+        <summary>📌 PPO 핵심 수식 치트시트 (한눈에 복습하기)</summary>
+        <div class="table-wrap">
+          <table class="data-table" style="margin:0;">
+            <thead>
+              <tr>
+                <th style="width:190px;">개념</th>
+                <th>핵심 수식</th>
+                <th>Lost Cities 기본값 / 메모</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>불법 수 마스킹</strong></td>
+                <td><code>z̃ = where(legal, z, −1e9)</code>, &nbsp;<code>π = softmax(z̃)</code></td>
+                <td>96개 행동 (8손패 × 2배치 × 6뽑기)</td>
+              </tr>
+              <tr>
+                <td><strong>정책 경사</strong></td>
+                <td><code>∇J(θ) = 𝔼[ ∇log π<sub>θ</sub>(a<sub>t</sub>|s<sub>t</sub>) · A<sub>t</sub> ]</code></td>
+                <td>로그 미분 트릭으로 샘플링·환경 미분 우회</td>
+              </tr>
+              <tr>
+                <td><strong>가치 &amp; 어드밴티지</strong></td>
+                <td><code>A(s,a) = Q(s,a) − V(s)</code></td>
+                <td><code>𝔼[A]=0</code>, 기준선 빼도 편향 0</td>
+              </tr>
+              <tr>
+                <td><strong>1-step TD 오차</strong></td>
+                <td><code>δ<sub>t</sub> = r<sub>t</sub> + γ(1−d<sub>t</sub>)V(s<sub>t+1</sub>) − V(s<sub>t</sub>)</code></td>
+                <td>롤아웃 끝은 <code>V(s<sub>T</sub>)</code> 부트스트랩</td>
+              </tr>
+              <tr>
+                <td><strong>GAE 역방향 점화식</strong></td>
+                <td><code>Â<sub>t</sub> = δ<sub>t</sub> + γλ(1−d<sub>t</sub>)Â<sub>t+1</sub></code>, &nbsp;<code>R̂<sub>t</sub> = Â<sub>t</sub> + V(s<sub>t</sub>)</code></td>
+                <td><code>γ = 1.0</code>, <code>λ = 0.60</code> (분산-편향 절충)</td>
+              </tr>
+              <tr>
+                <td><strong>확률 비율</strong></td>
+                <td><code>r<sub>t</sub>(θ) = exp(log π<sub>θ</sub> − log π<sub>old</sub>)</code></td>
+                <td>에폭 1 첫 스텝에서는 <code>r<sub>t</sub> = 1.0</code></td>
+              </tr>
+              <tr>
+                <td><strong>PPO-Clip 액터 손실</strong></td>
+                <td><code>ℒ<sub>actor</sub> = −mean( min(r<sub>t</sub>Ã<sub>t</sub>, clip(r<sub>t</sub>, 1−ε, 1+ε)Ã<sub>t</sub>) )</code></td>
+                <td><code>ε = 0.2</code> (<code>[0.8, 1.2]</code>), 비관적 하한</td>
+              </tr>
+              <tr>
+                <td><strong>전체 손실</strong></td>
+                <td><code>ℒ = ℒ<sub>actor</sub> + c<sub>1</sub>·MSE(V<sub>φ</sub>, R̂) − c<sub>2</sub>·ℋ(π<sub>θ</sub>)</code></td>
+                <td><code>c<sub>1</sub>=0.5, c<sub>2</sub>=0.01, grad_norm≤0.5</code></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </details>
+
+      <div style="text-align:center; color:var(--ink-muted); font-size:13.5px; margin-top:40px; padding-top:20px; border-top:1px solid var(--border);">
+        Lost Cities 자가대국 연구 저장소 · 단일 파일 오프라인 인터랙티브 PPO 교육자료
+      </div>
+    </section>
+  </main>
+</div>
+
+<script>
+/* ============================================================================
+   UTILITIES
+   ============================================================================ */
+function fmt(x, d = 3) {
+  const s = Number(x).toFixed(d);
+  return s === (-0).toFixed(d) ? (0).toFixed(d) : s;
+}
+function fmtSigned(x, d = 3) {
+  const v = Math.abs(x) < 1e-9 ? 0 : x;
+  return (v >= 0 ? "+" : "") + v.toFixed(d);
+}
+function softmax(arr) {
+  const m = Math.max(...arr);
+  const exps = arr.map(v => Math.exp(v - m));
+  const sum = exps.reduce((a, b) => a + b, 0);
+  return exps.map(e => e / sum);
+}
+
+/* ============================================================================
+   LAB 01: Logits -> Legal Mask -> Softmax -> LogProb & Entropy
+   ============================================================================ */
+const lab1Actions = [
+  { name: '<span class="lc-blue">파랑 악수</span> 내고 덱 뽑기', legal: true, z: 1.2 },
+  { name: '<span class="lc-blue">파랑 2</span> 내고 덱 뽑기', legal: true, z: 0.4 },
+  { name: '<span class="lc-red">빨강 4</span> 버리고 덱 뽑기', legal: true, z: -0.2 },
+  { name: '<span class="lc-green">초록 7</span> 버리고 노랑 더미 뽑기', legal: true, z: -0.6 },
+  { name: '<span class="lc-blue">파랑 2</span> 버리고 파랑 더미 뽑기 (방금 버린 카드!)', legal: false, z: 4.5 },
+];
+
+function initLab1() {
+  const wrap = document.getElementById("lab1-controls");
+  wrap.innerHTML = lab1Actions.map((a, i) => `
+    <div class="control">
+      <label><span>#${i + 1} ${a.legal ? "합법" : "⛔불법"} 로짓 z<sub>${i}</sub></span><span class="val-tag" id="l1-zval-${i}">${fmtSigned(a.z, 2)}</span></label>
+      <input type="range" id="l1-z-${i}" min="-4" max="6" step="0.1" value="${a.z}" oninput="lab1Update(${i}, this.value)" />
+    </div>
+  `).join("");
+  renderLab1();
+}
+function lab1Update(i, val) {
+  lab1Actions[i].z = parseFloat(val);
+  document.getElementById(`l1-zval-${i}`).textContent = fmtSigned(lab1Actions[i].z, 2);
+  renderLab1();
+}
+function lab1Preset(mode) {
+  const vals = {
+    early:     [0.1, 0.0, -0.1, 0.0, 4.5],
+    confident: [1.5, 0.4, -0.3, -0.8, 4.5],
+    collapsed: [5.0, 0.0, -1.0, -1.5, 4.5],
+  }[mode];
+  vals.forEach((v, i) => {
+    lab1Actions[i].z = v;
+    document.getElementById(`l1-z-${i}`).value = v;
+    document.getElementById(`l1-zval-${i}`).textContent = fmtSigned(v, 2);
+  });
+  renderLab1();
+}
+function renderLab1() {
+  const masked = lab1Actions.map(a => a.legal ? a.z : -1e9);
+  const legalZ = lab1Actions.filter(a => a.legal).map(a => a.z);
+  const legalP = softmax(legalZ);
+  let li = 0;
+  const probs = lab1Actions.map(a => a.legal ? legalP[li++] : 0);
+  let ent = 0;
+  probs.forEach(p => { if (p > 1e-12) ent -= p * Math.log(p); });
+  const sum = probs.reduce((a, b) => a + b, 0);
+
+  document.getElementById("lab1-tbody").innerHTML = lab1Actions.map((a, i) => {
+    const p = probs[i];
+    const lp = a.legal ? fmt(Math.log(Math.max(p, 1e-12)), 3) : "−∞";
+    const pct = (p * 100).toFixed(1);
+    return `
+      <tr style="${a.legal ? "" : "opacity:0.65; background:#fdf6f5;"}">
+        <td>${a.name}</td>
+        <td>${a.legal ? '<span class="pill-clip no">합법</span>' : '<span class="pill-clip yes">불법</span>'}</td>
+        <td class="num">${fmtSigned(a.z, 2)}</td>
+        <td class="num">${a.legal ? fmtSigned(a.z, 2) : "−1.0e9"}</td>
+        <td class="num"><strong>${(p * 100).toFixed(2)}%</strong></td>
+        <td>
+          <div class="bar-track"><div class="bar-fill" style="width:${pct}%; background:${a.legal ? "var(--c-pi)" : "var(--c-loss)"};"></div></div>
+        </td>
+        <td class="num">${lp}</td>
+      </tr>
+    `;
+  }).join("");
+  document.getElementById("lab1-sum").textContent = fmt(sum, 4);
+  document.getElementById("lab1-ent").textContent = fmt(ent, 3);
+}
+
+/* ============================================================================
+   LAB 02: REINFORCE 1-Step Gradient Ascent Simulator
+   ============================================================================ */
+let lab2Action = 0;
+const lab2Names = [
+  '<span class="lc-blue">파랑 악수</span> 내기',
+  '<span class="lc-red">빨강 4</span> 버리기',
+  '<span class="lc-blue">파랑 10</span> 버리기 (실수!)',
+];
+const lab2InitZ = [0.2, 0.2, -0.4];
+
+function lab2SetAction(idx) {
+  lab2Action = idx;
+  [0, 1, 2].forEach(i => {
+    document.getElementById(`lab2-a${i}`).classList.toggle("active", i === idx);
+  });
+  renderLab2();
+}
+function lab2Preset(mode) {
+  if (mode === "good") {
+    lab2Action = 0;
+    document.getElementById("lab2-g").value = 0.60;
+    document.getElementById("lab2-b").value = 0.00;
+    document.getElementById("lab2-lr").value = 0.50;
+  } else if (mode === "blunder_nobase") {
+    lab2Action = 2;
+    document.getElementById("lab2-g").value = 0.35;
+    document.getElementById("lab2-b").value = 0.00;
+    document.getElementById("lab2-lr").value = 0.60;
+  } else {
+    lab2Action = 2;
+    document.getElementById("lab2-g").value = 0.35;
+    document.getElementById("lab2-b").value = 0.80;
+    document.getElementById("lab2-lr").value = 0.60;
+  }
+  lab2SetAction(lab2Action);
+}
+function renderLab2() {
+  const G = parseFloat(document.getElementById("lab2-g").value);
+  const b = parseFloat(document.getElementById("lab2-b").value);
+  const lr = parseFloat(document.getElementById("lab2-lr").value);
+  document.getElementById("lab2-g-val").textContent = fmtSigned(G, 2);
+  document.getElementById("lab2-b-val").textContent = fmtSigned(b, 2);
+  document.getElementById("lab2-lr-val").textContent = fmt(lr, 2);
+
+  const signal = G - b;
+  const pOld = softmax(lab2InitZ);
+  const dLogP = pOld.map((p, k) => (k === lab2Action ? 1 : 0) - p);
+  const gradZ = dLogP.map(d => d * signal);
+  const zNew = lab2InitZ.map((z, k) => z + lr * gradZ[k]);
+  const pNew = softmax(zNew);
+
+  document.getElementById("lab2-tbody").innerHTML = lab2Names.map((nm, k) => {
+    const dp = (pNew[k] - pOld[k]) * 100;
+    const picked = k === lab2Action;
+    return `
+      <tr style="${picked ? "background:#f0f6ff;" : ""}">
+        <td>${picked ? "👉 " : ""}${nm}</td>
+        <td class="num">${(pOld[k] * 100).toFixed(2)}%</td>
+        <td class="num">${fmtSigned(dLogP[k], 4)}</td>
+        <td class="num">${fmtSigned(gradZ[k], 4)}</td>
+        <td class="num"><strong>${(pNew[k] * 100).toFixed(2)}%</strong></td>
+        <td class="num ${dp >= 0 ? "pill-pos" : "pill-neg"}">${fmtSigned(dp, 2)}%p</td>
+      </tr>
+    `;
+  }).join("");
+
+  const msg = document.getElementById("lab2-msg");
+  const dpPicked = (pNew[lab2Action] - pOld[lab2Action]) * 100;
+  if (lab2Action === 2 && signal > 0) {
+    msg.className = "callout danger";
+    msg.innerHTML = `<div class="callout-title">⚠️ 기준선 부재의 함정!</div>
+      <p><strong>파랑 10 버리기</strong>를 뒀는데 학습 신호 <code>G − b = ${fmtSigned(signal, 2)} &gt; 0</code>이라서,
+      실수의 확률이 오히려 <strong>${fmtSigned(dpPicked, 2)}%p 증가</strong>했습니다! 기준선 <code>b</code>를 <code>+0.80</code> 근처로 올려 보세요.</p>`;
+  } else if (signal < 0) {
+    msg.className = "callout tip";
+    msg.innerHTML = `<div class="callout-title">✅ 기대치보다 못 둔 수 → 확률 감소!</div>
+      <p>학습 신호 <code>G − b = ${fmtSigned(signal, 2)} &lt; 0</code>이므로 선택한 수의 확률이 <strong>${fmtSigned(dpPicked, 2)}%p</strong> 내려가고, 나머지 수들의 확률이 올라갔습니다.</p>`;
+  } else {
+    msg.className = "callout";
+    msg.innerHTML = `<div class="callout-title">📈 기대치보다 잘 둔 수 → 확률 증가!</div>
+      <p>학습 신호 <code>G − b = ${fmtSigned(signal, 2)}</code>이 양수이므로 선택한 수의 확률이 <strong>${fmtSigned(dpPicked, 2)}%p</strong> 올라갔습니다.</p>`;
+  }
+}
+
+/* ============================================================================
+   LAB 03: V, Q, Advantage Decomposer
+   ============================================================================ */
+const lab3Data = [
+  { name: '<span class="lc-blue">파랑 악수</span> 내기', w: 40, q: 1.05 },
+  { name: '<span class="lc-yellow">노랑 3</span> 버리기', w: 40, q: 0.75 },
+  { name: '<span class="lc-blue">파랑 10</span> 버리기', w: 20, q: 0.35 },
+];
+function initLab3() {
+  const wrap = document.getElementById("lab3-controls");
+  wrap.innerHTML = lab3Data.map((d, i) => `
+    <div class="control">
+      <label><span>${d.name} Q<sub>${i}</sub></span><span class="val-tag" id="l3-qval-${i}">${fmtSigned(d.q, 2)}</span></label>
+      <input type="range" id="l3-q-${i}" min="-1.5" max="1.5" step="0.05" value="${d.q}" oninput="lab3SetQ(${i}, this.value)" />
+      <label style="margin-top:8px;"><span>확률 비중 w<sub>${i}</sub></span><span class="val-tag" id="l3-wval-${i}">${d.w}</span></label>
+      <input type="range" id="l3-w-${i}" min="5" max="100" step="5" value="${d.w}" oninput="lab3SetW(${i}, this.value)" />
+    </div>
+  `).join("");
+  renderLab3();
+}
+function lab3SetQ(i, v) {
+  lab3Data[i].q = parseFloat(v);
+  document.getElementById(`l3-qval-${i}`).textContent = fmtSigned(lab3Data[i].q, 2);
+  renderLab3();
+}
+function lab3SetW(i, v) {
+  lab3Data[i].w = parseFloat(v);
+  document.getElementById(`l3-wval-${i}`).textContent = lab3Data[i].w;
+  renderLab3();
+}
+function lab3Preset(mode) {
+  const presets = {
+    winning:  [{w:40,q:1.05},{w:40,q:0.75},{w:20,q:0.35}],
+    losing:   [{w:25,q:-0.20},{w:50,q:-0.60},{w:25,q:-1.00}],
+    balanced: [{w:35,q:0.25},{w:40,q:0.00},{w:25,q:-0.35}],
+  }[mode];
+  presets.forEach((p, i) => {
+    lab3Data[i].w = p.w;
+    lab3Data[i].q = p.q;
+    document.getElementById(`l3-q-${i}`).value = p.q;
+    document.getElementById(`l3-qval-${i}`).textContent = fmtSigned(p.q, 2);
+    document.getElementById(`l3-w-${i}`).value = p.w;
+    document.getElementById(`l3-wval-${i}`).textContent = p.w;
+  });
+  renderLab3();
+}
+function renderLab3() {
+  const sumW = lab3Data.reduce((a, d) => a + d.w, 0);
+  const probs = lab3Data.map(d => d.w / sumW);
+  const V = lab3Data.reduce((s, d, i) => s + probs[i] * d.q, 0);
+  const advs = lab3Data.map(d => d.q - V);
+  const aSum = advs.reduce((s, a, i) => s + probs[i] * a, 0);
+
+  document.getElementById("lab3-v").textContent = fmtSigned(V, 3);
+  document.getElementById("lab3-asum").textContent = fmt(aSum, 3);
+  document.getElementById("lab3-pts").textContent = fmtSigned(V * 50, 1) + "점";
+
+  document.getElementById("lab3-tbody").innerHTML = lab3Data.map((d, i) => {
+    const a = advs[i];
+    const qDir = d.q > 0.005 ? '<span class="pill-pos">↑ 올림 (양수)</span>' : d.q < -0.005 ? '<span class="pill-neg">↓ 내림 (음수)</span>' : '— 유지';
+    const aDir = a > 0.005 ? '<span class="pill-pos">↑ 올림 (잘 둔 수)</span>' : a < -0.005 ? '<span class="pill-neg">↓ 내림 (손해 수)</span>' : '— 평균';
+    const mismatch = (d.q > 0.01 && a < -0.01) || (d.q < -0.01 && a > 0.01);
+    return `
+      <tr style="${mismatch ? "background:#fff9eb;" : ""}">
+        <td>${d.name}</td>
+        <td class="num">${(probs[i] * 100).toFixed(1)}%</td>
+        <td class="num">${fmtSigned(d.q, 2)}</td>
+        <td class="num ${a >= 0 ? "pill-pos" : "pill-neg"}">${fmtSigned(a, 3)}</td>
+        <td>${qDir}</td>
+        <td>${aDir} ${mismatch ? " ⚡반전!" : ""}</td>
+      </tr>
+    `;
+  }).join("");
+}
+
+/* ============================================================================
+   LAB 04: GAE Backward Calculator & Decay Chart
+   ============================================================================ */
+let lab4Steps = [
+  { act: '<span class="lc-blue">파랑 악수</span> 내기', r: -0.80, v: 0.00, done: 0 },
+  { act: '<span class="lc-blue">파랑 5</span> 내기',    r:  0.20, v: 0.60, done: 0 },
+  { act: '<span class="lc-blue">파랑 7</span> 내기',    r:  0.28, v: 0.55, done: 0 },
+  { act: '<span class="lc-blue">파랑 9</span> 내기',    r:  0.36, v: 0.42, done: 0 },
+  { act: '<span class="lc-blue">파랑 10</span> (종료)', r:  0.40, v: 0.25, done: 1 },
+];
+function lab4Preset(mode) {
+  const base = [
+    { act: '<span class="lc-blue">파랑 악수</span> 내기', r: -0.80, v: 0.00, done: 0 },
+    { act: '<span class="lc-blue">파랑 5</span> 내기',    r:  0.20, v: 0.60, done: 0 },
+    { act: '<span class="lc-blue">파랑 7</span> 내기',    r:  0.28, v: 0.55, done: 0 },
+    { act: '<span class="lc-blue">파랑 9</span> 내기',    r:  0.36, v: 0.42, done: 0 },
+    { act: '<span class="lc-blue">파랑 10</span> (종료)', r:  0.40, v: 0.25, done: 1 },
+  ];
+  if (mode === "blue_arc") {
+    lab4Steps = base;
+    document.getElementById("lab4-gamma").value = 1.00;
+    document.getElementById("lab4-lam").value = 0.60;
+  } else if (mode === "td0") {
+    lab4Steps = base;
+    document.getElementById("lab4-gamma").value = 1.00;
+    document.getElementById("lab4-lam").value = 0.00;
+  } else if (mode === "mc") {
+    lab4Steps = base;
+    document.getElementById("lab4-gamma").value = 1.00;
+    document.getElementById("lab4-lam").value = 1.00;
+  } else if (mode === "trap") {
+    lab4Steps = [
+      { act: '<span class="lc-blue">파랑 악수</span> 내기', r: -0.80, v: 0.00, done: 0 },
+      { act: '<span class="lc-blue">파랑 3</span> 내기',    r:  0.12, v: 0.30, done: 0 },
+      { act: '<span class="lc-red">빨강 2</span> 버리기',   r:  0.00, v: 0.10, done: 0 },
+      { act: '<span class="lc-yellow">노랑 4</span> 버리기',r:  0.00, v: -0.05, done: 0 },
+      { act: '<span class="lc-white">하양 5</span> (종료)', r:  0.00, v: -0.10, done: 1 },
+    ];
+    document.getElementById("lab4-gamma").value = 1.00;
+    document.getElementById("lab4-lam").value = 0.60;
+  }
+  renderLab4();
+}
+function lab4Edit(i, field, val) {
+  const num = parseFloat(val);
+  if (!Number.isNaN(num)) {
+    lab4Steps[i][field] = num;
+    renderLab4(true);
+  }
+}
+function renderLab4(skipRebuildInputs = false) {
+  const gamma = parseFloat(document.getElementById("lab4-gamma").value);
+  const lam = parseFloat(document.getElementById("lab4-lam").value);
+  document.getElementById("lab4-gamma-val").textContent = fmt(gamma, 2);
+  document.getElementById("lab4-lam-val").textContent = fmt(lam, 2);
+
+  const n = lab4Steps.length;
+  const deltas = new Array(n).fill(0);
+  const advs = new Array(n).fill(0);
+  const rets = new Array(n).fill(0);
+
+  for (let t = 0; t < n; t++) {
+    const nonterm = 1 - lab4Steps[t].done;
+    const nextV = t + 1 < n ? lab4Steps[t + 1].v : 0;
+    deltas[t] = lab4Steps[t].r + gamma * nonterm * nextV - lab4Steps[t].v;
+  }
+  let gae = 0;
+  for (let t = n - 1; t >= 0; t--) {
+    const nonterm = 1 - lab4Steps[t].done;
+    gae = deltas[t] + gamma * lam * nonterm * gae;
+    advs[t] = gae;
+    rets[t] = advs[t] + lab4Steps[t].v;
+  }
+
+  if (!skipRebuildInputs) {
+    document.getElementById("lab4-tbody").innerHTML = lab4Steps.map((s, t) => `
+      <tr>
+        <td style="font-family:var(--font-mono); font-weight:700;">t=${t}</td>
+        <td>${s.act}</td>
+        <td class="num"><input class="mini-num" type="number" step="0.05" value="${fmt(s.r, 2)}" onchange="lab4Edit(${t}, 'r', this.value)" /></td>
+        <td class="num"><input class="mini-num" type="number" step="0.05" value="${fmt(s.v, 2)}" onchange="lab4Edit(${t}, 'v', this.value)" /></td>
+        <td class="num" id="l4-d-${t}"></td>
+        <td class="num" id="l4-a-${t}"></td>
+        <td class="num" id="l4-rt-${t}"></td>
+      </tr>
+    `).join("");
+  }
+  for (let t = 0; t < n; t++) {
+    const dEl = document.getElementById(`l4-d-${t}`);
+    const aEl = document.getElementById(`l4-a-${t}`);
+    const rEl = document.getElementById(`l4-rt-${t}`);
+    dEl.textContent = fmtSigned(deltas[t], 3);
+    dEl.className = "num " + (deltas[t] >= 0 ? "pill-pos" : "pill-neg");
+    aEl.innerHTML = `<strong>${fmtSigned(advs[t], 3)}</strong>`;
+    aEl.className = "num " + (advs[t] >= 0 ? "pill-pos" : "pill-neg");
+    rEl.textContent = fmtSigned(rets[t], 3);
+  }
+
+  // SVG 1: Grouped bars for delta_t vs GAE A_t
+  const maxAbs = Math.max(0.45, ...deltas.map(Math.abs), ...advs.map(Math.abs)) * 1.15;
+  const H = 185, W = 380, midY = 92, plotH = 66;
+  let svg1 = `<line x1="34" y1="${midY}" x2="${W-12}" y2="${midY}" stroke="#b8b0a0" stroke-width="1.2"/>`;
+  svg1 += `<text x="6" y="${midY+4}" font-size="10" fill="#727c8f">0.0</text>`;
+  svg1 += `<text x="4" y="${midY-plotH+4}" font-size="10" fill="#727c8f">+${maxAbs.toFixed(1)}</text>`;
+  svg1 += `<text x="4" y="${midY+plotH+4}" font-size="10" fill="#727c8f">-${maxAbs.toFixed(1)}</text>`;
+
+  const stepW = (W - 56) / n;
+  for (let t = 0; t < n; t++) {
+    const cx = 42 + t * stepW + stepW / 2;
+    const hD = (deltas[t] / maxAbs) * plotH;
+    const hA = (advs[t] / maxAbs) * plotH;
+    svg1 += `<rect x="${cx - 17}" y="${hD >= 0 ? midY - hD : midY}" width="15" height="${Math.max(1.5, Math.abs(hD))}" rx="3" fill="#9fb6d4"/>`;
+    svg1 += `<rect x="${cx + 2}" y="${hA >= 0 ? midY - hA : midY}" width="15" height="${Math.max(1.5, Math.abs(hA))}" rx="3" fill="${advs[t] >= 0 ? "#257d4d" : "#c8423a"}"/>`;
+    svg1 += `<text x="${cx}" y="${H - 6}" text-anchor="middle" font-size="11" font-family="monospace" fill="#4b5568">t=${t}</text>`;
+  }
+  svg1 += `<rect x="215" y="6" width="10" height="10" rx="2" fill="#9fb6d4"/><text x="229" y="15" font-size="11" fill="#4b5568">TD δ</text>`;
+  svg1 += `<rect x="275" y="6" width="10" height="10" rx="2" fill="#257d4d"/><text x="289" y="15" font-size="11" fill="#4b5568">GAE Â</text>`;
+  document.getElementById("lab4-svg-adv").innerHTML = svg1;
+
+  // SVG 2: Decay curve (gamma * lam)^l for l=0..8
+  const gl = gamma * lam;
+  const L = 9;
+  const baseY = 152, topY = 24, leftX = 36, rightX = 360;
+  let svg2 = `<line x1="${leftX}" y1="${baseY}" x2="${rightX}" y2="${baseY}" stroke="#b8b0a0" stroke-width="1.2"/>`;
+  svg2 += `<line x1="${leftX}" y1="${topY}" x2="${leftX}" y2="${baseY}" stroke="#b8b0a0" stroke-width="1.2"/>`;
+  svg2 += `<text x="6" y="${topY+4}" font-size="10" fill="#727c8f">1.0</text>`;
+  svg2 += `<text x="6" y="${(topY+baseY)/2+4}" font-size="10" fill="#727c8f">0.5</text>`;
+  svg2 += `<text x="6" y="${baseY+4}" font-size="10" fill="#727c8f">0.0</text>`;
+
+  let pts = [];
+  for (let l = 0; l < L; l++) {
+    const w = l === 0 ? 1.0 : Math.pow(gl, l);
+    const x = leftX + 14 + (l / (L - 1)) * (rightX - leftX - 28);
+    const y = baseY - w * (baseY - topY);
+    pts.push(`${x.toFixed(1)},${y.toFixed(1)}`);
+    svg2 += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="4" fill="#b85c0a"/>`;
+    if (l <= 5) {
+      svg2 += `<text x="${x.toFixed(1)}" y="${Math.max(14, y - 8).toFixed(1)}" text-anchor="middle" font-size="9.5" font-family="monospace" fill="#5b431c">${w.toFixed(2)}</text>`;
+    }
+    svg2 += `<text x="${x.toFixed(1)}" y="${baseY + 15}" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#4b5568">+${l}</text>`;
+  }
+  svg2 = `<polyline fill="none" stroke="#b85c0a" stroke-width="2.4" points="${pts.join(" ")}"/>` + svg2;
+  svg2 += `<text x="200" y="${H - 3}" text-anchor="middle" font-size="10.5" fill="#727c8f">미래 턴 거리 l (γλ = ${gl.toFixed(2)})</text>`;
+  document.getElementById("lab4-svg-decay").innerHTML = svg2;
+}
+
+/* ============================================================================
+   LAB 05: PPO-Clip Interactive Curve Explorer
+   ============================================================================ */
+function lab5Preset(r, a, e) {
+  document.getElementById("lab5-r").value = r;
+  document.getElementById("lab5-a").value = a;
+  document.getElementById("lab5-e").value = e;
+  renderLab5();
+}
+function renderLab5() {
+  const r = parseFloat(document.getElementById("lab5-r").value);
+  const A = parseFloat(document.getElementById("lab5-a").value);
+  const eps = parseFloat(document.getElementById("lab5-e").value);
+  document.getElementById("lab5-r-val").textContent = fmt(r, 2);
+  document.getElementById("lab5-a-val").textContent = fmtSigned(A, 2);
+  document.getElementById("lab5-e-val").textContent = fmt(eps, 2);
+
+  const lo = 1 - eps, hi = 1 + eps;
+  const rClip = Math.min(hi, Math.max(lo, r));
+  const unclip = r * A;
+  const clipped = rClip * A;
+  const finalVal = Math.min(unclip, clipped);
+  const isClipped = (A > 0 && r > hi) || (A < 0 && r < lo);
+  const grad = isClipped ? 0 : A;
+
+  document.getElementById("lab5-unclip").textContent = fmtSigned(unclip, 3);
+  document.getElementById("lab5-clip").textContent = fmtSigned(clipped, 3);
+  document.getElementById("lab5-min").textContent = fmtSigned(finalVal, 3);
+  document.getElementById("lab5-grad").textContent = fmtSigned(grad, 3);
+  document.getElementById("lab5-grad").style.color = isClipped ? "var(--c-loss)" : "var(--c-val)";
+
+  const st = document.getElementById("lab5-status");
+  if (Math.abs(A) < 1e-6) {
+    st.className = "callout";
+    st.innerHTML = `<div class="callout-title">중립 국면 (Â = 0)</div><p>어드밴티지가 0이므로 비율 r<sub>t</sub>에 상관없이 목적함수와 기울기가 항상 0입니다.</p>`;
+  } else if (isClipped) {
+    st.className = "callout danger";
+    st.innerHTML = `<div class="callout-title">🛑 클리핑 발동! (평평한 천장 → 기울기 = 0)</div>
+      <p>${A > 0 ? `좋은 수(Â=${fmtSigned(A,2)})의 확률을 이미 <strong>${((r-1)*100).toFixed(0)}%</strong> 넘게 올렸습니다(상한 1+ε=${hi.toFixed(2)} 초과).` : `나쁜 수(Â=${fmtSigned(A,2)})의 확률을 이미 <strong>${((1-r)*100).toFixed(0)}%</strong> 넘게 깎았습니다(하한 1−ε=${lo.toFixed(2)} 미만).`}
+      여기서 더 움직여 봤자 <code>L<sup>CLIP</sup></code>가 평평하므로 기울기가 <strong>정확히 0</strong>이 되어 브레이크가 걸립니다!</p>`;
+  } else if ((A > 0 && r < lo) || (A < 0 && r > hi)) {
+    st.className = "callout tip";
+    st.innerHTML = `<div class="callout-title">✨ 비대칭 복구 구간! (1±ε 바깥인데도 클리핑 안 걸림!)</div>
+      <p>비율 <code>r<sub>t</sub> = ${r.toFixed(2)}</code>이 <code>[${lo.toFixed(2)}, ${hi.toFixed(2)}]</code> 바깥이지만,
+      ${A > 0 ? "좋은 수의 확률이 오히려 떨어졌기" : "나쁜 수의 확률이 오히려 올라갔기"} 때문에
+      <code>min(${fmtSigned(unclip,2)}, ${fmtSigned(clipped,2)}) = ${fmtSigned(finalVal,2)}</code>가 <strong>원래 직선</strong>을 선택합니다!
+      덕분에 기울기 <code>${fmtSigned(grad, 2)}</code>가 살아 있어 잘못된 이동을 힘껏 되돌립니다.</p>`;
+  } else {
+    st.className = "callout";
+    st.innerHTML = `<div class="callout-title">🟢 안전 구간 내부 ([${lo.toFixed(2)}, ${hi.toFixed(2)}])</div>
+      <p>비율 <code>r<sub>t</sub> = ${r.toFixed(2)}</code>이 신뢰 구간 안에 있으므로 클리핑 없이 정상 기울기 <code>∂L/∂r = ${fmtSigned(grad,2)}</code>로 업데이트합니다.</p>`;
+  }
+
+  // Draw SVG
+  const W = 720, H = 310;
+  const padL = 62, padR = 26, padT = 24, padB = 44;
+  const rMin = 0.2, rMax = 2.0;
+  const yMax = Math.max(2.2, Math.abs(A) * 2.15);
+  const yMin = -yMax;
+  const X = v => padL + ((v - rMin) / (rMax - rMin)) * (W - padL - padR);
+  const Y = v => padT + ((yMax - v) / (yMax - yMin)) * (H - padT - padB);
+
+  let s = "";
+  // Shaded trust region [1-eps, 1+eps]
+  s += `<rect x="${X(lo)}" y="${padT}" width="${X(hi) - X(lo)}" height="${H - padT - padB}" fill="#eef4fc" opacity="0.85"/>`;
+  // Shaded flat-clipped region
+  if (A > 0.001) {
+    s += `<rect x="${X(hi)}" y="${padT}" width="${X(rMax) - X(hi)}" height="${H - padT - padB}" fill="#fdf0ef" opacity="0.75"/>`;
+  } else if (A < -0.001) {
+    s += `<rect x="${X(rMin)}" y="${padT}" width="${X(lo) - X(rMin)}" height="${H - padT - padB}" fill="#fdf0ef" opacity="0.75"/>`;
+  }
+
+  // Grid lines
+  [0.4, 0.8, 1.0, 1.2, 1.6, 2.0].forEach(tick => {
+    const x = X(tick);
+    s += `<line x1="${x}" y1="${padT}" x2="${x}" y2="${H-padB}" stroke="${tick===1 ? "#8b98ad" : "#e5dfd3"}" stroke-width="${tick===1 ? 1.5 : 1}" stroke-dasharray="${tick===1 ? "4,3" : ""}"/>`;
+    s += `<text x="${x}" y="${H-padB+18}" text-anchor="middle" font-size="11.5" font-family="monospace" fill="#4b5568">${tick.toFixed(1)}</text>`;
+  });
+  // Y zero line
+  s += `<line x1="${padL}" y1="${Y(0)}" x2="${W-padR}" y2="${Y(0)}" stroke="#9ca6b8" stroke-width="1.3"/>`;
+  s += `<line x1="${padL}" y1="${padT}" x2="${padL}" y2="${H-padB}" stroke="#9ca6b8" stroke-width="1.3"/>`;
+  s += `<text x="${padL-8}" y="${Y(0)+4}" text-anchor="end" font-size="11" font-family="monospace" fill="#4b5568">0</text>`;
+  s += `<text x="${padL-8}" y="${padT+8}" text-anchor="end" font-size="11" font-family="monospace" fill="#4b5568">+${yMax.toFixed(1)}</text>`;
+  s += `<text x="${padL-8}" y="${H-padB}" text-anchor="end" font-size="11" font-family="monospace" fill="#4b5568">-${yMax.toFixed(1)}</text>`;
+
+  // Labels for 1-eps, 1+eps
+  s += `<line x1="${X(lo)}" y1="${padT}" x2="${X(lo)}" y2="${H-padB}" stroke="#235fa8" stroke-width="1.2" stroke-dasharray="3,3"/>`;
+  s += `<line x1="${X(hi)}" y1="${padT}" x2="${X(hi)}" y2="${H-padB}" stroke="#235fa8" stroke-width="1.2" stroke-dasharray="3,3"/>`;
+  s += `<text x="${X(lo)}" y="${padT-7}" text-anchor="middle" font-size="11" font-weight="700" fill="#235fa8">1−ε (${lo.toFixed(2)})</text>`;
+  s += `<text x="${X(hi)}" y="${padT-7}" text-anchor="middle" font-size="11" font-weight="700" fill="#235fa8">1+ε (${hi.toFixed(2)})</text>`;
+
+  // Unclipped line r*A (dashed gray)
+  s += `<line x1="${X(rMin)}" y1="${Y(rMin*A)}" x2="${X(rMax)}" y2="${Y(rMax*A)}" stroke="#8c96a8" stroke-width="1.8" stroke-dasharray="6,4"/>`;
+
+  // L^CLIP polyline
+  const samples = 120;
+  let poly = [];
+  for (let i = 0; i <= samples; i++) {
+    const rv = rMin + (i / samples) * (rMax - rMin);
+    const rc = Math.min(hi, Math.max(lo, rv));
+    const yv = Math.min(rv * A, rc * A);
+    poly.push(`${X(rv).toFixed(1)},${Y(yv).toFixed(1)}`);
+  }
+  s += `<polyline fill="none" stroke="#c8423a" stroke-width="3.4" points="${poly.join(" ")}"/>`;
+
+  // Current point marker
+  const px = X(r), py = Y(finalVal), pyUn = Y(unclip);
+  s += `<line x1="${px}" y1="${Y(0)}" x2="${px}" y2="${py}" stroke="#8b3aa8" stroke-width="1.3" stroke-dasharray="3,3"/>`;
+  if (Math.abs(py - pyUn) > 3) {
+    s += `<circle cx="${px}" cy="${pyUn}" r="4.5" fill="#fff" stroke="#8c96a8" stroke-width="2"/>`;
+  }
+  s += `<circle cx="${px}" cy="${py}" r="7" fill="#c8423a" stroke="#fff" stroke-width="2.5"/>`;
+  s += `<text x="${Math.min(W-120, Math.max(padL+10, px+11))}" y="${Math.max(padT+18, py-10)}" font-size="12" font-weight="700" font-family="monospace" fill="#1e2430">L=${fmtSigned(finalVal,2)} (기울기=${fmtSigned(grad,2)})</text>`;
+
+  // Axis title & legend
+  s += `<text x="${(padL+W-padR)/2}" y="${H-6}" text-anchor="middle" font-size="12" font-weight="600" fill="#4b5568">확률 비율 r_t(θ) = π_θ(a|s) / π_old(a|s)</text>`;
+  s += `<line x1="${W-235}" y1="${padT+14}" x2="${W-212}" y2="${padT+14}" stroke="#c8423a" stroke-width="3.4"/><text x="${W-206}" y="${padT+18}" font-size="11.5" fill="#1e2430">L^CLIP (실제 목적함수)</text>`;
+  s += `<line x1="${W-235}" y1="${padT+32}" x2="${W-212}" y2="${padT+32}" stroke="#8c96a8" stroke-width="1.8" stroke-dasharray="5,3"/><text x="${W-206}" y="${padT+36}" font-size="11.5" fill="#4b5568">클립 없는 r_t · Â_t</text>`;
+
+  document.getElementById("lab5-svg").innerHTML = s;
+}
+
+/* ============================================================================
+   LAB 06: Full PPO Loss Assembly (4-sample Minibatch)
+   ============================================================================ */
+let lab6Rows = [
+  { label: '<span class="lc-blue">파랑 악수</span>', pOld: 0.40, pNew: 0.52, rawA:  0.42, vPred:  0.15, vTarg:  0.35, ent: 1.10 },
+  { label: '<span class="lc-yellow">노랑 3</span> 버림', pOld: 0.50, pNew: 0.45, rawA: -0.14, vPred:  0.80, vTarg:  0.70, ent: 1.00 },
+  { label: '<span class="lc-blue">파랑 10</span> 버림', pOld: 0.20, pNew: 0.14, rawA: -0.46, vPred:  0.50, vTarg:  0.20, ent: 0.90 },
+  { label: '<span class="lc-green">초록 8</span> 내기', pOld: 0.60, pNew: 0.66, rawA:  0.18, vPred: -0.20, vTarg: -0.10, ent: 0.80 },
+];
+function lab6Preset(mode) {
+  if (mode === "epoch1") {
+    lab6Rows.forEach(r => { r.pNew = r.pOld; });
+    document.getElementById("lab6-c1").value = 0.50;
+    document.getElementById("lab6-c2").value = 0.01;
+    document.getElementById("lab6-eps").value = 0.20;
+  } else if (mode === "epoch2") {
+    const pn = [0.52, 0.45, 0.14, 0.66];
+    const vp = [0.15, 0.80, 0.50, -0.20];
+    lab6Rows.forEach((r, i) => { r.pNew = pn[i]; r.vPred = vp[i]; });
+    document.getElementById("lab6-c1").value = 0.50;
+    document.getElementById("lab6-c2").value = 0.01;
+    document.getElementById("lab6-eps").value = 0.20;
+  } else if (mode === "overstep") {
+    const pn = [0.85, 0.22, 0.05, 0.92];
+    const vp = [0.60, 0.30, -0.20, 0.40];
+    lab6Rows.forEach((r, i) => { r.pNew = pn[i]; r.vPred = vp[i]; });
+  }
+  renderLab6(false);
+}
+function lab6Edit(i, field, val) {
+  const num = parseFloat(val);
+  if (!Number.isNaN(num)) {
+    lab6Rows[i][field] = field === "pNew" ? Math.min(0.99, Math.max(0.01, num)) : num;
+    renderLab6(true);
+  }
+}
+function renderLab6(skipRebuild = false) {
+  const c1 = parseFloat(document.getElementById("lab6-c1").value);
+  const c2 = parseFloat(document.getElementById("lab6-c2").value);
+  const eps = parseFloat(document.getElementById("lab6-eps").value);
+  const doNorm = document.getElementById("lab6-norm").checked;
+  document.getElementById("lab6-c1-val").textContent = fmt(c1, 2);
+  document.getElementById("lab6-c2-val").textContent = fmt(c2, 3);
+  document.getElementById("lab6-eps-val").textContent = fmt(eps, 2);
+
+  const rawAs = lab6Rows.map(r => r.rawA);
+  const meanA = rawAs.reduce((a, b) => a + b, 0) / rawAs.length;
+  const stdA = Math.sqrt(rawAs.reduce((s, a) => s + (a - meanA) ** 2, 0) / rawAs.length + 1e-8);
+  const usedAs = doNorm ? rawAs.map(a => (a - meanA) / stdA) : rawAs;
+
+  if (!skipRebuild) {
+    document.getElementById("lab6-tbody").innerHTML = lab6Rows.map((r, i) => `
+      <tr>
+        <td>#${i + 1} ${r.label}</td>
+        <td class="num">${fmt(r.pOld, 2)}</td>
+        <td class="num"><input class="mini-num" type="number" min="0.01" max="0.99" step="0.02" value="${fmt(r.pNew, 2)}" onchange="lab6Edit(${i}, 'pNew', this.value)" /></td>
+        <td class="num" id="l6-r-${i}"></td>
+        <td class="num" id="l6-a-${i}"></td>
+        <td class="num" id="l6-c-${i}"></td>
+        <td class="num"><input class="mini-num" type="number" step="0.05" value="${fmt(r.vPred, 2)}" onchange="lab6Edit(${i}, 'vPred', this.value)" /></td>
+        <td class="num">${fmtSigned(r.vTarg, 2)}</td>
+        <td class="num" id="l6-m-${i}"></td>
+      </tr>
+    `).join("");
+  }
+
+  let sumClipObj = 0, sumMse = 0, sumEnt = 0, sumKl = 0, clipCnt = 0;
+  lab6Rows.forEach((r, i) => {
+    const ratio = r.pNew / r.pOld;
+    const A = usedAs[i];
+    const lo = 1 - eps, hi = 1 + eps;
+    const rClip = Math.min(hi, Math.max(lo, ratio));
+    const obj = Math.min(ratio * A, rClip * A);
+    const isClip = (A > 0 && ratio > hi) || (A < 0 && ratio < lo);
+    if (isClip) clipCnt++;
+    const mse = (r.vTarg - r.vPred) ** 2;
+    const kl = Math.log(r.pOld) - Math.log(r.pNew);
+    sumClipObj += obj;
+    sumMse += mse;
+    sumEnt += r.ent;
+    sumKl += kl;
+
+    document.getElementById(`l6-r-${i}`).textContent = fmt(ratio, 3);
+    const aEl = document.getElementById(`l6-a-${i}`);
+    aEl.textContent = fmtSigned(A, 2);
+    aEl.className = "num " + (A >= 0 ? "pill-pos" : "pill-neg");
+    document.getElementById(`l6-c-${i}`).innerHTML = isClip
+      ? '<span class="pill-clip yes">CLIP</span>'
+      : '<span class="pill-clip no">OK</span>';
+    document.getElementById(`l6-m-${i}`).textContent = fmt(mse, 4);
+  });
+
+  const N = lab6Rows.length;
+  const lAct = -(sumClipObj / N);
+  const lVal = sumMse / N;
+  const hAvg = sumEnt / N;
+  const lTot = lAct + c1 * lVal - c2 * hAvg;
+  const approxKl = sumKl / N;
+  const clipPct = Math.round((clipCnt / N) * 100);
+
+  document.getElementById("lab6-l-act").textContent = fmtSigned(lAct, 4);
+  document.getElementById("lab6-l-val").textContent = fmtSigned(c1 * lVal, 4);
+  document.getElementById("lab6-l-ent").textContent = fmtSigned(-c2 * hAvg, 4);
+  document.getElementById("lab6-l-tot").textContent = fmtSigned(lTot, 4);
+  document.getElementById("lab6-kl").textContent = `${fmt(approxKl, 3)} / ${clipPct}%`;
+}
+
+/* ============================================================================
+   LAB 07: Step-by-Step PPO Self-Play Pipeline Tracer
+   ============================================================================ */
+let lab7Step = 0;
+const lab7Stages = [
+  {
+    short: "1. 롤아웃 수집",
+    title: "Step 1. 병렬 자가대국 Rollout 수집 (No Gradient!)",
+    desc: "고정된 현재 파라미터 θ_old로 GPU에서 512판의 Lost Cities를 동시에 256턴 진행합니다. 매 턴 합법 수 마스크를 씌워 Softmax에서 행동을 샘플링하고, 게임이 끝나면 즉시 새 판으로 자동 리셋(auto-reset)합니다.",
+    tensors: ["obs: [256, 512, obs_dim]", "legal_mask: [256, 512, 96]", "actions: [256, 512]", "old_log_prob: [256, 512]", "reward_seat0: [256, 512]"],
+    formula: "a_t ~ Categorical(softmax(mask(z_old, legal_t))),   r_0 = (lead_after − lead_before) / 50.0",
+  },
+  {
+    short: "2. 양좌석 분리 & V",
+    title: "Step 2. 양쪽 좌석(Seat 0 & 1) 제로섬 접기 + 마지막 상태 V(s_T) 계산",
+    desc: "자가대국 1턴의 기록을 Seat 0 관점과 Seat 1 관점으로 복제해 배치 축으로 붙입니다(512 → 1,024). Seat 1의 보상은 정확히 −r_0입니다. 크리틱을 한 번에 돌려 V(s_0..s_255)와 잘린 끝 상태 V(s_256)까지 구합니다.",
+    tensors: ["critic_obs: [256, 1024, full_dim]", "values: [256, 1024]", "last_value V(s_T): [1024]", "actor_mask: [256, 1024] (실제 행동 좌석만 True)"],
+    formula: "rewards = concat(+r_0, −r_0),   values[0..T] = Critic(critic_obs[0..T])",
+  },
+  {
+    short: "3. 역방향 GAE",
+    title: "Step 3. 1,024개 시퀀스에서 동시에 역방향 GAE 계산",
+    desc: "t = 255부터 0까지 거꾸로 스캔(lax.scan)하며 각 좌석의 TD 오차 δ_t와 GAE 어드밴티지 Â_t, 크리틱 목표 리턴 R̂_t = Â_t + V_t를 계산합니다. done=1인 경계에서는 다음 에피소드의 어드밴티지가 섞이지 않게 0으로 끊어 줍니다.",
+    tensors: ["advantages Â: [256, 1024]", "returns R̂ = Â + V: [256, 1024]"],
+    formula: "δ_t = r_t + γ(1−d_t)V_{t+1} − V_t,   Â_t = δ_t + γλ(1−d_t)Â_{t+1}   (γ=1.0, λ=0.60)",
+  },
+  {
+    short: "4. 정규화 & 셔플",
+    title: "Step 4. Advantage 정규화 + 평탄화(Flatten) + 미니배치 셔플",
+    desc: "시간 축(256)과 좌석·게임 축(1,024)을 하나로 펴고(262,144행), 실제 행동한 스텝(actor_mask)만 골라 평균 0·표준편차 1로 Advantage를 정규화합니다. 매 에폭마다 무작위로 섞어 32개 미니배치로 쪼갭니다.",
+    tensors: ["flat_batch: [262,144]", "32 minibatches × [4,096 actor moves / 8,192 critic views]"],
+    formula: "Ã_t = (Â_t − mean_active(Â)) / sqrt(var_active(Â) + 1e−8)",
+  },
+  {
+    short: "5. 4 에폭 PPO 갱신",
+    title: "Step 5. 4 Epochs × 32 Minibatches = 128회 Adam 업데이트",
+    desc: "각 미니배치마다 새 파라미터 θ, φ로 로짓과 가치를 다시 계산하고, ratio = exp(new_logp − old_logp)에 PPO-Clip(ε=0.2)을 적용합니다. ℒ_actor + 0.5·ℒ_value − 0.01·ℋ를 역전파하고 Global Grad Norm ≤ 0.5로 자른 뒤 Adam(lr=3e-4)으로 갱신합니다.",
+    tensors: ["128 gradient steps per rollout", "clip_eps = 0.2, c1 = 0.5, c2 = 0.01, max_grad_norm = 0.5"],
+    formula: "θ, φ ← Adam( clip_norm(∇(ℒ_actor + 0.5·ℒ_value − 0.01·ℋ), 0.5) )",
+  },
+  {
+    short: "6. 정책 교체 반복",
+    title: "Step 6. θ_new → θ_old 교체 후 다음 자가대국으로!",
+    desc: "4 에폭이 끝나면 방금 수집한 롤아웃 버퍼는 깨끗이 버리고(On-policy!), 한층 똑똑해진 새 정책 θ_new로 다시 Step 1의 512판 자가대국을 시작합니다. 이 루프를 1,000번 돌면 규칙 봇 V4를 81% 이기는 에이전트가 탄생합니다!",
+    tensors: ["total_updates = 1,000", "total actions = 131,072,000"],
+    formula: "θ_old ← θ_new,   repeat for update = 1 .. 1000",
+  },
+];
+
+function initLab7() {
+  document.getElementById("lab7-tabs").innerHTML = lab7Stages.map((st, i) => `
+    <button class="step-tab ${i === 0 ? "active" : ""}" id="l7-tab-${i}" onclick="lab7Select(${i})">
+      <span>STEP 0${i + 1}</span>${st.short}
+    </button>
+  `).join("");
+  lab7Select(0);
+}
+function lab7Select(i) {
+  lab7Step = i;
+  lab7Stages.forEach((_, k) => document.getElementById(`l7-tab-${k}`).classList.toggle("active", k === i));
+  const st = lab7Stages[i];
+  document.getElementById("lab7-panel").innerHTML = `
+    <h4 style="margin:0 0 8px; color:var(--lc-blue);">${st.title}</h4>
+    <p style="margin:0 0 12px; font-size:15px;">${st.desc}</p>
+    <div style="margin-bottom:10px;">${st.tensors.map(t => `<span class="tensor-pill">${t}</span>`).join("")}</div>
+    <div class="calc-step" style="margin:0; background:#fff; border:1px solid var(--border);">${st.formula}</div>
+  `;
+}
+function lab7Move(delta) {
+  lab7Select((lab7Step + delta + lab7Stages.length) % lab7Stages.length);
+}
+
+/* ============================================================================
+   INTERACTIVE ANNOTATED PSEUDOCODE
+   ============================================================================ */
+const pseudoCode = [
+  { code: `<span class="kw">for</span> update <span class="kw">in</span> <span class="fn">range</span>(<span class="nu">1000</span>):  <span class="cm"># 총 1,000회 PPO 업데이트</span>`,
+    note: `<strong>외부 루프</strong>: 한 번의 update마다 새 롤아웃 수집(131,072수) → GAE 계산 → 4에폭×32미니배치 학습을 수행합니다.` },
+  { code: `    <span class="cm"># 1. 고정된 현재 정책(θ_old)으로 512판 × 256스텝 자가대국 수집</span>`,
+    note: `롤아웃 중에는 파라미터를 고정합니다. 모든 샘플은 <strong>θ_old</strong>에서 뽑힌 데이터가 됩니다.` },
+  { code: `    buf = []`,
+    note: `이번 롤아웃 동안의 <code>(obs, critic_obs, legal, action, old_logp, r, done, actor_mask)</code>를 모으는 버퍼입니다.` },
+  { code: `    <span class="kw">for</span> t <span class="kw">in</span> <span class="fn">range</span>(<span class="nu">256</span>):`,
+    note: `256턴(ply) 동안 512개 게임을 병렬로 진행합니다. Lost Cities 3라운드 경기가 평균 ~140턴이므로 게임당 약 1.8판이 지나갑니다.` },
+  { code: `        logits = <span class="fn">actor</span>(params, obs_mover)                  <span class="cm"># [512, 96]</span>`,
+    note: `<strong>액터 순전파</strong>: 현재 차례인 플레이어의 공개 관측만 보고 96개 행동 로짓을 출력합니다.` },
+  { code: `        masked = <span class="fn">where</span>(legal_mask, logits, <span class="nu">-1e9</span>)           <span class="cm"># 불법 수 차단</span>`,
+    note: `<strong>불법 수 마스킹</strong>: 오름차순 위반, 방금 버린 카드 재뽑기 등 불법 수의 로짓을 −10<sup>9</sup>으로 덮어 확률을 0으로 만듭니다.` },
+  { code: `        action = <span class="fn">sample_categorical</span>(masked)                <span class="cm"># a_t ~ π_old</span>`,
+    note: `Softmax 확률분포에서 행동을 샘플링합니다. 학습 중에는 argmax가 아니라 반드시 확률 샘플링을 써야 탐험이 됩니다.` },
+  { code: `        old_logp = <span class="fn">log_softmax</span>(masked)[action]             <span class="cm"># log π_old(a_t|s_t)</span>`,
+    note: `나중에 확률 비율 <code>r_t = exp(new_logp - old_logp)</code>을 계산하기 위해 지금의 로그확률을 저장해 둡니다(상수 취급!).` },
+  { code: `        next_env, reward0, done = <span class="fn">env_step</span>(env, action)    <span class="cm"># (after-before)/50</span>`,
+    note: `게임 규칙 엔진을 1턴 진행합니다. <code>reward0</code>은 Seat 0 관점의 점수 차 변화량(÷50)이며, Seat 1 보상은 정확히 <code>-reward0</code>입니다.` },
+  { code: `        buf.<span class="fn">append</span>((obs, critic_obs, legal_mask, action, old_logp, reward0, done))`,
+    note: `게임이 끝난 슬롯(<code>done=True</code>)은 즉시 새 덱으로 리셋되어 멈춤 없이 256스텝을 꽉 채웁니다.` },
+  { code: `    <span class="cm"># 2. 양쪽 좌석(Seat 0/1) 합치고 크리틱 V(s_0..s_T) 한 번에 계산</span>`,
+    note: `512게임 × 2좌석 = 1,024개의 독립 시퀀스로 재구성해, 두 플레이어 모두의 경험을 버리지 않고 학습합니다.` },
+  { code: `    V_all = <span class="fn">critic</span>(params, critic_obs_both_and_final)      <span class="cm"># [257, 1024]</span>`,
+    note: `<code>V_all[:-1]</code>이 각 스텝의 가치 V(s_t)이고, <code>V_all[-1]</code>이 롤아웃 끝 부트스트래핑용 <strong>V(s_T)</strong>입니다.` },
+  { code: `    <span class="cm"># 3. 역방향 GAE 계산 (γ = 1.0, λ = 0.60)</span>`,
+    note: `Chapter 3에서 손으로 계산한 역방향 점화식을 정확히 그대로 실행합니다.` },
+  { code: `    gae = <span class="fn">zeros</span>(<span class="nu">1024</span>);  next_V = V_all[<span class="nu">-1</span>]`,
+    note: `마지막 스텝 직후의 부트스트랩 값 <code>V(s_T)</code>를 초기 carry로 설정합니다.` },
+  { code: `    <span class="kw">for</span> t <span class="kw">in</span> <span class="fn">reversed</span>(<span class="fn">range</span>(<span class="nu">256</span>)):`,
+    note: `t = 255 → 0 역순으로 훑으면 단 한 번의 O(T) 패스로 모든 시점의 GAE가 계산됩니다.` },
+  { code: `        nonterm = <span class="nu">1.0</span> - done[t]`,
+    note: `게임이 끝난 턴(<code>done[t]=1</code>)이면 <code>nonterm=0</code>이 되어 다음 판의 가치·어드밴티지 유입을 완벽히 차단합니다.` },
+  { code: `        delta = reward[t] + gamma * nonterm * next_V - V_all[t]`,
+    note: `<strong>1-step TD 오차</strong>: <code>δ_t = r_t + γ(1−d_t)V(s_{t+1}) − V(s_t)</code>.` },
+  { code: `        gae = delta + gamma * gae_lambda * nonterm * gae`,
+    note: `<strong>GAE 점화식</strong>: 미래 TD 오차들에 <code>(γλ)^l</code> 가중치를 곱해 현재 턴으로 끌어옵니다.` },
+  { code: `        adv[t] = gae;  next_V = V_all[t]`,
+    note: `계산한 어드밴티지를 저장하고, 다음 반복(t−1)을 위해 현재 V(s_t)를 next_V로 넘깁니다.` },
+  { code: `    returns = adv + V_all[:<span class="nu">-1</span>]                             <span class="cm"># 크리틱 목표 R̂_t</span>`,
+    note: `<strong>크리틱 목표값</strong>: <code>R̂_t = Â_t + V_old(s_t)</code>. λ=1이면 실제 몬테카를로 리턴 G_t와 정확히 일치합니다.` },
+  { code: `    adv = (adv - <span class="fn">mean</span>(adv, actor_mask)) / (<span class="fn">std</span>(adv, actor_mask) + <span class="nu">1e-8</span>)`,
+    note: `<strong>Advantage 정규화</strong>: 실제 수를 둔 좌석(<code>actor_mask</code>) 기준으로 평균 0, 표준편차 1로 맞춰 학습을 안정화합니다.` },
+  { code: `    <span class="cm"># 4. 같은 데이터로 4 에폭 × 32 미니배치 PPO-Clip 업데이트</span>`,
+    note: `이제 롤아웃 데이터를 4번 재사용합니다. 여기서부터 파라미터 <code>params</code>가 실제로 바뀝니다!` },
+  { code: `    <span class="kw">for</span> epoch <span class="kw">in</span> <span class="fn">range</span>(<span class="nu">4</span>):`,
+    note: `매 에폭마다 전체 데이터를 새로 셔플해서 32개 미니배치로 나눕니다.` },
+  { code: `        <span class="kw">for</span> mb <span class="kw">in</span> <span class="fn">shuffle_and_split</span>(data, num_minibatches=<span class="nu">32</span>):`,
+    note: `미니배치 1개당 액터 4,096수, 크리틱 8,192개 국면 뷰가 들어갑니다.` },
+  { code: `            logits, value = <span class="fn">actor_critic</span>(params, mb.obs, mb.critic_obs)`,
+    note: `<strong>새 파라미터 θ, φ</strong>로 로짓과 상태 가치를 다시 순전파합니다.` },
+  { code: `            masked = <span class="fn">where</span>(mb.legal_mask, logits, <span class="nu">-1e9</span>)`,
+    note: `업데이트 때도 반드시 똑같이 불법 수 마스킹을 적용해야 합니다!` },
+  { code: `            new_logp = <span class="fn">log_softmax</span>(masked)[mb.action]`,
+    note: `현재 업데이트 중인 새 정책이 옛날에 뒀던 행동 <code>mb.action</code>에 주는 로그확률입니다.` },
+  { code: `            ratio = <span class="fn">exp</span>(new_logp - mb.old_logp)            <span class="cm"># r_t(θ) = π_θ / π_old</span>`,
+    note: `<strong>중요도 샘플링 비율</strong>: 에폭 1 첫 미니배치에서는 <code>new_logp == old_logp</code>이므로 정확히 <code>1.0</code>입니다.` },
+  { code: `            surr1 = ratio * mb.adv`,
+    note: `클리핑 없는 원래 목적값 <code>r_t(θ) · Ã_t</code>.` },
+  { code: `            surr2 = <span class="fn">clip</span>(ratio, <span class="nu">1</span> - eps, <span class="nu">1</span> + eps) * mb.adv <span class="cm"># eps = 0.2</span>`,
+    note: `비율을 <code>[0.8, 1.2]</code> 안으로 잘라낸 클립 목적값.` },
+  { code: `            actor_loss = -<span class="fn">masked_mean</span>(<span class="fn">minimum</span>(surr1, surr2), mb.actor_mask)`,
+    note: `<strong>PPO-Clip 액터 손실</strong>: <code>min</code>으로 비관적 하한을 취하고, 최소화 문제로 바꾸기 위해 마이너스(−)를 붙입니다.` },
+  { code: `            value_loss = <span class="fn">masked_mean</span>((mb.returns - value) ** <span class="nu">2</span>, mb.active)`,
+    note: `<strong>크리틱 손실(MSE)</strong>: 양쪽 좌석(<code>active</code>) 모두에 대해 크리틱 예측이 GAE 목표 리턴 R̂에 가까워지게 학습합니다.` },
+  { code: `            entropy = <span class="fn">masked_mean</span>(<span class="fn">categorical_entropy</span>(masked), mb.actor_mask)`,
+    note: `<strong>정책 엔트로피</strong>: 합법 수들에 대한 확률 분포가 얼마나 다양한지 잽니다.` },
+  { code: `            loss = actor_loss + <span class="nu">0.5</span> * value_loss - <span class="nu">0.01</span> * entropy`,
+    note: `<strong>PPO 전체 손실</strong>: 액터 손실 + 0.5×크리틱 손실 <strong>− 0.01×엔트로피</strong> (탐험 보너스이므로 반드시 빼기!).` },
+  { code: `            grads = <span class="fn">clip_global_norm</span>(<span class="fn">grad</span>(loss, params), max_norm=<span class="nu">0.5</span>)`,
+    note: `역전파로 구한 전체 기울기의 L2 노름을 <code>0.5</code> 이하로 잘라 폭발을 방지합니다.` },
+  { code: `            params = <span class="fn">adam_step</span>(params, grads, lr=<span class="nu">3e-4</span>)`,
+    note: `Adam 옵티마이저로 트랜스포머/MLP 가중치를 1스텝 업데이트합니다. 이걸 128번 반복하면 1회 PPO 업데이트 완료!` },
+];
+
+function initPseudo() {
+  const wrap = document.getElementById("pseudo-lines");
+  wrap.innerHTML = pseudoCode.map((item, idx) => `
+    <div class="code-line ${idx === 0 ? "hl" : ""}" id="pl-${idx}" onclick="selectPseudo(${idx})">
+      <span class="ln">${String(idx + 1).padStart(2, " ")}</span>
+      <span class="code-txt">${item.code}</span>
+    </div>
+  `).join("");
+  selectPseudo(0);
+}
+function selectPseudo(idx) {
+  pseudoCode.forEach((_, i) => document.getElementById(`pl-${i}`).classList.toggle("hl", i === idx));
+  document.getElementById("pseudo-tag").textContent = `Line ${idx + 1} 선택됨`;
+  document.getElementById("pseudo-explain").innerHTML = `<strong>Line ${idx + 1} 해설:</strong> ${pseudoCode[idx].note}`;
+}
+
+/* ============================================================================
+   QUIZ ENGINE & SCORE TRACKER
+   ============================================================================ */
+const quizExplanations = {
+  q1: "정확합니다! 순수 REINFORCE의 로짓 경사는 <code>(1 − π(a|s)) · G_t = (1 − 0.20) × (+0.40) = +0.32</code>입니다. G_t의 절대 부호가 양수라는 이유만으로 대실수의 확률이 오히려 올라가 버리죠. 바로 이 문제를 해결하려고 다음 장에서 <strong>기준선 V(s)</strong>을 빼는 Advantage가 등장합니다!",
+  q2: "완벽합니다! 먼저 <code>V(s) = 0.25(−0.20) + 0.50(−0.60) + 0.25(−1.00) = −0.60</code>입니다. 첫 번째 수의 Advantage는 <code>A = Q − V = (−0.20) − (−0.60) = +0.40</code>으로 뚜렷한 양수! 지고 있는 불리한 판에서도 ‘덜 지는 최선의 방어 수’를 확실히 보상해 줄 수 있는 것이 Advantage의 힘입니다.",
+  q3: "정확합니다! 역방향 점화식 <code>Â_11 = δ_11 = +0.50</code>(<code>d_11=1</code>이라 뒤는 없음)을 먼저 구한 뒤, <code>t=10</code>은 아직 게임 중(<code>d_10=0</code>)이므로 <code>Â_10 = δ_10 + (γ·λ)·(1 − d_10)·Â_11 = −0.10 + (1.0 × 0.60) × 1 × (+0.50) = +0.20</code>이 됩니다!",
+  q4: "핵심을 정확히 짚으셨습니다! <code>r_t · Â_t = 1.50 × (−0.80) = −1.20</code>이고, <code>clip(r_t) · Â_t = 1.20 × (−0.80) = −0.96</code>입니다. 음수에서는 <code>−1.20</code>이 더 작으므로 <code>min</code>이 클리핑되지 않은 <code>r_t · Â_t</code>를 선택합니다! 덕분에 기울기 <code>−0.80</code>이 그대로 살아 있어 잘못 올라간 나쁜 수의 확률을 즉시 끌어내립니다.",
+  q5: "정답입니다! 경사하강법은 손실 함수를 <strong>작아지게</strong> 만듭니다. <code>+ c_2 ℋ</code>로 쓰면 엔트로피 <code>ℋ</code>를 0으로 깎아 내리는 방향으로 업데이트되어, 아직 초반인데도 우연히 한 번 이긴 수 하나에만 100% 몰빵하는 조기 수렴(탐험 상실)이 일어납니다.",
+  q6: "완벽합니다! 2장에서 증명했듯이 행동 <code>a</code>와 무관한 어떤 상태 정보 <code>b(s_full)</code>을 기준선으로 빼도 정책 경사의 기댓값은 0만큼 변합니다(무편향!). 그리고 실전에서는 공개 정보만 받는 액터 트렁크만 쓰므로 규칙 위반이 전혀 없습니다.",
+  q7: "정확합니다! 아직 θ를 한 번도 안 바꿨으므로 <code>π_θ == π_old</code> → <code>ratio = 1.0</code>, <code>KL = 0</code>, 클리핑 0%입니다. 참고로 <code>ℒ_actor = −mean(1.0 · Ã)</code>의 <em>값</em>은 0에 가까울 수 있지만, <em>기울기</em> <code>∇_θ r_t(θ) = ∇_θ log π_θ</code>는 0이 아니므로 1번째 미니배치부터 액터가 정상적으로 학습됩니다!",
+};
+
+const quizState = {};
+function initQuizzes() {
+  document.querySelectorAll(".quiz").forEach(box => {
+    const id = box.dataset.quiz;
+    const ans = parseInt(box.dataset.answer, 10);
+    const opts = box.querySelectorAll(".quiz-opt");
+    const fb = box.querySelector(".quiz-fb");
+    opts.forEach(btn => {
+      btn.addEventListener("click", () => {
+        const picked = parseInt(btn.dataset.idx, 10);
+        opts.forEach(b => b.classList.remove("correct", "wrong"));
+        if (picked === ans) {
+          btn.classList.add("correct");
+          fb.className = "quiz-fb show ok";
+          fb.innerHTML = `<strong>🎉 정답입니다!</strong> ` + quizExplanations[id];
+          quizState[id] = true;
+        } else {
+          btn.classList.add("wrong");
+          fb.className = "quiz-fb show no";
+          fb.innerHTML = `<strong>💡 아쉽네요! 다시 한 번 생각해 볼까요?</strong> 위 공식이나 인터랙티브 실험실에 숫자를 직접 넣어 보시면 답이 바로 보입니다.`;
+        }
+        updateQuizScore();
+      });
+    });
+  });
+}
+function updateQuizScore() {
+  const total = document.querySelectorAll(".quiz").length;
+  const solved = Object.values(quizState).filter(Boolean).length;
+  document.getElementById("quiz-score").textContent = `${solved} / ${total}`;
+}
+
+/* ============================================================================
+   READING PROGRESS & TOC SCROLLSPY
+   ============================================================================ */
+function initScrollUX() {
+  const bar = document.getElementById("progress-bar");
+  const links = Array.from(document.querySelectorAll("#toc a"));
+  const sections = links.map(a => document.querySelector(a.getAttribute("href")));
+
+  function onScroll() {
+    const docH = document.documentElement.scrollHeight - window.innerHeight;
+    const pct = docH > 0 ? Math.min(100, Math.max(0, (window.scrollY / docH) * 100)) : 0;
+    bar.style.width = pct + "%";
+
+    let cur = 0;
+    const y = window.scrollY + 130;
+    sections.forEach((sec, i) => {
+      if (sec && sec.offsetTop <= y) cur = i;
+    });
+    links.forEach((a, i) => a.classList.toggle("active", i === cur));
+  }
+  window.addEventListener("scroll", onScroll, { passive: true });
+  onScroll();
+}
+
+/* ============================================================================
+   BOOT
+   ============================================================================ */
+window.addEventListener("DOMContentLoaded", () => {
+  initLab1();
+  lab2SetAction(0);
+  initLab3();
+  renderLab4(false);
+  renderLab5();
+  renderLab6(false);
+  initLab7();
+  initPseudo();
+  initQuizzes();
+  initScrollUX();
+});
+</script>
+</body>
+</html>
