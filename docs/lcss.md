@@ -1,5 +1,7 @@
 # Lost Cities Strategy Suite v2 (LCSS v2)
 
+> **지금 쓰는 시험은 [LCSS v2.2](results/2027-01-02-lcss-v2.2/README.md)다.** 누가 상대여도 정답인 마지막 한 수 180쌍이며, `uv run python -m scripts.lcss22 {check,score,report}`로 쓴다. 아래는 v2의 기록이다.
+
 > **B 문항의 점수와 A+B 합계는 쓰지 않는다.** 정답을 V5의 규칙, Pure MLP, V4의 대국으로 정해 평가 대상이 정답을 만들었다. A 문항의 정답은 규칙으로 계산한 것이라 유효하다. 새 시험은 [v3 계획](plans/lcss-v3.md)에서 만든다.
 
 국면을 보고 보기 네 개 중 가장 좋은 수를 고르는 객관식 시험이다. 사람과 모델이 같은 형식으로 푼다. 정의와 기준은 [계획](plans/lcss-v2.md), 문제 수와 검사는 [기록](results/scratchpad/2027-01-01-lcss-v2/README.md), 평가용 첫 채점은 [모델 14개의 결과](results/scratchpad/2027-01-01-attention-or-mean/README.md)에 있다. [v1](strategy-bench.md)은 옛 버전이며 점수를 서로 비교하지 않는다.
