@@ -18,6 +18,7 @@
 | 도구 | 재는 것 |
 |---|---|
 | [통합 평가 가이드](docs/evaluation.md) | 대전 승률, 점수 차, 플레이 성향 |
+| [LCSC v1 · Card Ordering](lcsc/v1/README.md) | 작은 카드부터 내는 원칙과 마지막 턴의 예외를 비교하는 레퍼런스 한 쌍 |
 | [LCSS v2.2](docs/results/2027-01-02-lcss-v2.2/README.md) | 마지막 한 수의 점수 계산. 누가 상대여도 정답인 4지선다 180쌍. 웹 시험은 이 중 24쌍 |
 | [LCSS v2](docs/lcss.md) | 이전 국면별 판단 시험 |
 | [전략 벤치마크 v1](docs/strategy-bench.md) | 이전 판단력 시험. 쌍 문항의 원본 |
