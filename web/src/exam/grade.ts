@@ -8,8 +8,7 @@ export interface Option {
 export interface Question {
   id: string;
   set: number;
-  area: string;
-  grade: "P" | "R";
+  type: string;
   deck: number[];
   first: number;
   actions: number[];

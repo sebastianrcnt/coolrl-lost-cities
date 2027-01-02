@@ -21,11 +21,13 @@ uv run python -m scripts.lcss build dev         # 문제 다시 만들기, 수�
 ## 웹 시험
 
 ```bash
-uv run python -m scripts.lcss3 exam human   # v3, runs/tmp/lcss-v3/human.json
+uv run python -m scripts.lcss22 exam   # 평가용 180쌍에서 유형마다 8쌍, 모두 48문제
 cd web && npx vite build -c vite.exam.config.ts
-cd ../runs/tmp/lcss-web && mv exam.html index.html
+cd ../runs/tmp/lcss22-web && mv exam.html index.html
 tmux new-session -d -s lcss 'python3 -m http.server 5220 --bind 0.0.0.0'
 ```
+
+문제는 LCSS v2.2다. 모델이 푼 것과 같은 문제지만 표본이라, 비교할 때는 모델도 이 24쌍만으로 다시 센다. `scripts.lcss`와 `scripts.lcss3`의 `exam`은 옛 문제용이며 지금 화면과 맞지 않는다.
 
 공개 게임의 빌드와 메뉴에는 들어가지 않는다. 답은 브라우저에만 저장된다. 보기를 고르면 바로 정답과 풀이가 나오고 답을 바꿀 수 없다. 앞 문제의 풀이를 보고 뒤의 짝 문제를 풀게 되므로, 저장한 결과에 `feedback: immediate`를 남긴다. 풀이를 보지 않는 모델의 점수와 나란히 비교하지 않는다. 정답은 내려받은 스크립트 안에도 들어 있다.
 

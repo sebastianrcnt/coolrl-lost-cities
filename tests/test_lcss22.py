@@ -1,3 +1,5 @@
+import json
+
 import jax.numpy as jnp
 import numpy as np
 
@@ -37,3 +39,17 @@ def test_pairs_change_their_answer_and_habits_fail():
     assert lcss22.hits(items, habits["점수 계산"]).all()
     for name in ("늘 높은 카드 내기", "늘 낮은 카드 내기", "늘 버리기"):
         assert lcss22.hits(items, habits[name]).mean() < 0.1
+
+
+def test_the_web_exam_holds_whole_pairs_of_the_test():
+    data = json.loads(lcss22.EXAM.read_text())
+    bank = lcss22.load()
+    source = {i["id"]: i for i in bank["items"]}
+    assert data["bank"] == bank["sha256"] and data["sha256"] == lcss.digest(data["questions"])
+    assert all(len(p) == 2 for p in lcss22.pairs(data["questions"]))
+    kinds = [q["type"] for q in data["questions"]]
+    assert all(kinds.count(k) == 2 * lcss22.EXAM_PAIRS for k in lcss22.KINDS)
+    for q in data["questions"]:
+        item = source[q["id"]]
+        assert q["answer"] == item["answer"] and q["deck"] == item["deck"]
+        assert [o["card"] for o in q["options"]] == [o["card"] for o in item["options"]]

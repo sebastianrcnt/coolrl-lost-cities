@@ -4,6 +4,7 @@
     python -m scripts.lcss22 check
     python -m scripts.lcss22 score NAME=CHECKPOINT v4 v5 --output picks.json
     python -m scripts.lcss22 report picks.json
+    python -m scripts.lcss22 exam
 
 One card is left and every option draws it, so the round ends at once and only the points of
 the card count. Plan: docs/plans/lcss-v2.2.md.
@@ -22,6 +23,8 @@ from scripts.lcss import gain, points, rank
 BANK = Path(__file__).resolve().parents[1] / "configs" / "lcss-v2.2" / "test.json"
 KINDS = {"bonus": "score", "wager": "score", "late_open": "opening"}
 SEED, PAIRS, LEAD = 92202, 60, 2
+EXAM = BANK.parents[2] / "web" / "src" / "exam" / "questions.json"
+EXAM_SEED, EXAM_PAIRS = 7, 8  # Pairs of each form on the web page.
 
 
 def settled(item):
@@ -219,9 +222,44 @@ def report(path):
     print(table(groups, bank["items"]))
 
 
+def exam():
+    """Questions of the web page: a fixed sample of the test, the twins at least six apart."""
+    bank = load()
+    rng = np.random.default_rng(EXAM_SEED)
+    chosen = []
+    for kind in KINDS:
+        group = pairs([i for i in bank["items"] if i["type"] == kind])
+        chosen += [group[k] for k in rng.choice(len(group), EXAM_PAIRS, replace=False)]
+    questions = []
+    for item in (i for pair in chosen for i in pair):
+        pos = L.rebuild(item)
+        plays = [o["card"] for o in item["options"] if o["play"]]
+        note = [L.points_text(pos, card, True) for card in plays]
+        if len(plays) < len(item["options"]):
+            note.append("버리면 0점입니다.")
+        keys = ("id", "set", "type", "deck", "first", "actions", "deck_left", "answer")
+        options = [{k: o[k] for k in ("card", "play", "draw", "text")} for o in item["options"]]
+        questions.append(dict({k: item[k] for k in keys}, options=options, note=" ".join(note)))
+    while True:
+        questions = [questions[k] for k in rng.permutation(len(questions))]
+        at = {}
+        for k, q in enumerate(questions):
+            at.setdefault(q["set"], []).append(k)
+        if min(b - a for a, b in at.values()) >= 6:
+            break
+    data = dict(
+        version=bank["version"],
+        bank=bank["sha256"],
+        sha256=L.digest(questions),
+        questions=questions,
+    )
+    EXAM.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")) + "\n")
+    print(EXAM, len(questions))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    parser.add_argument("command", choices=("build", "check", "score", "report"))
+    parser.add_argument("command", choices=("build", "check", "score", "report", "exam"))
     parser.add_argument("rest", nargs="*", help="NAME=CHECKPOINT, v4, v5 or the picks to report")
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
@@ -232,6 +270,8 @@ def main():
         if not all(map(settled, items)):
             raise SystemExit("An answer is not settled")
         print(table(shortcuts(items), items))
+    elif args.command == "exam":
+        exam()
     elif args.command == "score":
         score(args.rest, args.output)
     else:

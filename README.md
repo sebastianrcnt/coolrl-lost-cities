@@ -17,8 +17,8 @@
 | 도구 | 재는 것 |
 |---|---|
 | [통합 평가 가이드](docs/evaluation.md) | 대전 승률, 점수 차, 플레이 성향 |
-| [LCSS v2.2](docs/results/2027-01-02-lcss-v2.2/README.md) | 마지막 한 수의 점수 계산. 누가 상대여도 정답인 4지선다 180쌍 |
-| [LCSS v2](docs/lcss.md) | 이전 국면별 판단 시험. 웹 시험의 원본 |
+| [LCSS v2.2](docs/results/2027-01-02-lcss-v2.2/README.md) | 마지막 한 수의 점수 계산. 누가 상대여도 정답인 4지선다 180쌍. 웹 시험은 이 중 24쌍 |
+| [LCSS v2](docs/lcss.md) | 이전 국면별 판단 시험 |
 | [전략 벤치마크 v1](docs/strategy-bench.md) | 이전 판단력 시험. 쌍 문항의 원본 |
 | [숨은 정보 쌍](docs/results/scratchpad/2026-12-31-hidden-pairs/README.md) | 보이지 않는 카드의 추론 |
 
@@ -30,7 +30,7 @@
 | [configs](configs) | 학습 설정과 고정한 시험 문제. 현재 모델은 [borealis-colors.yaml](configs/borealis-colors.yaml) |
 | [scripts](scripts) | 지금 쓰는 학습, 평가, 분석 도구. 끝난 실험은 [scripts/past](scripts/past/README.md) |
 | [cuda](cuda/README.md), [rocm](rocm/README.md) | NVIDIA와 라데온용 커널과 실행 환경 |
-| [web](web) | 브라우저 대국, 국면 보기, LCSS v2 웹 시험 |
+| [web](web) | 브라우저 대국, 국면 보기, LCSS v2.2 웹 시험 |
 | [formal](formal/README.md) | Lean 증명 |
 | [docs/plans](docs/plans/README.md), [docs/results](docs/results/README.md) | 실험 계획과 주제별 결과 목차 |
 

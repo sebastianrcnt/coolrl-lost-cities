@@ -1,4 +1,4 @@
-// The human exam of LCSS v3. Questions come from `python -m scripts.lcss3 exam human`.
+// The human exam of LCSS v2.2. Questions come from `python -m scripts.lcss22 exam`.
 import { useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 
@@ -10,12 +10,9 @@ import data from "./questions.json";
 import "../styles.css";
 import "./exam.css";
 
-const { sha256, questions } = data as unknown as { sha256: string; questions: Question[] };
+const { version, sha256, questions } = data as unknown as { version: string; sha256: string; questions: Question[] };
 const KEY = `lcss-exam-${sha256.slice(0, 12)}`;
-const AREAS = [
-  ["score", "점수 계산"], ["opening", "원정 개설"], ["timing", "카드 운영"],
-  ["denial", "상대 견제"], ["finish", "마무리"],
-] as const;
+const TYPES = [["bonus", "8장 보너스"], ["wager", "투자 배수"], ["late_open", "막판에 새로 열기"]] as const;
 const LETTERS = "ABCD";
 
 interface Saved { answers: (number | null)[]; at: number; started: boolean; submitted: string | null }
@@ -70,11 +67,7 @@ function Facts({ q }: { q: Question }) {
   </ul>;
 }
 
-function ask(q: Question) {
-  return q.options.every(o => o.draw === 0) && q.deck_left === 1
-    ? "덱의 마지막 장을 뽑아 라운드를 끝냅니다. 어떤 수가 가장 좋을까요?"
-    : "보기 중에서 어떤 수가 가장 좋을까요?";
-}
+const ASK = "이번 차례에 덱의 마지막 장을 뽑아 라운드를 끝냅니다. 어떤 수의 점수가 가장 높을까요?";
 
 function Answer({ q, picked }: { q: Question; picked: number | null }) {
   return <>
@@ -85,9 +78,7 @@ function Answer({ q, picked }: { q: Question; picked: number | null }) {
       </li>)}
     </ul>
     <p>{q.note}</p>
-    <p className="exam-source">{q.grade === "P"
-      ? "점수 계산과 논증으로 정한 답입니다. 상대가 최선을 다해도 보장되는 점수가 가장 큰 수입니다."
-      : "증명은 아니고 원칙으로 정한 답입니다. 봇이나 학습 모델은 쓰지 않았습니다."}</p>
+    <p className="exam-source">라운드가 바로 끝나므로 상대나 안 보이는 카드와 상관없이 정답입니다.</p>
   </>;
 }
 
@@ -107,10 +98,10 @@ function Result({ saved, reset }: { saved: Saved; reset: () => void }) {
 
   function download() {
     const result = {
-      exam: sha256, feedback: "immediate", submitted: saved.submitted, total,
-      areas: Object.fromEntries(AREAS.map(([key]) => [key, subset(questions, answers, q => q.area === key)])),
+      version, exam: sha256, feedback: "immediate", submitted: saved.submitted, total,
+      types: Object.fromEntries(TYPES.map(([key]) => [key, subset(questions, answers, q => q.type === key)])),
       answers: questions.map((q, i) => ({
-        id: q.id, set: q.set, area: q.area, grade: q.grade,
+        id: q.id, set: q.set, type: q.type,
         answer: answers[i], correct: q.answer, right: answers[i] === q.answer,
       })),
     };
@@ -129,13 +120,9 @@ function Result({ saved, reset }: { saved: Saved; reset: () => void }) {
     <p>문제는 <b>쌍</b>으로 되어 있었습니다. 두 국면은 한 가지만 다르고 답이 다릅니다.
       둘 다 맞혀야 그 차이를 보고 판단한 것으로 셉니다.</p>
     <table>
-      <thead><tr><th>영역</th><th>맞힌 문제</th><th>정답률</th><th>맞힌 쌍</th></tr></thead>
+      <thead><tr><th>유형</th><th>맞힌 문제</th><th>정답률</th><th>맞힌 쌍</th></tr></thead>
       <tbody>
-        {AREAS.map(([key, name]) => <Row key={key} name={name} t={subset(questions, answers, q => q.area === key)} />)}
-      </tbody>
-      <tbody>
-        <Row name="계산과 논증으로 정한 답" t={subset(questions, answers, q => q.grade === "P")} />
-        <Row name="원칙으로 정한 답" t={subset(questions, answers, q => q.grade === "R")} />
+        {TYPES.map(([key, name]) => <Row key={key} name={name} t={subset(questions, answers, q => q.type === key)} />)}
       </tbody>
     </table>
     <div className="exam-actions">
@@ -157,14 +144,14 @@ function Result({ saved, reset }: { saved: Saved; reset: () => void }) {
           <button className="exam-review__head" aria-expanded={show} onClick={() => setOpen(show ? null : i)}>
             <b>{i + 1}번</b>
             <span className={right ? "is-right" : "is-wrong"}>{right ? "✓ 정답" : answers[i] === null ? "– 안 풂" : "✗ 오답"}</span>
-            <span>{AREAS.find(([key]) => key === q.area)![1]}</span>
+            <span>{TYPES.find(([key]) => key === q.type)![1]}</span>
             <span>정답: {q.options[q.answer].text}</span>
           </button>
           {show && <div className="exam-body">
             <Table q={q} />
             <div className="exam-panel">
               <Facts q={q} />
-              <h3>{ask(q)}</h3>
+              <h3>{ASK}</h3>
               <Answer q={q} picked={answers[i]} />
               {twin >= 0 && <button onClick={() => {
                 setOnlyWrong(false); setOpen(twin);
@@ -190,10 +177,10 @@ function Exam() {
   if (saved.submitted) return <Result saved={saved} reset={() => { setAsked(false); setSaved(blank()); }} />;
   if (!saved.started) return <main className="exam exam-intro">
     <h1>로스트 시티 시험</h1>
-    <p>국면을 보고 가장 좋은 수를 고르는 객관식 {questions.length}문제입니다.</p>
+    <p>라운드의 마지막 한 수를 고르는 객관식 {questions.length}문제입니다. 모든 문제에서 덱의 마지막 장을 뽑아 라운드를 끝냅니다.</p>
     <ul>
       <li>목표는 이번 라운드가 끝났을 때 <b>내 점수 − 상대 점수</b>를 가장 크게 만드는 것입니다.</li>
-      <li>보기 네 개 중 정답은 하나입니다. 보기에 없는 수는 생각하지 않아도 됩니다.</li>
+      <li>보기 네 개 중 정답은 하나입니다. 버린 더미에서 뽑아 더 두는 수는 생각하지 않아도 됩니다.</li>
       <li>상대 손패와 덱은 보이지 않습니다. 버린 카드는 전부 볼 수 있습니다.</li>
       <li>고르면 바로 정답과 풀이가 나오고, 답은 바꿀 수 없습니다. 푼 답은 이 브라우저에 저장됩니다.</li>
     </ul>
@@ -214,7 +201,7 @@ function Exam() {
       <Table q={q} />
       <div className="exam-panel">
         <Facts q={q} />
-        <h2>{ask(q)}</h2>
+        <h2>{ASK}</h2>
         {answers[at] === null
           ? <div className="exam-options" aria-label="보기">
             {q.options.map((o, k) => <button key={`${q.id}-${k}`}
