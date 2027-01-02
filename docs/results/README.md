@@ -4,6 +4,7 @@
 
 ## 색 대칭 구조: 트랜스포머, 평균 모델, Deep Sets
 
+- 2027-01-02 [어텐션 없는 액터가 더 강하다](2027-01-02-attention-check/README.md)
 - 2027-01-02 [어텐션 없는 모델의 λ 스윕](2027-01-02-colors-lambda/README.md)
 - 2027-01-01 [액터의 어텐션과 단순 평균, PPO3000, LCSS v2 평가용 첫 채점](scratchpad/2027-01-01-attention-or-mean/README.md)
 - 2026-12-31 ["At least k" input columns for the MLP](scratchpad/2026-12-31-thermometers.md)

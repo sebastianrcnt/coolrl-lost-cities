@@ -9,7 +9,7 @@
 | [mmd](mmd.md) | MMD가 PPO보다 나은가, 무작위성을 보상으로 주면 다른가 | [결과](../results/2027-01-02-entropy-mmd/README.md). 어텐션 없는 모델의 3,000회는 진행 중 |
 | [colors-lambda](colors-lambda.md) | 어텐션 없는 색 토큰 모델에서도 λ 0.60이 좋은가 | [결과](../results/2027-01-02-colors-lambda/README.md) |
 | [halving-lcss](halving-lcss.md) | 대국에서 지는 탐색이 전략 시험은 푸는가 | [결과](../results/2027-01-02-halving-lcss/README.md) |
-| [attention-or-mean](attention-or-mean.md) | 어텐션이 평균보다 나은가, 같은 장비에서 PPO3000까지 | [결과](../results/scratchpad/2027-01-01-attention-or-mean/README.md) |
+| [attention-or-mean](attention-or-mean.md) | 어텐션이 평균보다 나은가, 같은 장비에서 PPO3000까지 | [3,000회](../results/scratchpad/2027-01-01-attention-or-mean/README.md), [새 시드 1,000회](../results/2027-01-02-attention-check/README.md) |
 | [bonus-balanced](bonus-balanced.md) | 장수로 풀 수 없는 국면을 겪으면 점수를 비교하는가 | [결과](../results/scratchpad/2027-01-01-bonus-balanced/README.md) |
 | [bonus-forget](bonus-forget.md) | 노출을 멈추면 배운 것을 잊는가 | [결과](../results/scratchpad/2027-01-01-bonus-balanced/README.md) |
 | [bonus-mean-and-dose](bonus-mean-and-dose.md) | 평균 모델도 배우는가, 적게 섞어도 남는가 | [결과](../results/scratchpad/2027-01-01-bonus-balanced/README.md) |

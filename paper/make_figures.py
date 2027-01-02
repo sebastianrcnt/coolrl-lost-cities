@@ -64,7 +64,7 @@ def strength(ax):
     ax.text(69.3, 94, "V4, V5, and search: 100%", color="#555555", va="top")
     ax.set(xlim=(69, 87), ylim=(0, 105), xlabel="Win rate vs. V4 (%)")
     ax.set_ylabel("Last-card pairs solved (%)")
-    ax.set_title("(a) Stronger settings do not score higher", loc="left")
+    ax.set_title("(a) Tuning does not close the gap", loc="left")
 
 
 def sides(ax):
