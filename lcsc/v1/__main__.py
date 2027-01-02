@@ -10,7 +10,7 @@ from .card_ordering import CASE_NAME, RED_4, RED_9, load, score
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
-    opening = commands.add_parser("basic", help=basic.CASE_NAME)
+    opening = commands.add_parser("basic", help="Show or score the four Basic questions")
     opening.add_argument("checkpoints", type=Path, nargs="*")
     commands.add_parser("check", help="Replay the two positions and verify the answers")
     evaluate = commands.add_parser("score", help="Compare native checkpoint choices")
@@ -22,14 +22,18 @@ def main():
     )
     args = parser.parse_args()
     if args.command == "basic":
-        print(f"Basic · {basic.CASE_NAME}")
-        print("1라운드 첫 수 · 빈 판 ·", " ".join(basic.HAND))
-        print(f"기준 수  {basic.REFERENCE} 내기")
+        for i, case in enumerate(basic.CASES, 1):
+            board = "내 R3 · 상대 B3 · 덱 42장" if case.red_open else "빈 판 · 덱 44장"
+            choices = "빨강 내기 중" if case.red_only else "전체 합법 수 중"
+            print(f"Basic {i:02} · {case.name}")
+            print(board, "·", " ".join(case.hand))
+            print(f"{choices} 기준 수  {case.reference} 내기")
         if args.checkpoints:
-            state = basic.load()
+            states = [basic.load(case) for case in basic.CASES]
             for path in args.checkpoints:
-                row = basic.score(state, path)
-                print(path, row["move"], "통과" if row["correct"] else "미통과")
+                print(path)
+                for i, row in enumerate(basic.score_all(states, path), 1):
+                    print(f"  Basic {i:02}", row["move"], "통과" if row["correct"] else "미통과")
         return
     cases = load()
     print(f"Card Ordering · {CASE_NAME}")
