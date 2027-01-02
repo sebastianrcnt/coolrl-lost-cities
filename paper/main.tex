@@ -35,7 +35,7 @@ We study the claim in \emph{Lost Cities}~\cite{knizia1999lostcities}. The game s
 
 The argument has four steps:
 \begin{enumerate}
-    \item \textbf{The agents are strong, and tuning them further changes little.} Self-play PPO with a color-symmetric network wins about $84\%$ of its matches against a rule-based player. An entropy sweep and three times more training stay near this level (Section~\ref{sec:strong}).
+    \item \textbf{The agents are strong, and tuning them further changes little.} Self-play PPO with a color-symmetric network wins about $84\%$ of its matches against a rule-based player. An entropy sweep and three times more training add at most two points (Section~\ref{sec:strong}).
     \item \textbf{They fail simple questions.} On 180 pairs of last-move questions that addition and multiplication settle, the strong policy solves $34.7\%$ and the weaker rule-based player solves all (Section~\ref{sec:simple}).
     \item \textbf{Ordinary grading hides this.} A policy that follows a habit is right whenever the habit happens to fit. Only pairs of questions show that it does not react to the rule (Section~\ref{sec:hidden}).
     \item \textbf{Neither measure replaces the other.} A search player that loses almost every match solves every pair (Section~\ref{sec:reverse}).
@@ -102,7 +102,7 @@ Pure MLP & 47.2 & 15.1 & 27.7 & 51.3 & $12.6 \pm 2.0$ \\
 \label{sec:entropy}
 The entropy bonus rewards a policy for keeping its choices spread out. We varied its coefficient from $0.01$ to $0.4$ for Color Attention, and also lowered it linearly during training (Table~\ref{tab:entropy}). A larger bonus speeds up early learning: after 300 updates, $0.05$--$0.2$ win about $79\%$ against V4, while $0.01$ averages $55.5\%$ and varies widely between seeds. After 1,000 updates the advantage is gone. When each policy plays its most probable move, every setting from $0.01$ to $0.1$ wins $82$--$83\%$.
 
-Lowering the coefficient from $0.1$ to $0.01$ beat the fixed $0.01$ in direct matches on five new seeds, in a comparison fixed before training, but only by $2.1$ points per match $[+0.8, +3.4]$ (win rate $50.7\%$ $[49.8, 51.7]$). The same change did not help Color Uniform ($-0.5$ $[-2.5, +1.5]$). Training three times longer gave $83$--$84\%$. We also tried magnetic mirror descent, which adds a penalty for moving away from the previous policy, and found no evidence that it is stronger than PPO. We do not know whether the plateau near $84\%$ comes from the policies or from the luck of the cards.
+Lowering the coefficient from $0.1$ to $0.01$ beat the fixed $0.01$ in direct matches on five new seeds, in a comparison fixed before training, but only by $2.1$ points per match $[+0.8, +3.4]$ (win rate $50.7\%$ $[49.8, 51.7]$). The same change did not help Color Uniform ($-0.5$ $[-2.5, +1.5]$). Training Color Attention three times longer gave $83$--$84\%$. The highest mean of any setting, $86.3 \pm 1.1\%$, came from Color Uniform with the decreasing bonus after 3,000 updates; it was not separable from the fixed bonus in direct matches ($+4.1$ $[-5.0, +13.1]$), and it still solves only $42.4\%$ of the last-card pairs. We also tried magnetic mirror descent, which adds a penalty for moving away from the previous policy, and found no evidence that it is stronger than PPO. We do not know whether the plateau near $84$--$86\%$ comes from the policies or from the luck of the cards.
 
 \begin{table}[t]
 \centering
