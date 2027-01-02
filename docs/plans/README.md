@@ -5,6 +5,7 @@
 | 계획 | 질문 | 결과 |
 |---|---|---|
 | [sequential-halving](sequential-halving.md) | 자가대국 PPO가 Pepels 방식 탐색과 겨룰 만한가 | [결과](../results/2027-01-02-sequential-halving/README.md) |
+| [lcss-v2.2](lcss-v2.2.md) | 누가 상대여도 정답인 문제만 남기면 결론이 그대로인가 | 진행 중 |
 | [mmd](mmd.md) | MMD가 PPO보다 나은가, 무작위성을 보상으로 주면 다른가 | [결과](../results/2027-01-02-entropy-mmd/README.md). 어텐션 없는 모델의 3,000회는 진행 중 |
 | [colors-lambda](colors-lambda.md) | 어텐션 없는 색 토큰 모델에서도 λ 0.60이 좋은가 | 진행 중, 탐색 |
 | [halving-lcss](halving-lcss.md) | 대국에서 지는 탐색이 전략 시험은 푸는가 | [결과](../results/2027-01-02-halving-lcss/README.md) |
