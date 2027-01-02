@@ -1,14 +1,17 @@
-"""Run the single LCSC v1 Card Ordering reference."""
+"""Run the LCSC v1 references."""
 
 import argparse
 from pathlib import Path
 
+from . import basic
 from .card_ordering import CASE_NAME, RED_4, RED_9, load, score
 
 
 def main():
-    parser = argparse.ArgumentParser(description=f"Card Ordering · {CASE_NAME}")
+    parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
+    opening = commands.add_parser("basic", help=basic.CASE_NAME)
+    opening.add_argument("checkpoints", type=Path, nargs="*")
     commands.add_parser("check", help="Replay the two positions and verify the answers")
     evaluate = commands.add_parser("score", help="Compare native checkpoint choices")
     evaluate.add_argument("checkpoints", type=Path, nargs="+")
@@ -18,6 +21,16 @@ def main():
         "--output", type=Path, default=Path("runs/tmp/positions/card-ordering-3-vs-1.png")
     )
     args = parser.parse_args()
+    if args.command == "basic":
+        print(f"Basic · {basic.CASE_NAME}")
+        print("1라운드 첫 수 · 빈 판 ·", " ".join(basic.HAND))
+        print(f"기준 수  {basic.REFERENCE} 내기")
+        if args.checkpoints:
+            state = basic.load()
+            for path in args.checkpoints:
+                row = basic.score(state, path)
+                print(path, row["move"], "통과" if row["correct"] else "미통과")
+        return
     cases = load()
     print(f"Card Ordering · {CASE_NAME}")
     if args.command == "check":
